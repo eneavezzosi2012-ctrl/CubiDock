@@ -1,0 +1,114 @@
+{
+  "app": {
+    "name": "CubiDock"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "servers": "My Servers",
+    "createServer": "Create Server",
+    "backups": "Backups",
+    "networking": "Networking",
+    "settings": "Settings",
+    "partners": "Partners",
+    "about": "About CubiDock"
+  },
+  "pages": {
+    "dashboard": {
+      "title": "Dashboard",
+      "notAvailable": "The dashboard is not available yet. Real server counts and recent activity will come in a later milestone."
+    },
+    "servers": {
+      "title": "My Servers",
+      "notAvailable": "Server management is not available yet. You will create and manage Minecraft servers in a later milestone."
+    },
+    "createServer": {
+      "title": "Create Server",
+      "notAvailable": "Server creation is not available yet. The creation wizard will come in a later milestone."
+    },
+    "backups": {
+      "title": "Backups",
+      "notAvailable": "Backups are not available yet. Creating, restoring and checking backups will come in a later milestone."
+    },
+    "networking": {
+      "title": "Networking",
+      "notAvailable": "Networking is not available yet. Tunnel providers will come in a later milestone."
+    },
+    "partners": {
+      "title": "Partners",
+      "empty": "No partners yet."
+    },
+    "about": {
+      "title": "About CubiDock",
+      "version": "Version {version}",
+      "disclaimer": "CubiDock is an independent project. It is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft."
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "loading": "Loading settings...",
+    "sections": {
+      "appearance": "Appearance",
+      "directories": "Directories",
+      "serverDefaults": "Server defaults",
+      "notifications": "Notifications",
+      "logManagement": "Log management",
+      "language": "Language",
+      "appInfo": "App information"
+    },
+    "theme": {
+      "legend": "Theme",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "defaultServerDirectory": {
+      "label": "Default server directory",
+      "help": "Used as the default location for new servers in a later milestone."
+    },
+    "downloadDirectory": {
+      "label": "Download directory",
+      "help": "Used for downloads in a later milestone."
+    },
+    "browse": "Browse…",
+    "ram": {
+      "legend": "Default RAM for new servers",
+      "min": "Minimum RAM (MB)",
+      "max": "Maximum RAM (MB)",
+      "help": "Stored for server creation in a later milestone."
+    },
+    "notifications": {
+      "label": "Enable desktop notifications",
+      "help": "Stored for server event notifications in a later milestone."
+    },
+    "logRetention": {
+      "label": "Keep logs for (days)",
+      "help": "Stored for log management in a later milestone."
+    },
+    "language": {
+      "label": "Language",
+      "english": "English",
+      "help": "Only English is available now. More languages are planned."
+    },
+    "appInfo": {
+      "name": "Application",
+      "version": "Version",
+      "settingsFile": "Settings file"
+    },
+    "saved": "Saved",
+    "recovery": {
+      "title": "Settings file was corrupted",
+      "message": "CubiDock loaded safe defaults. The previous file was kept at: {path}",
+      "unpreserved": "CubiDock loaded safe defaults. The previous settings file could not be preserved."
+    },
+    "errors": {
+      "loadFailed": "Could not load settings.",
+      "forbidden": "This action is not allowed.",
+      "invalidPath": "Enter an absolute path. Do not include control characters.",
+      "invalidRam": "Enter whole numbers between {min} and {max} MB.",
+      "ramOrder": "Minimum RAM must not be greater than maximum RAM.",
+      "invalidRetention": "Enter a whole number of days between {min} and {max}.",
+      "saveFailed": "Could not save settings. Check that the settings folder is writable.",
+      "dialogFailed": "Could not open the folder picker.",
+      "generic": "The value is not valid."
+    }
+  }
+}
