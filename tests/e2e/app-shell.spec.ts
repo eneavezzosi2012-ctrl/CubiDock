@@ -1,0 +1,129 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import {
+  appRoot,
+  closeApp,
+  launchCubidock,
+  makeConfigRoot,
+  removeDir,
+  REQUIRED_DISCLAIMER,
+  STRICT_CSP,
+} from './helpers';
+
+const packageJson = JSON.parse(readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as {
+  version: string;
+};
+
+let configRoot = '';
+
+test.beforeEach(async () => {
+  configRoot = await makeConfigRoot();
+});
+
+test.afterEach(async () => {
+  await removeDir(configRoot);
+});
+
+test('sidebar routes, honest placeholders, About/Partners and security baseline', async () => {
+  const { app, window } = await launchCubidock(configRoot);
+  try {
+    await expect(window).toHaveTitle('CubiDock');
+
+    const nav = window.getByRole('navigation', { name: 'Main navigation' });
+    await expect(nav.getByRole('link')).toHaveText([
+      'Dashboard',
+      'My Servers',
+      'Create Server',
+      'Backups',
+      'Networking',
+      'Settings',
+      'Partners',
+      'About CubiDock',
+    ]);
+
+    const main = window.locator('#main-content');
+
+    // Default route is Dashboard, with an honest placeholder and no controls.
+    await expect(window.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    await expect(window.getByText('not available yet', { exact: false })).toBeVisible();
+    expect(await main.locator('button, input, select, textarea, a').count()).toBe(0);
+
+    const placeholders = [
+      { link: 'Dashboard', path: '/dashboard', heading: 'Dashboard' },
+      { link: 'My Servers', path: '/servers', heading: 'My Servers' },
+      { link: 'Create Server', path: '/create-server', heading: 'Create Server' },
+      { link: 'Backups', path: '/backups', heading: 'Backups' },
+      { link: 'Networking', path: '/networking', heading: 'Networking' },
+    ];
+    for (const item of placeholders) {
+      const link = nav.getByRole('link', { name: item.link, exact: true });
+      await link.click();
+      await expect.poll(() => window.url()).toContain(`#${item.path}`);
+      await expect(window.getByRole('heading', { level: 1, name: item.heading })).toBeVisible();
+      await expect(window.getByText('not available yet', { exact: false })).toBeVisible();
+      await expect(link).toHaveAttribute('aria-current', 'page');
+      expect(await main.locator('button, input, select, textarea, a').count()).toBe(0);
+    }
+
+    // Settings route works and renders real controls.
+    await nav.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect.poll(() => window.url()).toContain('#/settings');
+    await expect(window.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+
+    // Partners: neutral empty state, no links/images/content.
+    await nav.getByRole('link', { name: 'Partners', exact: true }).click();
+    await expect.poll(() => window.url()).toContain('#/partners');
+    await expect(window.getByRole('heading', { level: 1, name: 'Partners' })).toBeVisible();
+    await expect(window.getByText('No partners yet.')).toBeVisible();
+    expect(await main.locator('a, button, input, select, textarea, img').count()).toBe(0);
+
+    // About: version and exact disclaimer.
+    await nav.getByRole('link', { name: 'About CubiDock', exact: true }).click();
+    await expect.poll(() => window.url()).toContain('#/about');
+    await expect(window.getByRole('heading', { level: 1, name: 'About CubiDock' })).toBeVisible();
+    await expect(window.getByText(`Version ${packageJson.version}`, { exact: true })).toBeVisible();
+    await expect(window.getByText(REQUIRED_DISCLAIMER, { exact: true })).toBeVisible();
+
+    // Unknown hash falls back to Dashboard.
+    await window.evaluate(() => {
+      globalThis.location.hash = '#/does-not-exist';
+    });
+    await expect(window.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+
+    const security = await window.evaluate(() => {
+      const probe = globalThis as unknown as {
+        require?: unknown;
+        process?: unknown;
+        cubidock?: Record<string, Record<string, unknown>>;
+      };
+      const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+      return {
+        requireType: typeof probe.require,
+        processType: typeof probe.process,
+        cubidockKeys: Object.keys(probe.cubidock ?? {}).sort(),
+        settingsKeys: Object.keys(probe.cubidock?.settings ?? {}).sort(),
+        dialogKeys: Object.keys(probe.cubidock?.dialog ?? {}).sort(),
+        csp: meta?.getAttribute('content') ?? '',
+        lang: document.documentElement.lang,
+        theme: document.documentElement.dataset.theme ?? '',
+      };
+    });
+    expect(security.requireType).toBe('undefined');
+    expect(security.processType).toBe('undefined');
+    expect(security.cubidockKeys).toEqual(['dialog', 'settings']);
+    expect(security.settingsKeys).toEqual(['get', 'update']);
+    expect(security.dialogKeys).toEqual(['selectDirectory']);
+    expect(security.csp).toBe(STRICT_CSP);
+    expect(security.lang).toBe('en');
+    expect(security.theme).toBe('light');
+
+    const windowClosed = window.waitForEvent('close');
+    await window.close();
+    await windowClosed;
+    await app.close();
+  } catch (error) {
+    await closeApp(app);
+    throw error;
+  }
+});
