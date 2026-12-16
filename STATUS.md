@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M2 — App shell, navigation, themes, settings (P0), IN PROGRESS on branch `milestone/m2-app-shell`.
-- **Current step:** Step 12 of 12 (full verification and final report).
-- **Next step:** Owner verification and independent review on `milestone/m2-app-shell` (no merge, no `m2-done` tag yet).
+- **Current milestone:** M2 — App shell, navigation, themes, settings (P0). **READY FOR OWNER VERIFICATION AND INDEPENDENT REVIEW** on branch `milestone/m2-app-shell`. Not merged to `main`; no `m2-done` tag.
+- **Current step:** Step 12 of 12 complete (full verification and final report).
+- **Next step:** Owner verification and independent review. Merge to `main` and tag `m2-done` only after both pass.
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
 ## Node PATH prefix (use for all verification commands)
@@ -12,17 +12,17 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 
 ## M2 progress
 - [x] Step 1: Branch `milestone/m2-app-shell` from `main`; skill `.agents/skills/playwright-best-practices/` + `skills-lock.json` committed; ADR-006..009 in `DECISIONS.md`; `STATUS.md` updated.
-- [x] Step 2: Settings schema (`src/shared/settings.ts`, `tests/unit/settings-schema.test.ts`): `npm test -- tests/unit/settings-schema.test.ts` 17/17 passed; typecheck passed.
-- [x] Step 3: Settings store (`src/modules/configuration/settings-store.ts`, `tests/unit/settings-store.test.ts`, `tsconfig.node.json` modules include): `npm test -- tests/unit/settings-store.test.ts` 10/10 passed; typecheck passed.
-- [x] Step 4: Navigation restriction (`src/main/navigation.ts`, `src/main/index.ts`, `tests/unit/navigation.test.ts`): 8/8 passed; typecheck passed.
+- [x] Step 2: Settings schema (`src/shared/settings.ts`, `tests/unit/settings-schema.test.ts`): 17/17 passed; typecheck passed.
+- [x] Step 3: Settings store (`src/modules/configuration/settings-store.ts`, `tests/unit/settings-store.test.ts`, `tsconfig.node.json` modules include): 10/10 passed; typecheck passed.
+- [x] Step 4: Navigation restriction (`src/main/navigation.ts`, `tests/unit/navigation.test.ts`): 8/8 passed; typecheck passed.
 - [x] Step 5: Typed IPC + main handlers (`src/shared/ipc.ts`, `src/main/ipc.ts`, `src/main/index.ts`, `tests/unit/ipc.test.ts`): 12/12 passed; typecheck passed.
 - [x] Step 6: Preload bridge (`src/preload/index.ts`, `tests/unit/preload-contract.test.ts`): 3/3 passed; build OK; `dist/preload/index.js` only `require("electron")`.
 - [x] Step 7: i18n structure (`src/renderer/src/i18n/en.json`, `i18n/index.ts`, `tests/unit/i18n.test.ts`): 5/5 passed; typecheck passed.
-- [x] Step 8: Shell, hash router, sidebar, placeholder pages, About, Partners; replaced M1 smoke test with `tests/e2e/app-shell.spec.ts` (1/1 passed).
+- [x] Step 8: Shell, hash router, sidebar, placeholder pages, About, Partners; replaced M1 smoke test with `tests/e2e/app-shell.spec.ts`: 1/1 passed.
 - [x] Step 9: Themes + Settings UI (auto-save on change with optimistic update/revert; validate/save on blur/Enter; Browse… via typed IPC).
 - [x] Step 10: E2E persistence/security tests (`settings-persistence.spec.ts` 4/4, `ipc-security.spec.ts` 3/3, `app-shell.spec.ts` 1/1 = 8/8 passed); `app-info` unit test updated (3/3).
 - [x] Step 11: Docs updated (`docs/ARCHITECTURE.md`, `DECISIONS.md`, `COMPATIBILITY.md`, `RISKS.md`).
-- [ ] Step 12: Full verification + final M2 report; stop for owner verification and independent review (no merge, no tag).
+- [x] Step 12: Full verification + final M2 report (below); stopped for owner verification and independent review.
 
 ## Owner answers applied (M2)
 - Q1: `minRamMb=512`, `maxRamMb=2048` (ints 256–65536, min<=max), `notifications=true`, `logRetentionDays=14` (1–365), `language='en'`.
@@ -31,5 +31,71 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - Q4: default theme Light (Light/Dark only); auto-save immediately on change for theme/notifications/language; validate and save on commit (blur or Enter) for path/numeric inputs; inline errors; invalid values never persisted.
 - Q5: `playwright-best-practices` installed locally by owner into `.agents/skills/playwright-best-practices`; dev-only guidance, not bundled; committed with `skills-lock.json`.
 
-## Questions for owner
-- None blocking.
+---
+
+# M2 Final Report (AGENT_RULES §11)
+
+Date: 2026-12-16. Branch: `milestone/m2-app-shell`.
+
+## 1. Features and labels
+- App shell, sidebar, 8 hash routes in order, active state, unknown-route fallback: **IMPLEMENTED AND VERIFIED** (E2E `app-shell`).
+- Light/Dark themes via CSS variables, `html[data-theme]`, saved theme applied before first render, window `backgroundColor` matches theme, preference persists across restarts: **IMPLEMENTED AND VERIFIED** (functional behavior; E2E `settings-persistence`; visual appearance was NOT inspected — see limitations).
+- Honest placeholders for Dashboard, My Servers, Create Server, Backups, Networking ("not available yet", no interactive controls): **IMPLEMENTED AND VERIFIED** (E2E).
+- Partners neutral empty state ("No partners yet.", no links/images/controls): **IMPLEMENTED AND VERIFIED** (E2E).
+- About page with app version and exact required disclaimer: **IMPLEMENTED AND VERIFIED** (E2E + unit).
+- Settings schema v1, defaults, strict validation (unknown keys, types, ranges, absolute-path rules): **IMPLEMENTED AND VERIFIED** (unit 17/17; E2E invalid values never persisted).
+- Settings store (`userData/settings.json`): serialized atomic writes, corrupt/invalid backup preserved and recovery notice shown: **IMPLEMENTED AND VERIFIED** (unit 10/10; E2E corrupt JSON and schema-invalid recovery).
+- Settings UI: theme/notifications/language auto-save on change; paths and numeric fields validate/save on blur or Enter; inline errors; app info shows name/version/settings file path: **IMPLEMENTED AND VERIFIED** (E2E).
+- Native Browse… folder buttons via `dialog.selectDirectory`: **IMPLEMENTED, NOT VERIFIED** — IPC handler/validation unit-tested and invalid purpose E2E-tested; real native dialog clicks are NOT automated (owner manual check needed).
+- Typed IPC with sender/frame checks, main-process validation, narrow preload bridge, exact navigation allowlist, denied new windows, strict CSP: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit + E2E); Windows **NOT VERIFIED**.
+- English i18n resource catalog + typed `t()` helper with interpolation/fallback: **IMPLEMENTED AND VERIFIED** (unit 5/5).
+- No new runtime dependencies added in M2: verified (`package.json` unchanged).
+
+## 2. Files and commits
+Main/preload/shared: `src/main/index.ts`, `src/main/navigation.ts`, `src/main/ipc.ts`, `src/preload/index.ts`, `src/shared/settings.ts`, `src/shared/ipc.ts`, `src/shared/app-info.ts`.
+Modules: `src/modules/configuration/settings-store.ts`.
+Renderer: `src/renderer/src/{App.tsx,main.tsx,styles.css,global.d.ts,routes.ts,router.ts,theme.ts}`, `components/Sidebar.tsx`, `pages/{NotAvailablePage,PartnersPage,AboutPage,SettingsPage}.tsx`, `i18n/{en.json,index.ts}`.
+Tests: unit `tests/unit/{app-info,settings-schema,settings-store,navigation,ipc,preload-contract,i18n}.test.ts`; E2E `tests/e2e/{helpers.ts,app-shell.spec.ts,settings-persistence.spec.ts,ipc-security.spec.ts}` (M1 `window-smoke.spec.ts` removed).
+Docs/memory: `docs/ARCHITECTURE.md`, `DECISIONS.md` (ADR-006..009 + implementation notes), `COMPATIBILITY.md`, `RISKS.md`, `STATUS.md`; skill `.agents/skills/playwright-best-practices/` + `skills-lock.json`.
+
+Commits on `milestone/m2-app-shell`:
+- `50aa47c` chore(m2): add approved local playwright-best-practices skill and lockfile
+- `7ee31d9` docs(m2): record M2 decisions and progress
+- `ab0c2cb` feat(m2): add settings schema and validation
+- `7ddb8b0` feat(m2): add atomic settings store with corruption recovery
+- `5faeeab` feat(m2): restrict main-window navigation
+- `0ee32b0` feat(m2): add typed validated IPC handlers and preload bridge
+- `703ce1e` feat(m2): add i18n resource structure
+- `4b80832` feat(m2): add app shell, themes, settings UI and E2E tests
+- `4b967fb` docs(m2): update architecture, compatibility and risk records
+- later commits: localize sidebar navigation label (i18n) and this final report.
+
+## 3. Verification commands and results
+Environment: Zorin OS 18.2 (Ubuntu noble) x64, headless under Xvfb; project-local Node v24.24.0 / npm 11.21.3 via PATH prefix; Electron 45.7.0; Playwright E2E uses `chromiumSandbox: true` and isolated temporary `XDG_CONFIG_HOME`/`APPDATA` (real user config untouched).
+
+- `npm run lint` → exit 0.
+- `npm run typecheck` → exit 0 (node, web, test configs).
+- `npm test` → exit 0, 7 test files, **58/58 tests passed** (settings-schema 17, ipc 12, settings-store 10, navigation 8, i18n 5, app-info 3, preload-contract 3).
+- `npm run build` → exit 0 (`tsc` + Vite, 28 modules; `dist/` has `main`, `modules`, `preload`, `renderer`, `shared`; skill not bundled).
+- `xvfb-run -a npm run test:e2e` → exit 0, **8/8 tests passed** (app-shell 1/1, ipc-security 3/3, settings-persistence 4/4; includes real restarts, corrupt-file recovery, invalid IPC payloads, blocked navigation/new windows, strict CSP, bridge shape).
+- `timeout --kill-after=3s 15s xvfb-run -a npm run dev` → exit 124 as expected; logs `[cubidock] Vite ready: http://127.0.0.1:5173/` and `[cubidock] main window ready`; non-fatal Wayland/Vulkan and NSS root-cert warnings; no leftover dev processes.
+- `grep -nE "require\(" dist/preload/index.js` → only comment line 5 and `const electron_1 = require("electron");` line 6.
+- `git diff --check` → exit 0; `git status --short` → clean after final commits.
+
+## 4. Known bugs and limitations; features not implemented
+Known bugs: no known critical defects.
+Limitations:
+- Visual appearance was NOT inspected (headless E2E checks DOM, behavior, computed theme attribute and persisted files only). Owner should manually check layout, contrast/readability in Light and Dark, and the 760x520 minimum window size (default 1024x680).
+- Native Browse… folder dialog clicks are NOT automated/verified; owner should manually click both Browse… buttons and confirm selection saves.
+- Playwright locators cannot be used immediately after a cancelled navigation attempt (test harness waits for the cancelled navigation); navigation blocking is verified via main-process `webContents` state and direct renderer DOM/bridge checks.
+- Directory settings are validated only; directories are not created in M2.
+- Only English (`en`) exists; other languages are not implemented.
+- Windows behavior, paths, process handling and packaging are NOT VERIFIED on this Linux host.
+- No installer, code signing, CI, dependency audit or full license audit yet (M6–M7). `npm run dev` rebuilds main/preload once at start (no watch/HMR). Electron binary downloads lazily on first `require('electron')`.
+
+Features not implemented in M2 (by design, later milestones): server creation/management, Java/Bedrock runtime handling, backups, networking/tunnel providers, real Partners content, log management (setting stored only), desktop notifications (setting stored only), downloads handling, P1/P2 features; M3 work not started.
+
+## 5. Questions for owner; proposed next milestone
+- No blocking product questions.
+- Please verify manually: (1) Light/Dark visual quality and readability at default and minimum window size; (2) native Browse… folder picker works for both directory settings.
+- Proposed next milestone after owner verification + independent review pass and M2 is merged/tagged: **M3 per `ROADMAP.md`**. Main risks: verifying official Minecraft/Java version and download sources (no invented versions/URLs), Windows-specific paths/processes unverified, safe per-server file operations, and scope creep. P1 milestones (M8 Bedrock, M9 Networking) remain after M6 security review and M7 Windows installer/CI.
