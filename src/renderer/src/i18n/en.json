@@ -3,6 +3,7 @@
     "name": "CubiDock"
   },
   "nav": {
+    "mainNavigation": "Main navigation",
     "dashboard": "Dashboard",
     "servers": "My Servers",
     "createServer": "Create Server",

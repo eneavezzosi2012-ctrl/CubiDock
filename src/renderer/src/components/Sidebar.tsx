@@ -6,7 +6,7 @@ export function Sidebar({ currentRoute }: { currentRoute: RouteId }) {
   return (
     <aside className="sidebar">
       <div className="brand">{APP_NAME}</div>
-      <nav aria-label="Main navigation">
+      <nav aria-label={t('nav.mainNavigation')}>
         <ul className="nav-list">
           {ROUTES.map((route) => (
             <li key={route.id}>
