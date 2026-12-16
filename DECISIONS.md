@@ -32,3 +32,8 @@ Recorded 2026-12-16 from installed `node_modules` package metadata. Full depende
 - Dependencies: `react@19.3.1` MIT, `react-dom@19.3.1` MIT.
 - Dev dependencies: `@eslint/js@10.0.1` MIT; `@playwright/test@1.66.0` Apache-2.0; `@types/node@26.6.12` MIT; `@types/react@19.3.4` MIT; `@types/react-dom@19.3.0` MIT; `@vitejs/plugin-react@6.3.1` MIT; `electron@45.7.0` MIT; `eslint@10.17.0` MIT; `typescript@5.9.3` Apache-2.0; `typescript-eslint@8.76.0` MIT; `vite@8.4.4` MIT; `vitest@5.1.2` MIT.
 - `electron-builder` is not installed in M1 (used in M7).
+
+## ADR-005: M1 test strategy and verification boundary
+- **Problem:** M1 needs proof that the minimal Electron window opens and closes, using real execution rather than mocks, on a Linux development machine.
+- **Choice:** Unit test with Vitest on pure app-info constants (version matches `package.json`, disclaimer exact). Real E2E smoke test with Playwright `_electron.launch` on the built app under Xvfb, with `chromiumSandbox: true`; it asserts the window title, heading, skeleton text, exact disclaimer, absence of `window.require`/`window.process`/`window.cubidock`, and clean window close. `npm run test:e2e` builds first, then runs Playwright.
+- **Trade-offs:** E2E runs on Linux Xvfb only. Windows-specific behavior and packaging stay NOT VERIFIED until real Windows (M7). Physical-display visual check is not automated.
