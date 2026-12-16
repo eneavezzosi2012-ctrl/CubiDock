@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+out/
+release/
+
+# Test output
+coverage/
+test-results/
+playwright-report/
+blob-report/
+
+# Project-local tooling (Node 24 LTS archive)
+.tooling/
+
+# Logs and local environment files
+*.log
+npm-debug.log*
+.env
+.env.*
+!.env.example
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
