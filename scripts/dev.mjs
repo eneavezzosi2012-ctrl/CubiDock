@@ -31,7 +31,7 @@ function buildNodeCode() {
 await buildNodeCode();
 
 const server = await createServer({
-  configFile: path.join(rootDir, 'vite.config.ts'),
+  configFile: path.join(rootDir, 'vite.config.mts'),
 });
 await server.listen();
 
