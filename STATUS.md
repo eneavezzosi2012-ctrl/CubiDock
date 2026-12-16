@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M1 — Architecture, environment, project skeleton (COMPLETE PENDING OWNER VERIFICATION AND INDEPENDENT REVIEW)
-- **Current step:** Step 8 of 8 done — final verification suite passed and report written.
-- **Next step:** Owner verification and independent review (PROMPTS.md step 4). Do not merge to `main`, tag `m1-done`, or start M2 without owner approval.
+- **Current milestone:** M1 — Architecture, environment, project skeleton (CLOSED: owner verification passed, independent review passed, merged to `main`, tagged `m1-done`)
+- **Current step:** M1 closed; no milestone in progress.
+- **Next step:** Wait for owner approval to start M2. Do not start M2 without owner approval.
 
 ## Node PATH prefix (use for all verification commands)
 ```bash
@@ -18,6 +18,10 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - [x] Step 6: Playwright Electron smoke test `tests/e2e/window-smoke.spec.ts` passes; `npm run dev` opens the window.
 - [x] Step 7: `RISKS.md`, `COMPATIBILITY.md`, `docs/ARCHITECTURE.md`, `docs/FEATURE_CLASSIFICATION.md`; DECISIONS ADR-001..005.
 - [x] Step 8: Clean full verification suite passed; report written.
+- [x] Owner verification: `npm run lint`, `npm run typecheck`, `npm test` (4/4), `npm run build`, `xvfb-run -a npm run test:e2e` (1/1) all passed.
+- [x] Independent review: passed. One minor doc fix: fixed broken relative links in `COMPATIBILITY.md` (`../BRIEF.md` -> `BRIEF.md`, `../ROADMAP.md` -> `ROADMAP.md`).
+- [x] Post-fix checks: `npm run lint && npm run typecheck && npm test && xvfb-run -a npm run test:e2e` all passed.
+- [x] M1 closure: merged `milestone/m1-skeleton` into `main` with `--no-ff`, tagged `m1-done` on `main`. Not pushed.
 
 ## Report (AGENT_RULES.md §11)
 
@@ -72,6 +76,6 @@ Environment: Zorin OS 18.2 (Ubuntu 24.04 noble), x86_64, kernel 7.0.0-44-generic
 - Full dependency vulnerability and license audit, `THIRD-PARTY-NOTICES`, privacy/security docs, installer and CI are deferred to M6–M10 as planned.
 
 ### 5. Questions for owner and proposed next milestone
-- No blocking questions for M1. Owner verification and independent review are required before merge/tag.
+- No blocking questions for M1. Owner verification and independent review passed; M1 is closed on `main` with tag `m1-done`.
 - Proposed next milestone: **M2 — App shell, navigation, themes, settings (P0)**, per ROADMAP.md: 8-item sidebar with working routing, honest "not available yet" pages, neutral empty Partners page, Light/Dark themes persisted, validated/atomic settings store with corrupted-file recovery, secure Electron baseline verified/documented, typed validated IPC, i18n-ready English strings, About page with disclaimer/version, and tests for settings/theme persistence and IPC validation.
 - Proposed M2 risks: IPC security/validation mistakes; settings atomic-write/corruption edge cases; scope creep into M3 features; Windows still unverified until M7; keep Node PATH prefix and project memory updates. Await owner approval before starting M2.
