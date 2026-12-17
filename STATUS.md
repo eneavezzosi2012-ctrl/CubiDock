@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M2 — App shell, navigation, themes, settings (P0). **READY FOR OWNER VERIFICATION AND INDEPENDENT REVIEW** on branch `milestone/m2-app-shell`. Not merged to `main`; no `m2-done` tag.
-- **Current step:** Step 12 of 12 complete (full verification and final report).
-- **Next step:** Owner verification and independent review. Merge to `main` and tag `m2-done` only after both pass.
+- **Current milestone:** M2 — App shell, navigation, themes, settings (P0). **INDEPENDENT REVIEW PASSED; OWNER VISUAL FIX APPLIED; AWAITING OWNER RE-CHECK** on branch `milestone/m2-app-shell`. Not merged to `main`; no `m2-done` tag.
+- **Current step:** Step 12 of 12 complete; owner-reported `.saved-status` layout-shift fix applied and verified.
+- **Next step:** Owner re-checks the Settings layout shift visually. Merge to `main` and tag `m2-done` only after owner confirms.
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
 ## Node PATH prefix (use for all verification commands)
@@ -23,6 +23,12 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - [x] Step 10: E2E persistence/security tests (`settings-persistence.spec.ts` 4/4, `ipc-security.spec.ts` 3/3, `app-shell.spec.ts` 1/1 = 8/8 passed); `app-info` unit test updated (3/3).
 - [x] Step 11: Docs updated (`docs/ARCHITECTURE.md`, `DECISIONS.md`, `COMPATIBILITY.md`, `RISKS.md`).
 - [x] Step 12: Full verification + final M2 report (below); stopped for owner verification and independent review.
+
+## Owner verification follow-up (2026-12-17)
+- Independent review passed on the security core, settings store, IPC, preload, and tests. Two non-blocking notes are carried forward to M3/M6: (1) register IPC handlers before `openMainWindow()` in `src/main/index.ts`; (2) also block `will-redirect`.
+- Owner manual visual check on Zorin OS found a small layout shift in Settings: `.saved-status` changed height while saving and when "Saved" rendered. Fixed in `src/renderer/src/styles.css`: `.saved-status` now uses `line-height: 1.5` and `min-height: 1.5em` so the empty and filled states have the same height. `scrollbar-gutter: stable` on `.content` was not needed: the document scrolls and the Settings page stays taller than the viewport at the default and minimum window sizes.
+- Measured with Playwright Electron under Xvfb: `.saved-status` height is 20.390625 px both when empty and when "Saved" renders (difference 0 px); document `scrollHeight` 1524 px vs viewport `innerHeight` 613 px.
+- Re-ran full verification after the fix: `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` exit 0 (7 files, 58/58); `npm run build` exit 0; `xvfb-run -a npm run test:e2e` exit 0 (8/8).
 
 ## Owner answers applied (M2)
 - Q1: `minRamMb=512`, `maxRamMb=2048` (ints 256–65536, min<=max), `notifications=true`, `logRetentionDays=14` (1–365), `language='en'`.
@@ -85,7 +91,7 @@ Environment: Zorin OS 18.2 (Ubuntu noble) x64, headless under Xvfb; project-loca
 ## 4. Known bugs and limitations; features not implemented
 Known bugs: no known critical defects.
 Limitations:
-- Visual appearance was NOT inspected (headless E2E checks DOM, behavior, computed theme attribute and persisted files only). Owner should manually check layout, contrast/readability in Light and Dark, and the 760x520 minimum window size (default 1024x680).
+- Visual appearance is not covered by headless E2E. Owner visually checked on Zorin OS and found the `.saved-status` layout shift; it is fixed above and owner re-check is pending. Other visual checks (contrast/readability in Light and Dark and the 760x520 minimum window size) remain manual.
 - Native Browse… folder dialog clicks are NOT automated/verified; owner should manually click both Browse… buttons and confirm selection saves.
 - Playwright locators cannot be used immediately after a cancelled navigation attempt (test harness waits for the cancelled navigation); navigation blocking is verified via main-process `webContents` state and direct renderer DOM/bridge checks.
 - Directory settings are validated only; directories are not created in M2.
@@ -97,5 +103,5 @@ Features not implemented in M2 (by design, later milestones): server creation/ma
 
 ## 5. Questions for owner; proposed next milestone
 - No blocking product questions.
-- Please verify manually: (1) Light/Dark visual quality and readability at default and minimum window size; (2) native Browse… folder picker works for both directory settings.
+- Please verify manually: (1) re-check the Settings page after toggling a setting (for example Notifications) to confirm the layout shift is gone; (2) Light/Dark visual quality and readability at default and minimum window size; (3) native Browse… folder picker works for both directory settings.
 - Proposed next milestone after owner verification + independent review pass and M2 is merged/tagged: **M3 per `ROADMAP.md`**. Main risks: verifying official Minecraft/Java version and download sources (no invented versions/URLs), Windows-specific paths/processes unverified, safe per-server file operations, and scope creep. P1 milestones (M8 Bedrock, M9 Networking) remain after M6 security review and M7 Windows installer/CI.
