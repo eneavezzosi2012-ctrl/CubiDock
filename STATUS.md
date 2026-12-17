@@ -1,81 +1,115 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M1 — Architecture, environment, project skeleton (CLOSED: owner verification passed, independent review passed, merged to `main`, tagged `m1-done`)
-- **Current step:** M1 closed; no milestone in progress.
-- **Next step:** Wait for owner approval to start M2. Do not start M2 without owner approval.
+- **Current milestone:** M2 — App shell, navigation, themes, settings (P0). **CLOSED** (owner verified + independent review passed). Merged to `main` with tag `m2-done`.
+- **Current step:** Step 12 of 12 complete; owner-reported `.saved-status` layout-shift fix applied and verified; owner manual verification on Linux passed.
+- **Next step:** Start M3 per `ROADMAP.md` in a new session.
+- **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
 ## Node PATH prefix (use for all verification commands)
 ```bash
 export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 ```
 
-## M1 progress
-- [x] Step 1: Branch `milestone/m1-skeleton` from `main`, git author set, verified Node 24.24.0 in `.tooling/`, `docs/ENVIRONMENT.md`.
-- [x] Step 2: `.gitignore`, Apache-2.0 `LICENSE` (Copyright 2026 CubiDock Contributors), `README.md` stub with verbatim disclaimer, 12 module folders.
-- [x] Step 3: Toolchain configs, pinned dependencies, direct versions/licenses in `DECISIONS.md`.
-- [x] Step 4: Minimal secure Electron app skeleton; lint/typecheck/build pass.
-- [x] Step 5: Vitest unit test `tests/unit/app-info.test.ts` passes.
-- [x] Step 6: Playwright Electron smoke test `tests/e2e/window-smoke.spec.ts` passes; `npm run dev` opens the window.
-- [x] Step 7: `RISKS.md`, `COMPATIBILITY.md`, `docs/ARCHITECTURE.md`, `docs/FEATURE_CLASSIFICATION.md`; DECISIONS ADR-001..005.
-- [x] Step 8: Clean full verification suite passed; report written.
-- [x] Owner verification: `npm run lint`, `npm run typecheck`, `npm test` (4/4), `npm run build`, `xvfb-run -a npm run test:e2e` (1/1) all passed.
-- [x] Independent review: passed. One minor doc fix: fixed broken relative links in `COMPATIBILITY.md` (`../BRIEF.md` -> `BRIEF.md`, `../ROADMAP.md` -> `ROADMAP.md`).
-- [x] Post-fix checks: `npm run lint && npm run typecheck && npm test && xvfb-run -a npm run test:e2e` all passed.
-- [x] M1 closure: merged `milestone/m1-skeleton` into `main` with `--no-ff`, tagged `m1-done` on `main`. Not pushed.
+## M2 progress
+- [x] Step 1: Branch `milestone/m2-app-shell` from `main`; skill `.agents/skills/playwright-best-practices/` + `skills-lock.json` committed; ADR-006..009 in `DECISIONS.md`; `STATUS.md` updated.
+- [x] Step 2: Settings schema (`src/shared/settings.ts`, `tests/unit/settings-schema.test.ts`): 17/17 passed; typecheck passed.
+- [x] Step 3: Settings store (`src/modules/configuration/settings-store.ts`, `tests/unit/settings-store.test.ts`, `tsconfig.node.json` modules include): 10/10 passed; typecheck passed.
+- [x] Step 4: Navigation restriction (`src/main/navigation.ts`, `tests/unit/navigation.test.ts`): 8/8 passed; typecheck passed.
+- [x] Step 5: Typed IPC + main handlers (`src/shared/ipc.ts`, `src/main/ipc.ts`, `src/main/index.ts`, `tests/unit/ipc.test.ts`): 12/12 passed; typecheck passed.
+- [x] Step 6: Preload bridge (`src/preload/index.ts`, `tests/unit/preload-contract.test.ts`): 3/3 passed; build OK; `dist/preload/index.js` only `require("electron")`.
+- [x] Step 7: i18n structure (`src/renderer/src/i18n/en.json`, `i18n/index.ts`, `tests/unit/i18n.test.ts`): 5/5 passed; typecheck passed.
+- [x] Step 8: Shell, hash router, sidebar, placeholder pages, About, Partners; replaced M1 smoke test with `tests/e2e/app-shell.spec.ts`: 1/1 passed.
+- [x] Step 9: Themes + Settings UI (auto-save on change with optimistic update/revert; validate/save on blur/Enter; Browse… via typed IPC).
+- [x] Step 10: E2E persistence/security tests (`settings-persistence.spec.ts` 4/4, `ipc-security.spec.ts` 3/3, `app-shell.spec.ts` 1/1 = 8/8 passed); `app-info` unit test updated (3/3).
+- [x] Step 11: Docs updated (`docs/ARCHITECTURE.md`, `DECISIONS.md`, `COMPATIBILITY.md`, `RISKS.md`).
+- [x] Step 12: Full verification + final M2 report (below); stopped for owner verification and independent review.
 
-## Report (AGENT_RULES.md §11)
+## Owner verification follow-up (2026-12-17)
+- Independent review passed on the security core, settings store, IPC, preload, and tests. Two non-blocking notes are carried forward to M3/M6: (1) register IPC handlers before `openMainWindow()` in `src/main/index.ts`; (2) also block `will-redirect`.
+- Owner manual visual check on Zorin OS found a small layout shift in Settings: `.saved-status` changed height while saving and when "Saved" rendered. Fixed in `src/renderer/src/styles.css`: `.saved-status` now uses `line-height: 1.5` and `min-height: 1.5em` so the empty and filled states have the same height. `scrollbar-gutter: stable` on `.content` was not needed: the document scrolls and the Settings page stays taller than the viewport at the default and minimum window sizes.
+- Measured with Playwright Electron under Xvfb: `.saved-status` height is 20.390625 px both when empty and when "Saved" renders (difference 0 px); document `scrollHeight` 1524 px vs viewport `innerHeight` 613 px.
+- Re-ran full verification after the fix: `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` exit 0 (7 files, 58/58); `npm run build` exit 0; `xvfb-run -a npm run test:e2e` exit 0 (8/8).
+- The two non-blocking independent review notes stay carried forward to M3/M6: (1) register IPC handlers before `openMainWindow()` in `src/main/index.ts`; (2) also block `will-redirect`.
 
-### 1. Features and labels (M1)
-- Environment inspection and record in `docs/ENVIRONMENT.md` (OS, Node old/new, npm, git, Java, tools): **IMPLEMENTED AND VERIFIED**.
-- Repository baseline: `.gitignore`, Apache-2.0 `LICENSE`, `README.md` stub with verbatim disclaimer, module folders matching BRIEF §4 (12 folders including `file-management`): **IMPLEMENTED AND VERIFIED**.
-- Project memory files: `STATUS.md`, `DECISIONS.md`, `RISKS.md`, `COMPATIBILITY.md`, `docs/ARCHITECTURE.md`, `docs/FEATURE_CLASSIFICATION.md`, `docs/ENVIRONMENT.md`: **IMPLEMENTED AND VERIFIED** (content checked; external Minecraft/Bedrock facts explicitly deferred to M3/M8).
-- Feature classification P0/P1/P2 confirmed against `BRIEF.md`: **IMPLEMENTED AND VERIFIED**.
-- Scripts `install` (`npm ci`), `lint`, `typecheck`, `test`, `build`: **IMPLEMENTED AND VERIFIED** on this Linux environment. `build` outputs `dist/` bundles only (no installer, as approved).
-- Script `dev`: **IMPLEMENTED AND VERIFIED** on this Linux environment (Vite ready + main window ready logs under Xvfb; exit 124 from deliberate timeout; no leftover processes). Physical-display visual inspection: NOT VERIFIED.
-- Minimal Electron window with secure baseline (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict production CSP, local content only, no IPC/feature UI): **IMPLEMENTED AND VERIFIED** on Linux under Xvfb with `chromiumSandbox: true`; Windows behavior: **NOT VERIFIED**.
-- Standalone CJS preload for `sandbox: true` (`dist/preload/index.js` has no `require()` calls): **IMPLEMENTED AND VERIFIED**.
-- Vitest unit test (`tests/unit/app-info.test.ts`, 4 tests): **IMPLEMENTED AND VERIFIED**.
-- Playwright Electron smoke test (`tests/e2e/window-smoke.spec.ts`, 1 test: opens real window, checks title/heading/text/disclaimer, checks no `window.require`/`window.process`/`window.cubidock`, closes window): **IMPLEMENTED AND VERIFIED** on Linux under Xvfb.
-- No feature code: satisfied. Nothing from M2+ was implemented.
-- Windows installer/NSIS, CI, code signing: **NOT IMPLEMENTED** (M7).
-- Minecraft Java/Bedrock server features: **NOT IMPLEMENTED** (M3/M8).
+## Owner manual verification results (2026-12-17, Linux)
+Owner manual verification on Zorin OS 18.2 x64 passed:
+1. Visual check in Light and Dark themes, at the default 1024x680 and minimum 760x520 window sizes, and on sidebar pages: OK. No layout issues and no vertical flicker when toggling settings after commit `5acadf4`.
+2. Native Browse… directory picker buttons in Settings: tested live with real folder selection; saving confirmed.
+- Windows-specific behavior, dialogs, and paths remain **NOT VERIFIED** (Linux host only).
+- **Milestone 2 is CLOSED** (owner verified + independent review passed). Next milestone: **M3**, ready to start in a new session after merge/tag per `ROADMAP.md`.
 
-### 2. Files created or modified and commits
-Commits on `milestone/m1-skeleton` (oldest first):
-- `dc9e118` chore(m1): record environment and install verified Node 24.24.0 locally — `docs/ENVIRONMENT.md`, `STATUS.md`.
-- `c41fc78` chore(m1): add repository baseline, license, readme stub and module folders — `.gitignore`, `LICENSE`, `README.md`, `src/modules/*/.gitkeep`, `STATUS.md`.
-- `c98dac5` chore(m1): configure toolchain, scripts and pinned dependencies — `package.json`, `package-lock.json`, `tsconfig*.json`, `eslint.config.mjs`, `vite.config.mts` (renamed from `.ts` later), `vitest.config.mts` (renamed later), `playwright.config.ts`, `scripts/dev.mjs`, `DECISIONS.md`, `STATUS.md`.
-- `98336d8` feat(m1): add minimal secure Electron app skeleton — `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/index.html`, `src/renderer/src/{main.tsx,App.tsx,styles.css}`, `src/shared/app-info.ts`, config renames (`.mts`), `STATUS.md`.
-- `8453028` test(m1): add Vitest unit test for app constants and disclaimer — `tests/unit/app-info.test.ts`, `STATUS.md`.
-- `7051b50` test(m1): add real Playwright Electron window smoke test — `tests/e2e/window-smoke.spec.ts`, `vitest.config.mts` rename, `tsconfig.test.json`, `STATUS.md`.
-- `f6acb0b` docs(m1): add architecture, risks, compatibility and feature classification — `DECISIONS.md`, `RISKS.md`, `COMPATIBILITY.md`, `docs/ARCHITECTURE.md`, `docs/FEATURE_CLASSIFICATION.md`, `STATUS.md`.
-- Final report commit on `milestone/m1-skeleton` (this report; check `git log --oneline main..HEAD` for its hash).
-Ignored and not committed: `.tooling/`, `node_modules/`, `dist/`, `test-results/`. `main` is unchanged at `f026498` (tag `m0-done`).
+## Owner answers applied (M2)
+- Q1: `minRamMb=512`, `maxRamMb=2048` (ints 256–65536, min<=max), `notifications=true`, `logRetentionDays=14` (1–365), `language='en'`.
+- Q2: default server dir `Documents/CubiDock/servers`, download dir `Downloads/CubiDock`; absolute-path validation only; no directory creation in M2.
+- Q3: native Browse… directory picker buttons via `dialog.selectDirectory`; handler unit-tested; automated dialog clicks NOT VERIFIED.
+- Q4: default theme Light (Light/Dark only); auto-save immediately on change for theme/notifications/language; validate and save on commit (blur or Enter) for path/numeric inputs; inline errors; invalid values never persisted.
+- Q5: `playwright-best-practices` installed locally by owner into `.agents/skills/playwright-best-practices`; dev-only guidance, not bundled; committed with `skills-lock.json`.
 
-### 3. Exact commands and results (OS and environment)
-Environment: Zorin OS 18.2 (Ubuntu 24.04 noble), x86_64, kernel 7.0.0-44-generic; project-local Node v24.24.0 / npm 11.21.3 from `.tooling/node/bin`; Xvfb (`xvfb-run -a`); Electron 45.7.0; TypeScript 5.9.3; Vite 8.4.4; Vitest 5.1.2; Playwright 1.66.0.
-- Node install: fetched official `node-v24.24.0-linux-x64.tar.xz` and `SHASUMS256.txt` from nodejs.org; `sha256sum -c expected.sha256` → `OK` (e18f625c...6dde17); `node --version` → v24.24.0; `npm --version` → 11.21.3.
-- `npm ci --no-audit --no-fund` → added 148 packages in 1s, exit 0.
-- `npm ls --depth=0` (earlier) → 14 direct packages listed, exit 0.
+---
+
+# M2 Final Report (AGENT_RULES §11)
+
+Date: 2026-12-16. Branch: `milestone/m2-app-shell`.
+
+## 1. Features and labels
+- App shell, sidebar, 8 hash routes in order, active state, unknown-route fallback: **IMPLEMENTED AND VERIFIED** (E2E `app-shell`).
+- Light/Dark themes via CSS variables, `html[data-theme]`, saved theme applied before first render, window `backgroundColor` matches theme, preference persists across restarts: **IMPLEMENTED AND VERIFIED** on Linux (functional behavior E2E `settings-persistence`; visual appearance at default and minimum window size owner-verified on Zorin OS 18.2 x64; Windows **NOT VERIFIED**).
+- Honest placeholders for Dashboard, My Servers, Create Server, Backups, Networking ("not available yet", no interactive controls): **IMPLEMENTED AND VERIFIED** (E2E).
+- Partners neutral empty state ("No partners yet.", no links/images/controls): **IMPLEMENTED AND VERIFIED** (E2E).
+- About page with app version and exact required disclaimer: **IMPLEMENTED AND VERIFIED** (E2E + unit).
+- Settings schema v1, defaults, strict validation (unknown keys, types, ranges, absolute-path rules): **IMPLEMENTED AND VERIFIED** (unit 17/17; E2E invalid values never persisted).
+- Settings store (`userData/settings.json`): serialized atomic writes, corrupt/invalid backup preserved and recovery notice shown: **IMPLEMENTED AND VERIFIED** (unit 10/10; E2E corrupt JSON and schema-invalid recovery).
+- Settings UI: theme/notifications/language auto-save on change; paths and numeric fields validate/save on blur or Enter; inline errors; app info shows name/version/settings file path: **IMPLEMENTED AND VERIFIED** (E2E).
+- Native Browse… folder buttons via `dialog.selectDirectory`: **IMPLEMENTED AND VERIFIED** on Linux — IPC handler/validation unit-tested and invalid purpose E2E-tested; owner tested live with real folder selection and confirmed saving on Zorin OS 18.2 x64. Automated native dialog clicks are still NOT VERIFIED; Windows dialog behavior is **NOT VERIFIED**.
+- Typed IPC with sender/frame checks, main-process validation, narrow preload bridge, exact navigation allowlist, denied new windows, strict CSP: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit + E2E); Windows **NOT VERIFIED**.
+- English i18n resource catalog + typed `t()` helper with interpolation/fallback: **IMPLEMENTED AND VERIFIED** (unit 5/5).
+- No new runtime dependencies added in M2: verified (`package.json` unchanged).
+
+## 2. Files and commits
+Main/preload/shared: `src/main/index.ts`, `src/main/navigation.ts`, `src/main/ipc.ts`, `src/preload/index.ts`, `src/shared/settings.ts`, `src/shared/ipc.ts`, `src/shared/app-info.ts`.
+Modules: `src/modules/configuration/settings-store.ts`.
+Renderer: `src/renderer/src/{App.tsx,main.tsx,styles.css,global.d.ts,routes.ts,router.ts,theme.ts}`, `components/Sidebar.tsx`, `pages/{NotAvailablePage,PartnersPage,AboutPage,SettingsPage}.tsx`, `i18n/{en.json,index.ts}`.
+Tests: unit `tests/unit/{app-info,settings-schema,settings-store,navigation,ipc,preload-contract,i18n}.test.ts`; E2E `tests/e2e/{helpers.ts,app-shell.spec.ts,settings-persistence.spec.ts,ipc-security.spec.ts}` (M1 `window-smoke.spec.ts` removed).
+Docs/memory: `docs/ARCHITECTURE.md`, `DECISIONS.md` (ADR-006..009 + implementation notes), `COMPATIBILITY.md`, `RISKS.md`, `STATUS.md`; skill `.agents/skills/playwright-best-practices/` + `skills-lock.json`.
+
+Commits on `milestone/m2-app-shell`:
+- `50aa47c` chore(m2): add approved local playwright-best-practices skill and lockfile
+- `7ee31d9` docs(m2): record M2 decisions and progress
+- `ab0c2cb` feat(m2): add settings schema and validation
+- `7ddb8b0` feat(m2): add atomic settings store with corruption recovery
+- `5faeeab` feat(m2): restrict main-window navigation
+- `0ee32b0` feat(m2): add typed validated IPC handlers and preload bridge
+- `703ce1e` feat(m2): add i18n resource structure
+- `4b80832` feat(m2): add app shell, themes, settings UI and E2E tests
+- `4b967fb` docs(m2): update architecture, compatibility and risk records
+- later commits: localize sidebar navigation label (i18n) and this final report.
+
+## 3. Verification commands and results
+Environment: Zorin OS 18.2 (Ubuntu noble) x64, headless under Xvfb; project-local Node v24.24.0 / npm 11.21.3 via PATH prefix; Electron 45.7.0; Playwright E2E uses `chromiumSandbox: true` and isolated temporary `XDG_CONFIG_HOME`/`APPDATA` (real user config untouched).
+
 - `npm run lint` → exit 0.
-- `npm run typecheck` → exit 0.
-- `npm test` → `Test Files 1 passed (1)`, `Tests 4 passed (4)`, 0 failed, exit 0.
-- `npm run build` → exit 0; `tsc -p tsconfig.node.json` and `vite build` (17 modules transformed); `dist/main`, `dist/preload`, `dist/renderer`, `dist/shared` produced.
-- `xvfb-run -a npm run test:e2e` → `1 passed (1.6s)`, exit 0; Electron binary lazily downloaded and checksum-verified by package; `chromiumSandbox: true`; test `opens and closes the minimal CubiDock window` passed.
-- `timeout 15s xvfb-run -a npm run dev` → logs `[cubidock] Vite ready: http://127.0.0.1:5173/` and `[cubidock] main window ready`; exit 124 expected from timeout; no leftover processes. One Electron Wayland/Vulkan warning appeared under Xvfb but did not block the window.
-- Preload check: `grep -E "require\(" dist/preload/index.js` → no match (`PRELOAD_STANDALONE_OK`).
-- `git diff --check` → exit 0; `git status --short` → clean after final commit.
+- `npm run typecheck` → exit 0 (node, web, test configs).
+- `npm test` → exit 0, 7 test files, **58/58 tests passed** (settings-schema 17, ipc 12, settings-store 10, navigation 8, i18n 5, app-info 3, preload-contract 3).
+- `npm run build` → exit 0 (`tsc` + Vite, 28 modules; `dist/` has `main`, `modules`, `preload`, `renderer`, `shared`; skill not bundled).
+- `xvfb-run -a npm run test:e2e` → exit 0, **8/8 tests passed** (app-shell 1/1, ipc-security 3/3, settings-persistence 4/4; includes real restarts, corrupt-file recovery, invalid IPC payloads, blocked navigation/new windows, strict CSP, bridge shape).
+- `timeout --kill-after=3s 15s xvfb-run -a npm run dev` → exit 124 as expected; logs `[cubidock] Vite ready: http://127.0.0.1:5173/` and `[cubidock] main window ready`; non-fatal Wayland/Vulkan and NSS root-cert warnings; no leftover dev processes.
+- `grep -nE "require\(" dist/preload/index.js` → only comment line 5 and `const electron_1 = require("electron");` line 6.
+- `git diff --check` → exit 0; `git status --short` → clean after final commits.
 
-### 4. Known bugs, limitations and not-implemented features
-- No product features exist yet (M1 skeleton only); M2+ features are NOT IMPLEMENTED.
-- Windows behavior, Windows installer/NSIS, code signing and Windows CI are NOT VERIFIED/NOT IMPLEMENTED (M7; no Windows or wine on this machine).
-- Physical-display visual inspection was not done; tests and dev smoke used Xvfb. Electron logs one Wayland/Vulkan warning under Xvfb; use `xvfb-run -a` for tests.
-- `npm run dev` rebuilds main/preload only at start (no main/preload watch/HMR).
-- Electron 45 downloads its binary on first `require('electron')`, not during `npm ci` (documented in RISKS R-005).
-- Node 24.24.0 lives in gitignored `.tooling/`; every command must use the PATH prefix above. System Node remains v18.19.1.
-- Full dependency vulnerability and license audit, `THIRD-PARTY-NOTICES`, privacy/security docs, installer and CI are deferred to M6–M10 as planned.
+## 4. Known bugs and limitations; features not implemented
+Known bugs: no known critical defects.
+Limitations:
+- Visual appearance is not covered by headless E2E. Owner visually checked on Zorin OS (Light/Dark, default 1024x680 and minimum 760x520 window sizes, sidebar pages) after the `.saved-status` fix and passed with no layout issues and no vertical flicker. Windows visual checks are **NOT VERIFIED**.
+- Native Browse… folder dialog clicks are not automated; owner manually tested live folder selection and confirmed saving on Linux. Windows dialog behavior is **NOT VERIFIED**.
+- Playwright locators cannot be used immediately after a cancelled navigation attempt (test harness waits for the cancelled navigation); navigation blocking is verified via main-process `webContents` state and direct renderer DOM/bridge checks.
+- Directory settings are validated only; directories are not created in M2.
+- Only English (`en`) exists; other languages are not implemented.
+- Windows behavior, paths, process handling and packaging are NOT VERIFIED on this Linux host.
+- No installer, code signing, CI, dependency audit or full license audit yet (M6–M7). `npm run dev` rebuilds main/preload once at start (no watch/HMR). Electron binary downloads lazily on first `require('electron')`.
 
-### 5. Questions for owner and proposed next milestone
-- No blocking questions for M1. Owner verification and independent review passed; M1 is closed on `main` with tag `m1-done`.
-- Proposed next milestone: **M2 — App shell, navigation, themes, settings (P0)**, per ROADMAP.md: 8-item sidebar with working routing, honest "not available yet" pages, neutral empty Partners page, Light/Dark themes persisted, validated/atomic settings store with corrupted-file recovery, secure Electron baseline verified/documented, typed validated IPC, i18n-ready English strings, About page with disclaimer/version, and tests for settings/theme persistence and IPC validation.
-- Proposed M2 risks: IPC security/validation mistakes; settings atomic-write/corruption edge cases; scope creep into M3 features; Windows still unverified until M7; keep Node PATH prefix and project memory updates. Await owner approval before starting M2.
+Features not implemented in M2 (by design, later milestones): server creation/management, Java/Bedrock runtime handling, backups, networking/tunnel providers, real Partners content, log management (setting stored only), desktop notifications (setting stored only), downloads handling, P1/P2 features; M3 work not started.
+
+## 5. Questions for owner; proposed next milestone
+- No blocking product questions.
+- Owner manual checks are complete and passed on Linux (Zorin OS 18.2 x64): visual check in Light/Dark at default and minimum window size (layout shift fix confirmed, no vertical flicker), and native Browse… folder picker with real folder selection and saving confirmed. Windows-specific behavior/dialogs/paths remain **NOT VERIFIED**.
+- M2 is CLOSED and merged to `main` with tag `m2-done`. Next milestone, ready to start in a new session: **M3 per `ROADMAP.md`**. Main risks: verifying official Minecraft/Java version and download sources (no invented versions/URLs), Windows-specific paths/processes unverified, safe per-server file operations, and scope creep. P1 milestones (M8 Bedrock, M9 Networking) remain after M6 security review and M7 Windows installer/CI.

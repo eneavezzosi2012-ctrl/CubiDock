@@ -1,23 +1,42 @@
 import path from 'node:path';
-import { app, BrowserWindow } from 'electron';
-import { APP_NAME } from '../shared/app-info.js';
+import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { createSettingsStore, type SettingsStore } from '../modules/configuration/settings-store';
+import { APP_NAME } from '../shared/app-info';
+import type { PathPlatform } from '../shared/settings';
+import { registerIpcHandlers } from './ipc';
+import { isAllowedNavigation as isAllowedUrlNavigation } from './navigation';
 
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
 const isDev = typeof devServerUrl === 'string' && devServerUrl.length > 0;
+const platform: PathPlatform = process.platform === 'win32' ? 'win32' : 'posix';
+const rendererIndexPath = path.join(__dirname, '../renderer/index.html');
+
+const THEME_BACKGROUND: Record<'light' | 'dark', string> = {
+  light: '#f4f6fb',
+  dark: '#12151c',
+};
+
+let mainWindow: BrowserWindow | null = null;
+let settingsStore: SettingsStore | null = null;
 
 function isAllowedNavigation(targetUrl: string): boolean {
-  if (isDev && devServerUrl !== undefined) {
-    return targetUrl.startsWith(devServerUrl);
-  }
-  return targetUrl.startsWith('file://');
+  return isAllowedUrlNavigation(targetUrl, {
+    isDev,
+    devServerUrl,
+    rendererIndexPath,
+    platform,
+  });
 }
 
-function createMainWindow(): BrowserWindow {
-  const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 600,
+function createMainWindow(theme: 'light' | 'dark'): BrowserWindow {
+  const window = new BrowserWindow({
+    width: 1024,
+    height: 680,
+    minWidth: 760,
+    minHeight: 520,
     title: APP_NAME,
     show: false,
+    backgroundColor: THEME_BACKGROUND[theme],
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -27,37 +46,71 @@ function createMainWindow(): BrowserWindow {
     },
   });
 
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  mainWindow.webContents.on('will-navigate', (event, url) => {
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event, url) => {
     if (!isAllowedNavigation(url)) {
       event.preventDefault();
     }
   });
 
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
+  window.once('ready-to-show', () => {
+    window.show();
     console.log('[cubidock] main window ready');
   });
 
   const loadPromise =
     isDev && devServerUrl !== undefined
-      ? mainWindow.loadURL(devServerUrl)
-      : mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+      ? window.loadURL(devServerUrl)
+      : window.loadFile(rendererIndexPath);
 
   void loadPromise.catch((error: unknown) => {
     console.error('[cubidock] Failed to load main window:', error);
   });
 
-  return mainWindow;
+  return window;
 }
 
-void app.whenReady().then(() => {
-  app.setName(APP_NAME);
-  createMainWindow();
+async function openMainWindow(): Promise<void> {
+  if (settingsStore === null) {
+    return;
+  }
+  const loaded = await settingsStore.load();
+  const window = createMainWindow(loaded.settings.theme);
+  mainWindow = window;
+  window.on('closed', () => {
+    if (mainWindow === window) {
+      mainWindow = null;
+    }
+  });
+}
+
+app.setName(APP_NAME);
+
+void app.whenReady().then(async () => {
+  settingsStore = createSettingsStore({
+    directory: app.getPath('userData'),
+    defaults: {
+      defaultServerDirectory: path.join(app.getPath('documents'), 'CubiDock', 'servers'),
+      downloadDirectory: path.join(app.getPath('downloads'), 'CubiDock'),
+    },
+    platform,
+  });
+
+  await openMainWindow();
+
+  registerIpcHandlers({
+    ipcMain,
+    dialog,
+    settingsStore,
+    getTrustedWebContents: () => mainWindow?.webContents ?? null,
+    getWindow: () => mainWindow,
+    isAllowedFrameUrl: isAllowedNavigation,
+    platform,
+  });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
+      void openMainWindow();
     }
   });
 });

@@ -1,6 +1,6 @@
 # CubiDock — Compatibility Matrix
 
-Updated: 2026-12-16 (M1 skeleton). Every entry records a source and date. External Minecraft/Bedrock/Java compatibility facts will be verified against official primary sources with URLs in M3 and M8; no URLs or versions are invented here.
+Updated: 2026-12-16 (M2 app shell and settings). Every entry records a source and date. External Minecraft/Bedrock/Java compatibility facts will be verified against official primary sources with URLs in M3 and M8; no URLs or versions are invented here.
 
 ## Scope separation
 This file separates **OS supported by CubiDock** (the desktop app release target) from **OS supported by the server runtime** (Minecraft Java server / Bedrock Dedicated Server). An OS can run the server runtime without being a CubiDock release target, and vice versa.
@@ -12,7 +12,7 @@ This file separates **OS supported by CubiDock** (the desktop app release target
 | Windows 10/11 x64 | P0 release target | [BRIEF.md §2](BRIEF.md), [ROADMAP.md M7](ROADMAP.md) | 2026-12-16 | NOT BUILT (installer is M7) | NOT VERIFIED on Windows |
 | macOS | P2 future | [BRIEF.md §2](BRIEF.md) | 2026-12-16 | NOT BUILT | NOT VERIFIED |
 | Linux desktop release | P2 future | [BRIEF.md §2](BRIEF.md) | 2026-12-16 | NOT BUILT | NOT VERIFIED |
-| Zorin OS 18.2 (Ubuntu noble) x64 — development machine only | Not a release target; dev/test host | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), [BRIEF.md §2](BRIEF.md) | 2026-12-16 | Source builds (`npm run build`) | Unit 4/4 passed; Electron E2E 1/1 passed under Xvfb; `npm run dev` window ready |
+| Zorin OS 18.2 (Ubuntu noble) x64 — development machine only | Not a release target; dev/test host | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), [BRIEF.md §2](BRIEF.md) | 2026-12-16 | Source builds (`npm run build`); M2 shell/settings working | Unit 58/58 passed; Electron E2E 8/8 passed under Xvfb (M2); `npm run dev` window ready |
 
 ## Minecraft server runtime (deferred details)
 
@@ -26,10 +26,10 @@ This file separates **OS supported by CubiDock** (the desktop app release target
 | Component | Observed value | Source | Date | Status |
 | --- | --- | --- | --- | --- |
 | Node (system, unused for CubiDock) | v18.19.1, npm 9.2.0 | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) | 2026-12-16 | EOL; not used |
-| Node (project-local `.tooling/node`) | v24.24.0, npm 11.21.3; archive SHA-256 verified from nodejs.org | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), `DECISIONS.md` ADR-002 | 2026-12-16 | Used for all M1 checks |
+| Node (project-local `.tooling/node`) | v24.24.0, npm 11.21.3; archive SHA-256 verified from nodejs.org | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), `DECISIONS.md` ADR-002 | 2026-12-16 | Used for all M1/M2 checks |
 | Java runtimes installed | OpenJDK 25.0.5.1 (default) and JDK 21 under `/usr/lib/jvm`; `JAVA_HOME` unset | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) | 2026-12-16 | Detection only; Minecraft Java version compatibility to verify in M3 |
-| Electron | 45.7.0 | `package.json`, `package-lock.json` | 2026-12-16 | Linux build runs minimal window; Windows NOT VERIFIED |
-| Windows installer (NSIS / electron-builder) | Planned for M7; not installed in M1 | [ROADMAP.md M7](ROADMAP.md) | 2026-12-16 | NOT IMPLEMENTED, NOT VERIFIED |
+| Electron | 45.7.0 | `package.json`, `package-lock.json` | 2026-12-16 | Linux build runs M2 shell and settings; Windows NOT VERIFIED |
+| Windows installer (NSIS / electron-builder) | Planned for M7; not installed in M1/M2 | [ROADMAP.md M7](ROADMAP.md) | 2026-12-16 | NOT IMPLEMENTED, NOT VERIFIED |
 
 ## Networking / tunnel providers
 | Provider | CubiDock support | Source | Date | Status |
