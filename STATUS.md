@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M2 — App shell, navigation, themes, settings (P0). **INDEPENDENT REVIEW PASSED; OWNER VISUAL FIX APPLIED; AWAITING OWNER RE-CHECK** on branch `milestone/m2-app-shell`. Not merged to `main`; no `m2-done` tag.
-- **Current step:** Step 12 of 12 complete; owner-reported `.saved-status` layout-shift fix applied and verified.
-- **Next step:** Owner re-checks the Settings layout shift visually. Merge to `main` and tag `m2-done` only after owner confirms.
+- **Current milestone:** M2 — App shell, navigation, themes, settings (P0). **CLOSED** (owner verified + independent review passed). Merged to `main` with tag `m2-done`.
+- **Current step:** Step 12 of 12 complete; owner-reported `.saved-status` layout-shift fix applied and verified; owner manual verification on Linux passed.
+- **Next step:** Start M3 per `ROADMAP.md` in a new session.
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
 ## Node PATH prefix (use for all verification commands)
@@ -29,6 +29,14 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - Owner manual visual check on Zorin OS found a small layout shift in Settings: `.saved-status` changed height while saving and when "Saved" rendered. Fixed in `src/renderer/src/styles.css`: `.saved-status` now uses `line-height: 1.5` and `min-height: 1.5em` so the empty and filled states have the same height. `scrollbar-gutter: stable` on `.content` was not needed: the document scrolls and the Settings page stays taller than the viewport at the default and minimum window sizes.
 - Measured with Playwright Electron under Xvfb: `.saved-status` height is 20.390625 px both when empty and when "Saved" renders (difference 0 px); document `scrollHeight` 1524 px vs viewport `innerHeight` 613 px.
 - Re-ran full verification after the fix: `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` exit 0 (7 files, 58/58); `npm run build` exit 0; `xvfb-run -a npm run test:e2e` exit 0 (8/8).
+- The two non-blocking independent review notes stay carried forward to M3/M6: (1) register IPC handlers before `openMainWindow()` in `src/main/index.ts`; (2) also block `will-redirect`.
+
+## Owner manual verification results (2026-12-17, Linux)
+Owner manual verification on Zorin OS 18.2 x64 passed:
+1. Visual check in Light and Dark themes, at the default 1024x680 and minimum 760x520 window sizes, and on sidebar pages: OK. No layout issues and no vertical flicker when toggling settings after commit `5acadf4`.
+2. Native Browse… directory picker buttons in Settings: tested live with real folder selection; saving confirmed.
+- Windows-specific behavior, dialogs, and paths remain **NOT VERIFIED** (Linux host only).
+- **Milestone 2 is CLOSED** (owner verified + independent review passed). Next milestone: **M3**, ready to start in a new session after merge/tag per `ROADMAP.md`.
 
 ## Owner answers applied (M2)
 - Q1: `minRamMb=512`, `maxRamMb=2048` (ints 256–65536, min<=max), `notifications=true`, `logRetentionDays=14` (1–365), `language='en'`.
@@ -45,14 +53,14 @@ Date: 2026-12-16. Branch: `milestone/m2-app-shell`.
 
 ## 1. Features and labels
 - App shell, sidebar, 8 hash routes in order, active state, unknown-route fallback: **IMPLEMENTED AND VERIFIED** (E2E `app-shell`).
-- Light/Dark themes via CSS variables, `html[data-theme]`, saved theme applied before first render, window `backgroundColor` matches theme, preference persists across restarts: **IMPLEMENTED AND VERIFIED** (functional behavior; E2E `settings-persistence`; visual appearance was NOT inspected — see limitations).
+- Light/Dark themes via CSS variables, `html[data-theme]`, saved theme applied before first render, window `backgroundColor` matches theme, preference persists across restarts: **IMPLEMENTED AND VERIFIED** on Linux (functional behavior E2E `settings-persistence`; visual appearance at default and minimum window size owner-verified on Zorin OS 18.2 x64; Windows **NOT VERIFIED**).
 - Honest placeholders for Dashboard, My Servers, Create Server, Backups, Networking ("not available yet", no interactive controls): **IMPLEMENTED AND VERIFIED** (E2E).
 - Partners neutral empty state ("No partners yet.", no links/images/controls): **IMPLEMENTED AND VERIFIED** (E2E).
 - About page with app version and exact required disclaimer: **IMPLEMENTED AND VERIFIED** (E2E + unit).
 - Settings schema v1, defaults, strict validation (unknown keys, types, ranges, absolute-path rules): **IMPLEMENTED AND VERIFIED** (unit 17/17; E2E invalid values never persisted).
 - Settings store (`userData/settings.json`): serialized atomic writes, corrupt/invalid backup preserved and recovery notice shown: **IMPLEMENTED AND VERIFIED** (unit 10/10; E2E corrupt JSON and schema-invalid recovery).
 - Settings UI: theme/notifications/language auto-save on change; paths and numeric fields validate/save on blur or Enter; inline errors; app info shows name/version/settings file path: **IMPLEMENTED AND VERIFIED** (E2E).
-- Native Browse… folder buttons via `dialog.selectDirectory`: **IMPLEMENTED, NOT VERIFIED** — IPC handler/validation unit-tested and invalid purpose E2E-tested; real native dialog clicks are NOT automated (owner manual check needed).
+- Native Browse… folder buttons via `dialog.selectDirectory`: **IMPLEMENTED AND VERIFIED** on Linux — IPC handler/validation unit-tested and invalid purpose E2E-tested; owner tested live with real folder selection and confirmed saving on Zorin OS 18.2 x64. Automated native dialog clicks are still NOT VERIFIED; Windows dialog behavior is **NOT VERIFIED**.
 - Typed IPC with sender/frame checks, main-process validation, narrow preload bridge, exact navigation allowlist, denied new windows, strict CSP: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit + E2E); Windows **NOT VERIFIED**.
 - English i18n resource catalog + typed `t()` helper with interpolation/fallback: **IMPLEMENTED AND VERIFIED** (unit 5/5).
 - No new runtime dependencies added in M2: verified (`package.json` unchanged).
@@ -91,8 +99,8 @@ Environment: Zorin OS 18.2 (Ubuntu noble) x64, headless under Xvfb; project-loca
 ## 4. Known bugs and limitations; features not implemented
 Known bugs: no known critical defects.
 Limitations:
-- Visual appearance is not covered by headless E2E. Owner visually checked on Zorin OS and found the `.saved-status` layout shift; it is fixed above and owner re-check is pending. Other visual checks (contrast/readability in Light and Dark and the 760x520 minimum window size) remain manual.
-- Native Browse… folder dialog clicks are NOT automated/verified; owner should manually click both Browse… buttons and confirm selection saves.
+- Visual appearance is not covered by headless E2E. Owner visually checked on Zorin OS (Light/Dark, default 1024x680 and minimum 760x520 window sizes, sidebar pages) after the `.saved-status` fix and passed with no layout issues and no vertical flicker. Windows visual checks are **NOT VERIFIED**.
+- Native Browse… folder dialog clicks are not automated; owner manually tested live folder selection and confirmed saving on Linux. Windows dialog behavior is **NOT VERIFIED**.
 - Playwright locators cannot be used immediately after a cancelled navigation attempt (test harness waits for the cancelled navigation); navigation blocking is verified via main-process `webContents` state and direct renderer DOM/bridge checks.
 - Directory settings are validated only; directories are not created in M2.
 - Only English (`en`) exists; other languages are not implemented.
@@ -103,5 +111,5 @@ Features not implemented in M2 (by design, later milestones): server creation/ma
 
 ## 5. Questions for owner; proposed next milestone
 - No blocking product questions.
-- Please verify manually: (1) re-check the Settings page after toggling a setting (for example Notifications) to confirm the layout shift is gone; (2) Light/Dark visual quality and readability at default and minimum window size; (3) native Browse… folder picker works for both directory settings.
-- Proposed next milestone after owner verification + independent review pass and M2 is merged/tagged: **M3 per `ROADMAP.md`**. Main risks: verifying official Minecraft/Java version and download sources (no invented versions/URLs), Windows-specific paths/processes unverified, safe per-server file operations, and scope creep. P1 milestones (M8 Bedrock, M9 Networking) remain after M6 security review and M7 Windows installer/CI.
+- Owner manual checks are complete and passed on Linux (Zorin OS 18.2 x64): visual check in Light/Dark at default and minimum window size (layout shift fix confirmed, no vertical flicker), and native Browse… folder picker with real folder selection and saving confirmed. Windows-specific behavior/dialogs/paths remain **NOT VERIFIED**.
+- M2 is CLOSED and merged to `main` with tag `m2-done`. Next milestone, ready to start in a new session: **M3 per `ROADMAP.md`**. Main risks: verifying official Minecraft/Java version and download sources (no invented versions/URLs), Windows-specific paths/processes unverified, safe per-server file operations, and scope creep. P1 milestones (M8 Bedrock, M9 Networking) remain after M6 security review and M7 Windows installer/CI.
