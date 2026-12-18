@@ -104,6 +104,10 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
         cubidockKeys: Object.keys(probe.cubidock ?? {}).sort(),
         settingsKeys: Object.keys(probe.cubidock?.settings ?? {}).sort(),
         dialogKeys: Object.keys(probe.cubidock?.dialog ?? {}).sort(),
+        versionsKeys: Object.keys(probe.cubidock?.versions ?? {}).sort(),
+        javaKeys: Object.keys(probe.cubidock?.java ?? {}).sort(),
+        serversKeys: Object.keys(probe.cubidock?.servers ?? {}).sort(),
+        linksKeys: Object.keys(probe.cubidock?.links ?? {}).sort(),
         csp: meta?.getAttribute('content') ?? '',
         lang: document.documentElement.lang,
         theme: document.documentElement.dataset.theme ?? '',
@@ -111,9 +115,21 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
     });
     expect(security.requireType).toBe('undefined');
     expect(security.processType).toBe('undefined');
-    expect(security.cubidockKeys).toEqual(['dialog', 'settings']);
+    expect(security.cubidockKeys).toEqual(['dialog', 'java', 'links', 'servers', 'settings', 'versions']);
     expect(security.settingsKeys).toEqual(['get', 'update']);
-    expect(security.dialogKeys).toEqual(['selectDirectory']);
+    expect(security.dialogKeys).toEqual(['selectDirectory', 'selectFile']);
+    expect(security.versionsKeys).toEqual(['details', 'list']);
+    expect(security.javaKeys).toEqual(['detect', 'validate']);
+    expect(security.serversKeys).toEqual([
+      'install',
+      'list',
+      'onInstallProgress',
+      'onStatusChanged',
+      'restart',
+      'start',
+      'stop',
+    ]);
+    expect(security.linksKeys).toEqual(['open']);
     expect(security.csp).toBe(STRICT_CSP);
     expect(security.lang).toBe('en');
     expect(security.theme).toBe('light');

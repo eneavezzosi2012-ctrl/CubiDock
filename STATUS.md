@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M3 — Java server creation and lifecycle (P0). **IN PROGRESS** on branch `milestone/m3-java-lifecycle`.
-- **Current step:** Step 8 of 14 complete.
-- **Next step:** Step 9 — IPC and preload for M3.
+- **Current step:** Step 9 of 14 complete.
+- **Next step:** Step 10 — Create Server wizard UI.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
@@ -20,7 +20,7 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - [x] Step 6: Server registry store (`src/modules/server-management/server-store.ts`; unit 9/9 passed: persistence, corrupt recovery, duplicates, atomic failure, serialized adds).
 - [x] Step 7: Installer orchestrator (`src/modules/server-management/install.ts`; integration 8/8 passed: EULA gate, files, properties, RAM cap, non-empty dir refusal, Java checks, cleanup, duplicates).
 - [x] Step 8: Process lifecycle manager (`src/modules/server-management/lifecycle.ts`; unit 8/8 passed; real Java fixture integration 5/5 passed: graceful stop via stdin, crash detection, timeout tree kill, restart, spawn failure, shutdownAll).
-- [ ] Step 9: IPC and preload for M3.
+- [x] Step 9: IPC and preload for M3 (`src/shared/{minecraft,server-runtime,ipc}.ts`, `src/main/{ipc,external-links,index}.ts`, `src/preload/index.ts`; unit 27/27 passed for ipc/preload/external-links; E2E 8/8 passed; quit guard stops servers before exit).
 - [ ] Step 10: Create Server wizard UI.
 - [ ] Step 11: My Servers page and Dashboard real data.
 - [ ] Step 12: Real end-to-end test with official server.

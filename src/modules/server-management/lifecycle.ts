@@ -2,37 +2,24 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 import type { ServerRecordV1 } from '../../shared/server-registry';
+import type {
+  LifecycleResult,
+  ServerRuntimeSnapshot,
+  ServerStatus,
+} from '../../shared/server-runtime';
 import type { PathPlatform } from '../../shared/settings';
 import type { ServerStore } from './server-store';
+
+export type {
+  LifecycleErrorCode,
+  LifecycleResult,
+  ServerRuntimeSnapshot,
+  ServerStatus,
+} from '../../shared/server-runtime';
 
 export const DEFAULT_STOP_TIMEOUT_MS = 30_000;
 export const DEFAULT_TERMINATE_GRACE_MS = 2_000;
 const MAX_OUTPUT_TAIL_LINES = 100;
-
-export type ServerStatus = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed';
-
-export interface ServerRuntimeSnapshot {
-  serverId: string;
-  status: ServerStatus;
-  pid: number | null;
-  exitCode: number | null;
-  signal: string | null;
-  lastError: string | null;
-  startedAt: string | null;
-}
-
-export type LifecycleErrorCode =
-  | 'not_found'
-  | 'already_running'
-  | 'not_running'
-  | 'busy'
-  | 'missing_jar'
-  | 'spawn_failed'
-  | 'stop_failed';
-
-export type LifecycleResult =
-  | { ok: true; snapshot: ServerRuntimeSnapshot }
-  | { ok: false; error: { code: LifecycleErrorCode; message?: string } };
 
 export type SpawnFn = typeof spawn;
 export type TerminateTreeFn = (pid: number, platform: PathPlatform) => Promise<void>;

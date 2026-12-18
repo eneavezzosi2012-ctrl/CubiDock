@@ -3,7 +3,10 @@ import { createWriteStream } from 'node:fs';
 import { access, rename, unlink } from 'node:fs/promises';
 import { once } from 'node:events';
 import path from 'node:path';
+import type { DownloadErrorCode } from '../../shared/server-runtime';
 import { isAllowedDownloadUrl } from './mojang-metadata';
+
+export type { DownloadErrorCode } from '../../shared/server-runtime';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -41,17 +44,6 @@ export interface DownloadServerJarOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
 }
-
-export type DownloadErrorCode =
-  | 'unsupported_host'
-  | 'http'
-  | 'network'
-  | 'timeout'
-  | 'cancelled'
-  | 'size_mismatch'
-  | 'hash_mismatch'
-  | 'exists'
-  | 'io';
 
 export type DownloadResult =
   | { ok: true; bytes: number; sha1: string }

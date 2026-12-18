@@ -18,6 +18,12 @@ import {
 
 export const SERVER_REGISTRY_SCHEMA_VERSION = 1 as const;
 
+export interface ServerRecoveryNotice {
+  kind: 'corrupted' | 'unreadable';
+  backupPath: string | null;
+  registryFilePath: string;
+}
+
 export interface ServerRecordV1 {
   id: string;
   name: string;

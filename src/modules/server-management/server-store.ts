@@ -7,8 +7,11 @@ import {
   validateServerRecord,
   validateServerRegistry,
   type ServerRecordV1,
+  type ServerRecoveryNotice,
   type ServerRegistryV1,
 } from '../../shared/server-registry';
+
+export type { ServerRecoveryNotice } from '../../shared/server-registry';
 import type { PathPlatform, ValidationIssue } from '../../shared/settings';
 
 const REGISTRY_FILE_NAME = 'servers.json';
@@ -17,12 +20,6 @@ export interface ServerStoreOptions {
   directory: string;
   platform: PathPlatform;
   now?: () => Date;
-}
-
-export interface ServerRecoveryNotice {
-  kind: 'corrupted' | 'unreadable';
-  backupPath: string | null;
-  registryFilePath: string;
 }
 
 export interface ServerStoreLoadResult {

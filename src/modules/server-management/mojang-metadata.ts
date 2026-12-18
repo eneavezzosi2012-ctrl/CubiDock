@@ -1,5 +1,17 @@
+import type {
+  MetadataErrorCode,
+  MinecraftVersionDetails,
+  MinecraftVersionSummary,
+} from '../../shared/minecraft';
 import { validateVersionId } from '../../shared/servers';
 import { sha1Hex } from './hash';
+
+export type {
+  MetadataErrorCode,
+  MinecraftVersionDetails,
+  MinecraftVersionSummary,
+  ServerDownloadInfo,
+} from '../../shared/minecraft';
 
 export const VERSION_MANIFEST_URL =
   'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
@@ -11,36 +23,6 @@ const MAX_VERSION_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_SERVER_JAR_BYTES = 512 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const SHA1_PATTERN = /^[0-9a-f]{40}$/;
-
-export interface MinecraftVersionSummary {
-  id: string;
-  type: 'release';
-  url: string;
-  sha1: string;
-  releaseTime: string;
-  isLatestRelease: boolean;
-}
-
-export interface ServerDownloadInfo {
-  url: string;
-  sha1: string;
-  size: number;
-}
-
-export interface MinecraftVersionDetails {
-  id: string;
-  versionType: 'release';
-  requiredJavaMajor: number | null;
-  serverDownload: ServerDownloadInfo;
-}
-
-export type MetadataErrorCode =
-  | 'network'
-  | 'http'
-  | 'invalid_data'
-  | 'hash_mismatch'
-  | 'unsupported_host'
-  | 'timeout';
 
 export type MetadataResult<T> =
   | { ok: true; value: T }

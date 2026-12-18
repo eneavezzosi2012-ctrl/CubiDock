@@ -6,6 +6,7 @@ import {
   type JavaRuntimeCandidate,
 } from '../../shared/java';
 import type { ServerRecordV1 } from '../../shared/server-registry';
+import type { InstallProgress, InstallServerResult } from '../../shared/server-runtime';
 import {
   buildServerProperties,
   validateServerConfigInput,
@@ -19,7 +20,7 @@ import {
   type ValidationIssue,
 } from '../../shared/settings';
 import { validateJavaExecutable, type JavaValidationResult } from '../java-runtime/detection';
-import { downloadServerJar, type DownloadErrorCode, type DownloadFetchLike } from './download';
+import { downloadServerJar, type DownloadFetchLike } from './download';
 import {
   fetchVersionDetails,
   fetchVersionManifest,
@@ -31,36 +32,13 @@ import type { ServerStore } from './server-store';
 export const EULA_FILE_CONTENT =
   '#By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA).\neula=true\n';
 
-export type InstallProgress =
-  | { phase: 'metadata' }
-  | { phase: 'download'; receivedBytes: number; totalBytes: number }
-  | { phase: 'writing' }
-  | { phase: 'done' };
-
-export type InstallErrorCode =
-  | 'eula_required'
-  | 'validation'
-  | 'java_invalid'
-  | 'java_incompatible'
-  | 'metadata'
-  | 'directory_not_empty'
-  | 'directory_io'
-  | 'download'
-  | 'duplicate_name'
-  | 'duplicate_directory'
-  | 'store_io'
-  | 'io';
-
-export interface InstallError {
-  code: InstallErrorCode;
-  issues?: ValidationIssue[];
-  downloadCode?: DownloadErrorCode;
-  metadataCode?: string;
-}
-
-export type InstallServerResult =
-  | { ok: true; server: ServerRecordV1 }
-  | { ok: false; error: InstallError };
+export type {
+  DownloadErrorCode,
+  InstallError,
+  InstallErrorCode,
+  InstallProgress,
+  InstallServerResult,
+} from '../../shared/server-runtime';
 
 export interface InstallServerOptions {
   config: unknown;
