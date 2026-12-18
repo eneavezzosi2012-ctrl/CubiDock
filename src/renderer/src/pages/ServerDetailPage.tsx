@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ServerRuntimeSnapshot } from '../../../shared/server-runtime';
+import { DeleteServerDialog } from '../components/DeleteServerDialog';
 import { ServerConfigTab } from '../components/ServerConfigTab';
 import { ServerConsole } from '../components/ServerConsole';
 import { ServerFilesTab } from '../components/ServerFilesTab';
@@ -10,9 +11,30 @@ type DetailTab = 'console' | 'files' | 'configuration';
 
 const TABS: readonly DetailTab[] = ['console', 'files', 'configuration'];
 
+function openDirectoryErrorText(code: string): string {
+  const key = `serverDetail.openErrors.${code}`;
+  const message = t(key);
+  return message === key ? t('serverDetail.openErrors.generic') : message;
+}
+
 export function ServerDetailPage({ serverId }: { serverId: string }) {
   const { state, reload } = useServers();
   const [tab, setTab] = useState<DetailTab>('console');
+  const [openError, setOpenError] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
+  async function openServerDirectory(id: string): Promise<void> {
+    setOpenError(null);
+    let result;
+    try {
+      result = await window.cubidock.servers.openDirectory(id);
+    } catch {
+      result = null;
+    }
+    if (result === null || !result.ok) {
+      setOpenError(openDirectoryErrorText(result === null ? 'generic' : result.error.code));
+    }
+  }
 
   if (state.status === 'loading') {
     return (
@@ -60,6 +82,7 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
 
   const snapshot: ServerRuntimeSnapshot =
     state.statuses[server.id] ?? stoppedSnapshot(server.id);
+  const canDelete = snapshot.status === 'stopped' || snapshot.status === 'crashed';
 
   return (
     <>
@@ -84,6 +107,27 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
         <p className="field-error" role="alert">
           {snapshot.lastError}
         </p>
+      )}
+      <div className="detail-actions">
+        <button type="button" onClick={() => void openServerDirectory(server.id)}>
+          {t('serverDetail.openDirectory')}
+        </button>
+        <button
+          type="button"
+          className="danger-button"
+          disabled={!canDelete}
+          onClick={() => setDeleteOpen(true)}
+        >
+          {t('serverDetail.delete')}
+        </button>
+      </div>
+      {openError !== null && (
+        <p className="field-error" role="alert">
+          {openError}
+        </p>
+      )}
+      {!canDelete && (
+        <p className="help-text">{t('serverDetail.deleteDisabledHint')}</p>
       )}
       <div className="tabs" role="tablist" aria-label={t('serverDetail.tabsLabel')}>
         {TABS.map((tabId) => (
@@ -113,6 +157,16 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
           <ServerConfigTab serverId={server.id} status={snapshot.status} />
         )}
       </div>
+      {deleteOpen && (
+        <DeleteServerDialog
+          server={{ id: server.id, name: server.name, directory: server.directory }}
+          onClose={() => setDeleteOpen(false)}
+          onDeleted={() => {
+            setDeleteOpen(false);
+            window.location.hash = '#/servers';
+          }}
+        />
+      )}
     </>
   );
 }

@@ -853,3 +853,12 @@ button:disabled {
   border-color: var(--danger);
   color: var(--danger);
 }
+
+.delete-mode-fieldset {
+  margin: 0 0 0.75rem;
+}
+
+.delete-path {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

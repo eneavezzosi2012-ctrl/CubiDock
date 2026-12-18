@@ -335,6 +335,43 @@
     "loadError": "Could not load the server.",
     "notFound": "The server was not found in the CubiDock list.",
     "retry": "Retry",
+    "openDirectory": "Open server directory",
+    "delete": "Delete server",
+    "deleteDisabledHint": "Stop the server before deleting it.",
+    "openErrors": {
+      "not_found": "The server directory was not found.",
+      "validation": "The server directory cannot be opened.",
+      "open_failed": "Could not open the server directory.",
+      "forbidden": "This action is not allowed.",
+      "generic": "Could not open the server directory."
+    },
+    "deleteDialog": {
+      "title": "Delete {name}?",
+      "intro": "Choose what happens to the server and its files.",
+      "modeLegend": "What to delete",
+      "removeOnly": "Remove from CubiDock only",
+      "removeOnlyHelp": "The server is removed from the list. All files in its directory stay on disk.",
+      "deleteFiles": "Remove and delete server directory from disk",
+      "deleteFilesHelp": "This permanently deletes all files in the server directory. This cannot be undone.",
+      "directory": "Directory: {path}",
+      "typeNameLabel": "Type the server name to confirm",
+      "typeNameHelp": "Type {name} exactly to enable disk deletion.",
+      "cancel": "Cancel",
+      "confirmRemove": "Remove from CubiDock",
+      "confirmDelete": "Delete server and files",
+      "working": "Working...",
+      "errors": {
+        "server_active": "Stop the server before deleting it.",
+        "confirm_name_mismatch": "The server name does not match.",
+        "unsafe_path": "The server directory path is not safe to delete.",
+        "not_found": "The server was not found.",
+        "busy": "The server is busy. Try again.",
+        "validation": "The request was not valid.",
+        "forbidden": "This action is not allowed.",
+        "io": "Could not delete the server.",
+        "generic": "Could not delete the server."
+      }
+    },
     "tabsLabel": "Server sections",
     "tabs": {
       "console": "Console",
