@@ -93,6 +93,11 @@ describe('URL allowlists', () => {
   it('allows only official HTTPS hosts without credentials or custom ports', () => {
     expect(isAllowedMetadataUrl(VERSION_MANIFEST_URL)).toBe(true);
     expect(isAllowedDownloadUrl(`https://piston-data.mojang.com/v1/objects/${SERVER_SHA1}/server.jar`)).toBe(true);
+    expect(
+      isAllowedDownloadUrl(
+        `https://launcher.mojang.com/v1/objects/${SERVER_SHA1}/server.jar`,
+      ),
+    ).toBe(true);
     expect(isAllowedMetadataUrl('http://piston-meta.mojang.com/mc/game/version_manifest_v2.json')).toBe(false);
     expect(isAllowedMetadataUrl('https://piston-meta.mojang.com.evil.com/x.json')).toBe(false);
     expect(isAllowedMetadataUrl('https://piston-meta.mojang.com:8443/x.json')).toBe(false);
@@ -153,6 +158,30 @@ describe('parseVersionDetails', () => {
         url: `https://piston-data.mojang.com/v1/objects/${SERVER_SHA1}/server.jar`,
         sha1: SERVER_SHA1,
         size: 64187408,
+      },
+    });
+  });
+
+  it('accepts launcher.mojang.com server downloads for older releases', () => {
+    const oldVersion = {
+      ...VERSION_JSON,
+      id: '1.8.9',
+      downloads: {
+        server: {
+          sha1: SERVER_SHA1,
+          size: 12345678,
+          url: `https://launcher.mojang.com/v1/objects/${SERVER_SHA1}/server.jar`,
+        },
+      },
+    };
+    expect(parseVersionDetails(oldVersion, '1.8.9')).toEqual({
+      id: '1.8.9',
+      versionType: 'release',
+      requiredJavaMajor: 25,
+      serverDownload: {
+        url: `https://launcher.mojang.com/v1/objects/${SERVER_SHA1}/server.jar`,
+        sha1: SERVER_SHA1,
+        size: 12345678,
       },
     });
   });
@@ -264,5 +293,56 @@ describe('fetchVersionDetails', () => {
     );
     expect(result).toMatchObject({ ok: false, error: { code: 'unsupported_host' } });
     expect(called).toBe(false);
+  });
+
+  it('accepts launcher.mojang.com server downloads', async () => {
+    const version = makeVersion();
+    const oldVersion = {
+      ...VERSION_JSON,
+      downloads: {
+        server: {
+          ...VERSION_JSON.downloads.server,
+          url: `https://launcher.mojang.com/v1/objects/${SERVER_SHA1}/server.jar`,
+        },
+      },
+    };
+    const bytes = Buffer.from(JSON.stringify(oldVersion), 'utf8');
+    const matching: MinecraftVersionSummary = { ...version, sha1: sha1Hex(bytes) };
+    const result = await fetchVersionDetails(matching, {
+      fetchFn: async () => jsonResponse(oldVersion),
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.serverDownload.url).toBe(
+        `https://launcher.mojang.com/v1/objects/${SERVER_SHA1}/server.jar`,
+      );
+    }
+  });
+
+  it('returns no_server_download when a release has no downloads.server field', async () => {
+    const version = makeVersion();
+    const noServer = { id: VERSION_JSON.id, type: VERSION_JSON.type };
+    const bytes = Buffer.from(JSON.stringify(noServer), 'utf8');
+    const matching: MinecraftVersionSummary = { ...version, sha1: sha1Hex(bytes) };
+    const result = await fetchVersionDetails(matching, {
+      fetchFn: async () => jsonResponse(noServer),
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: 'no_server_download' } });
+  });
+
+  it('returns unsupported_host when the server download URL is not an official host', async () => {
+    const version = makeVersion();
+    const badHost = {
+      ...VERSION_JSON,
+      downloads: {
+        server: { ...VERSION_JSON.downloads.server, url: 'https://example.com/server.jar' },
+      },
+    };
+    const bytes = Buffer.from(JSON.stringify(badHost), 'utf8');
+    const matching: MinecraftVersionSummary = { ...version, sha1: sha1Hex(bytes) };
+    const result = await fetchVersionDetails(matching, {
+      fetchFn: async () => jsonResponse(badHost),
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: 'unsupported_host' } });
   });
 });

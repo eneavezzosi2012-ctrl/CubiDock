@@ -52,6 +52,12 @@ test('wizard walks through edition, version, configuration and installation step
     await expect(window.getByLabel('Max RAM (MB)')).toHaveValue('2048');
     await expect(window.getByLabel('Server port')).toHaveValue('25565');
     await expect(window.getByLabel('World name')).toHaveValue('world');
+    await expect(window.getByLabel('Online mode')).toBeChecked();
+    await expect(
+      window.getByText(
+        'Verifies official Minecraft accounts. Uncheck this for offline or local play without account verification (online-mode=false).',
+      ),
+    ).toBeVisible();
 
     await window.getByLabel('Server name').fill('Wizard Test');
     await directoryInput.fill('relative/path');
@@ -145,6 +151,41 @@ test('changing the version after visiting Installation reloads the new version d
     });
     await expect(window.getByText('This Minecraft version requires Java 25.')).toHaveCount(0);
     await expect(window.getByRole('heading', { level: 3, name: 'Java runtime' })).toBeVisible();
+
+    await app.close();
+  } catch (error) {
+    await closeApp(app);
+    throw error;
+  }
+});
+
+test('shows a clear non-network message when a release has no official server download', async () => {
+  const { app, window } = await launchCubidock(configRoot);
+  try {
+    const nav = window.getByRole('navigation', { name: 'Main navigation' });
+    await nav.getByRole('link', { name: 'Create Server', exact: true }).click();
+    await window.getByRole('button', { name: 'Next' }).click();
+
+    const versionSelect = window.getByLabel('Minecraft version');
+    await expect(versionSelect).toBeVisible({ timeout: 20_000 });
+    await versionSelect.selectOption('1.2.4');
+    await window.getByRole('button', { name: 'Next' }).click();
+
+    await expect(window.getByRole('heading', { level: 2, name: 'Configure server' })).toBeVisible();
+    await window.getByLabel('Server name').fill('Old Release');
+    await window
+      .getByLabel('Installation directory')
+      .fill(path.join(configRoot, 'servers', 'old-release'));
+    await window.getByRole('button', { name: 'Next' }).click();
+
+    await expect(window.getByRole('heading', { level: 2, name: 'Installation' })).toBeVisible();
+    await expect(
+      window.getByText(
+        'This Minecraft version has no official server download. Choose another version.',
+      ),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(window.getByText(/Check your internet connection/i)).toHaveCount(0);
+    await expect(window.getByRole('button', { name: 'Retry' })).toBeVisible();
 
     await app.close();
   } catch (error) {

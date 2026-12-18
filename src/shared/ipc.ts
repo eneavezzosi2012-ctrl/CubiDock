@@ -85,7 +85,8 @@ export type VersionDetailsResult =
           | 'invalid_data'
           | 'hash_mismatch'
           | 'timeout'
-          | 'unsupported_host';
+          | 'unsupported_host'
+          | 'no_server_download';
       };
     };
 

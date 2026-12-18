@@ -381,6 +381,12 @@ select:focus-visible {
   margin-bottom: 0.5rem;
 }
 
+.checkbox-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
 .link-row {
   display: flex;
   flex-wrap: wrap;

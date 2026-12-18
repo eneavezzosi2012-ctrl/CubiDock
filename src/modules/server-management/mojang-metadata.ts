@@ -17,7 +17,9 @@ export const VERSION_MANIFEST_URL =
   'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 
 const ALLOWED_METADATA_HOSTS = new Set(['piston-meta.mojang.com']);
-const ALLOWED_DOWNLOAD_HOSTS = new Set(['piston-data.mojang.com']);
+// Verified 2026-12-18 across all 105 releases in version_manifest_v2.json:
+// piston-data.mojang.com (67 releases) and launcher.mojang.com (32 releases).
+const ALLOWED_DOWNLOAD_HOSTS = new Set(['piston-data.mojang.com', 'launcher.mojang.com']);
 const MAX_MANIFEST_BYTES = 5 * 1024 * 1024;
 const MAX_VERSION_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_SERVER_JAR_BYTES = 512 * 1024 * 1024;
@@ -192,51 +194,78 @@ export function parseVersionManifest(raw: unknown): VersionManifest | null {
   return { latestRelease, versions };
 }
 
-export function parseVersionDetails(raw: unknown, expectedId: string): MinecraftVersionDetails | null {
+type VersionDetailsParseResult =
+  | { ok: true; value: MinecraftVersionDetails }
+  | { ok: false; code: 'no_server_download' | 'unsupported_host' | 'invalid_data' };
+
+function parseVersionDetailsResult(
+  raw: unknown,
+  expectedId: string,
+): VersionDetailsParseResult {
   if (!isRecord(raw)) {
-    return null;
+    return { ok: false, code: 'invalid_data' };
   }
   if (raw.id !== expectedId || raw.type !== 'release') {
-    return null;
+    return { ok: false, code: 'invalid_data' };
   }
-  const downloads = raw.downloads;
-  if (!isRecord(downloads) || !isRecord(downloads.server)) {
-    return null;
+  if (raw.downloads === undefined) {
+    return { ok: false, code: 'no_server_download' };
   }
-  const server = downloads.server;
+  if (!isRecord(raw.downloads)) {
+    return { ok: false, code: 'invalid_data' };
+  }
+  const server = raw.downloads.server;
+  if (server === undefined || server === null) {
+    return { ok: false, code: 'no_server_download' };
+  }
+  if (!isRecord(server)) {
+    return { ok: false, code: 'invalid_data' };
+  }
+  if (typeof server.url !== 'string') {
+    return { ok: false, code: 'invalid_data' };
+  }
+  if (!isAllowedDownloadUrl(server.url)) {
+    return { ok: false, code: 'unsupported_host' };
+  }
   if (
-    typeof server.url !== 'string' ||
     typeof server.sha1 !== 'string' ||
     typeof server.size !== 'number' ||
     !SHA1_PATTERN.test(server.sha1) ||
     !Number.isInteger(server.size) ||
     server.size <= 0 ||
-    server.size > MAX_SERVER_JAR_BYTES ||
-    !isAllowedDownloadUrl(server.url)
+    server.size > MAX_SERVER_JAR_BYTES
   ) {
-    return null;
+    return { ok: false, code: 'invalid_data' };
   }
   let requiredJavaMajor: number | null = null;
   if (raw.javaVersion !== undefined) {
     if (!isRecord(raw.javaVersion)) {
-      return null;
+      return { ok: false, code: 'invalid_data' };
     }
     const major = raw.javaVersion.majorVersion;
     if (typeof major !== 'number' || !Number.isInteger(major) || major < 1 || major > 100) {
-      return null;
+      return { ok: false, code: 'invalid_data' };
     }
     requiredJavaMajor = major;
   }
   return {
-    id: expectedId,
-    versionType: 'release',
-    requiredJavaMajor,
-    serverDownload: {
-      url: server.url,
-      sha1: server.sha1,
-      size: server.size,
+    ok: true,
+    value: {
+      id: expectedId,
+      versionType: 'release',
+      requiredJavaMajor,
+      serverDownload: {
+        url: server.url,
+        sha1: server.sha1,
+        size: server.size,
+      },
     },
   };
+}
+
+export function parseVersionDetails(raw: unknown, expectedId: string): MinecraftVersionDetails | null {
+  const result = parseVersionDetailsResult(raw, expectedId);
+  return result.ok ? result.value : null;
 }
 
 export async function fetchVersionManifest(
@@ -301,12 +330,30 @@ export async function fetchVersionDetails(
       error: { code: 'invalid_data', message: 'The version metadata is not valid JSON.' },
     };
   }
-  const details = parseVersionDetails(parsed, version.id);
-  if (details === null) {
+  const details = parseVersionDetailsResult(parsed, version.id);
+  if (!details.ok) {
+    if (details.code === 'no_server_download') {
+      return {
+        ok: false,
+        error: {
+          code: 'no_server_download',
+          message: 'This Minecraft release has no official server download.',
+        },
+      };
+    }
+    if (details.code === 'unsupported_host') {
+      return {
+        ok: false,
+        error: {
+          code: 'unsupported_host',
+          message: 'The server download URL is not an allowed official Mojang host.',
+        },
+      };
+    }
     return {
       ok: false,
       error: { code: 'invalid_data', message: 'The version metadata has an unexpected format.' },
     };
   }
-  return { ok: true, value: details };
+  return { ok: true, value: details.value };
 }

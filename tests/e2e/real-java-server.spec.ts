@@ -204,6 +204,9 @@ test('installs, starts, stops gracefully and quits cleanly with a real official 
       timeout: 180_000,
     });
     await expect(window.getByText('Real E2E Server is installed.')).toBeVisible();
+    await expect(
+      window.getByText(`localhost:${String(port)} (Port ${String(port)})`),
+    ).toBeVisible();
 
     // Files on disk.
     const jarInfo = await stat(path.join(serverDir, 'server.jar'));
@@ -263,6 +266,9 @@ test('installs, starts, stops gracefully and quits cleanly with a real official 
     await expect(window.getByRole('heading', { level: 2, name: 'Real E2E Server' })).toBeVisible();
     const statusBadge = window.getByTestId(`server-status-${server.id}`);
     await expect(statusBadge).toHaveText('Running');
+    await expect(
+      window.getByText(`Local address: localhost:${String(port)} (Port ${String(port)})`),
+    ).toBeVisible();
     await window.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(statusBadge).toHaveText('Stopped', { timeout: 60_000 });
     expect(isAlive(firstPid)).toBe(false);

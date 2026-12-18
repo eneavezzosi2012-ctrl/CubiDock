@@ -96,6 +96,21 @@ function installErrorMessage(error: InstallError | { code: string; downloadCode?
   return message === key ? t('createServer.installation.errors.io') : message;
 }
 
+function detailsErrorMessage(code: string | null): string {
+  switch (code) {
+    case 'no_server_download':
+      return t('createServer.installation.loadErrorNoServerDownload');
+    case 'unsupported_host':
+      return t('createServer.installation.loadErrorUnsupportedHost');
+    case 'invalid_data':
+      return t('createServer.installation.loadErrorInvalidData');
+    case 'hash_mismatch':
+      return t('createServer.installation.loadErrorHashMismatch');
+    default:
+      return t('createServer.installation.loadError');
+  }
+}
+
 function startErrorMessage(code: string): string {
   const key = `createServer.completion.startErrors.${code}`;
   const message = t(key);
@@ -115,6 +130,7 @@ export function CreateServerPage() {
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
 
   const [detailsStatus, setDetailsStatus] = useState<'idle' | 'loading' | 'error' | 'ready'>('idle');
+  const [detailsErrorCode, setDetailsErrorCode] = useState<string | null>(null);
   const [details, setDetails] = useState<MinecraftVersionDetails | null>(null);
   const [javaStatus, setJavaStatus] = useState<'idle' | 'loading' | 'error' | 'ready'>('idle');
   const [runtimes, setRuntimes] = useState<JavaRuntimeCandidate[]>([]);
@@ -190,6 +206,7 @@ export function CreateServerPage() {
     const requestId = installationRequestRef.current + 1;
     installationRequestRef.current = requestId;
     setDetailsStatus('loading');
+    setDetailsErrorCode(null);
     setJavaStatus('loading');
     setJavaMessage(null);
     let detailsResult;
@@ -209,9 +226,11 @@ export function CreateServerPage() {
     if (detailsResult.ok) {
       setDetails(detailsResult.details);
       setDetailsStatus('ready');
+      setDetailsErrorCode(null);
     } else {
       setDetails(null);
       setDetailsStatus('error');
+      setDetailsErrorCode(detailsResult.error.code);
     }
     if (javaResult.ok) {
       setRuntimes(javaResult.runtimes);
@@ -243,6 +262,7 @@ export function CreateServerPage() {
     installationRequestRef.current += 1;
     setDetails(null);
     setDetailsStatus('idle');
+    setDetailsErrorCode(null);
     setJavaStatus('idle');
     setRuntimes([]);
     setSelectedJavaPath(null);
@@ -746,17 +766,23 @@ export function CreateServerPage() {
               )}
             </div>
             <div className="checkbox-grid">
-              <label className="checkbox-row" htmlFor="server-online-mode">
-                <input
-                  id="server-online-mode"
-                  type="checkbox"
-                  checked={form.onlineMode}
-                  onChange={(event) =>
-                    setForm((previous) => ({ ...previous, onlineMode: event.target.checked }))
-                  }
-                />
-                {t('createServer.config.onlineMode')}
-              </label>
+              <div className="checkbox-field">
+                <label className="checkbox-row" htmlFor="server-online-mode">
+                  <input
+                    id="server-online-mode"
+                    type="checkbox"
+                    aria-describedby="server-online-mode-help"
+                    checked={form.onlineMode}
+                    onChange={(event) =>
+                      setForm((previous) => ({ ...previous, onlineMode: event.target.checked }))
+                    }
+                  />
+                  {t('createServer.config.onlineMode')}
+                </label>
+                <p className="help-text" id="server-online-mode-help">
+                  {t('createServer.config.onlineModeHelp')}
+                </p>
+              </div>
               <label className="checkbox-row" htmlFor="server-pvp">
                 <input
                   id="server-pvp"
@@ -801,7 +827,7 @@ export function CreateServerPage() {
             )}
             {detailsStatus === 'error' && (
               <div className="notice" role="alert">
-                <p>{t('createServer.installation.loadError')}</p>
+                <p>{detailsErrorMessage(detailsErrorCode)}</p>
                 <button type="button" onClick={() => void loadInstallation()}>
                   {t('createServer.installation.retry')}
                 </button>
@@ -993,6 +1019,8 @@ export function CreateServerPage() {
               <dd>{createdServer.versionId}</dd>
               <dt>{t('createServer.completion.location', { path: createdServer.directory })}</dt>
               <dd>{createdServer.directory}</dd>
+              <dt>{t('createServer.completion.localAddressLabel')}</dt>
+              <dd>{t('createServer.completion.localAddress', { port: createdServer.port })}</dd>
             </dl>
             <p className="page-text">{t('createServer.completion.firstStart')}</p>
             {startStatus === 'started' && (

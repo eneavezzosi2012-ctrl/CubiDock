@@ -26,4 +26,5 @@ export type MetadataErrorCode =
   | 'invalid_data'
   | 'hash_mismatch'
   | 'unsupported_host'
+  | 'no_server_download'
   | 'timeout';

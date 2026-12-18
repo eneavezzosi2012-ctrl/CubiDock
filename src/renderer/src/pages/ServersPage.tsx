@@ -100,6 +100,7 @@ export function ServersPage() {
                     <p className="help-text">
                       {t('servers.editionJava')} · {t('servers.version', { version: server.versionId })}
                     </p>
+                    <p className="help-text">{t('servers.localAddress', { port: server.port })}</p>
                     <p className="help-text">{t('servers.directory', { path: server.directory })}</p>
                     {snapshot.status === 'crashed' && snapshot.lastError !== null && (
                       <p className="field-error" role="alert">

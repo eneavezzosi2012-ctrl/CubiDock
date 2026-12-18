@@ -92,7 +92,7 @@ async function writeRegistry(configRoot: string, serverDir: string): Promise<voi
     gameMode: 'survival',
     difficulty: 'easy',
     worldName: 'world',
-    port: 25565,
+    port: 25570,
     motd: 'A Minecraft Server',
     onlineMode: true,
     pvp: true,
@@ -206,6 +206,7 @@ test('My Servers and Dashboard show real server data, real process status and li
     const statusBadge = window.getByTestId(`server-status-${SERVER_ID}`);
     await expect(statusBadge).toHaveText('Stopped');
     await expect(window.getByText('Minecraft Java Edition · Version 26.4.1')).toBeVisible();
+    await expect(window.getByText('Local address: localhost:25570 (Port 25570)')).toBeVisible();
 
     await expect(window.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
     await expect(window.getByRole('button', { name: 'Stop', exact: true })).toBeDisabled();

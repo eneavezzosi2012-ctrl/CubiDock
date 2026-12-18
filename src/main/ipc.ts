@@ -242,7 +242,10 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     }
     const result = await metadata.fetchVersionManifest();
     if (!result.ok) {
-      const code = result.error.code === 'hash_mismatch' ? 'invalid_data' : result.error.code;
+      const code =
+        result.error.code === 'hash_mismatch' || result.error.code === 'no_server_download'
+          ? 'invalid_data'
+          : result.error.code;
       return { ok: false, error: { code } };
     }
     return {
