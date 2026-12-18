@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M3 — Java server creation and lifecycle (P0). **IN PROGRESS** on branch `milestone/m3-java-lifecycle`.
-- **Current step:** Step 5 of 14 complete.
-- **Next step:** Step 6 — Server registry store.
+- **Current step:** Step 6 of 14 complete.
+- **Next step:** Step 7 — Installer orchestrator.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
@@ -17,7 +17,7 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - [x] Step 3: Mojang metadata client (`src/modules/server-management/mojang-metadata.ts`, `hash.ts`; unit 9/9 passed; real-network integration 1/1 passed; `test:integration` script added).
 - [x] Step 4: Java runtime detection (`src/modules/java-runtime/detection.ts`; unit 8/8 passed; real-host integration 2/2 passed: detects OpenJDK 25, validates real Java and rejects Node).
 - [x] Step 5: Download module (`src/modules/server-management/download.ts`; integration 6/6 passed with local HTTP server: progress, SHA-1, size, truncated retry, no overwrite, cancel cleanup).
-- [ ] Step 6: Server registry store.
+- [x] Step 6: Server registry store (`src/modules/server-management/server-store.ts`; unit 9/9 passed: persistence, corrupt recovery, duplicates, atomic failure, serialized adds).
 - [ ] Step 7: Installer orchestrator.
 - [ ] Step 8: Process lifecycle manager.
 - [ ] Step 9: IPC and preload for M3.
