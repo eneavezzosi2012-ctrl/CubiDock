@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M4 — Console, file manager, configuration (P0), including the owner-approved safe server deletion extension (ADR-015). In progress on branch `milestone/m4-console-files-config`.
-- **Current step:** M4 Step 14 of 15 (full verification pass).
-- **Next step:** M4 Step 15 — final report and stop for owner verification/review.
+- **Current milestone:** M4 — Console, file manager, configuration (P0), including the owner-approved safe server deletion extension (ADR-015). Implementation complete on branch `milestone/m4-console-files-config`; **awaiting owner verification and independent review** (not merged to `main`, not tagged).
+- **Current step:** M4 Step 15 of 15 complete (final report written below).
+- **Next step:** Owner manual verification and independent review on `milestone/m4-console-files-config`; merge to `main` and tag `m4-done` only after review passes. Do not start M5.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
@@ -26,8 +26,8 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - [x] Step 11: Open directory and delete server UI (`src/renderer/src/components/DeleteServerDialog.tsx`, detail actions, i18n, styles; E2E `delete-server` 1/1 passed: Delete disabled while running with hint, main rejects delete while running / unconfirmed / wrong name, Open directory button enabled and unknown id rejected, remove-only cancel then confirm keeps files on disk and removes card, delete-files shows full path, requires exact typed name, removes directory and registry entry; lint/typecheck/build passed).
 - [x] Step 12: Real official-server E2E extended (`tests/e2e/real-java-server.spec.ts`): passed 1/1 in 41.1s — real server Console history shows system lines and disabled command input while stopped; Files tab protects critical files, edits/saves `notes.txt` on disk, deletes empty folder; Configuration tab loads and saves real `server.properties`; Delete dialog opens and cancels while stopped; while running, console sends real `list` command and receives `players online` output, and Configuration Save is disabled with running hint; quit while running still stops Java with zero leftover processes.
 - [x] Step 13: Documentation updated: `docs/ARCHITECTURE.md` (M4 modules, storage, console/files/config/delete flows, IPC/security, limits), `RISKS.md` (R-016..R-019 added), `COMPATIBILITY.md` (M4 feature compatibility table, date 2026-12-18), `DECISIONS.md` (M4 implementation notes).
-- [ ] Step 14: Full verification pass.
-- [ ] Step 15: Final report and stop for owner verification/review.
+- [x] Step 14: Full verification passed (`npm run lint` 0, `npm run typecheck` 0, `npm test` 19 files 188/188, `npm run test:integration` 9 files 44/44, `npm run build` 0, `xvfb-run -a npm run test:e2e` 18/18 in 1.1m, preload requires only `electron`, zero leftover Java processes, `git diff --check` 0).
+- [x] Step 15: M4 final report written below; stopped for owner verification and independent review (not merged, not tagged).
 
 ## M3 progress (approved plan, 14 steps)
 - [x] Step 1: Branch `milestone/m3-java-lifecycle` from `main`; carried review fixes applied (IPC handlers registered before `openMainWindow()`, `will-redirect` blocked); verified Mojang endpoint/hash fields, Java requirement, EULA and Java links recorded in `COMPATIBILITY.md` (2026-12-18); ADR-010..014 added; E2E redirect-listener check added.
@@ -278,3 +278,79 @@ Features not implemented in M3 (by design, later milestones): console, file mana
 - Owner manual verification on Zorin OS 18.2 x64 is complete and passed; independent review passed after review fixes `1b13479` and `e73f38c`; windows-specific behavior and real Java 8/17 server runs remain **NOT VERIFIED**.
 - **M3 is CLOSED** (owner verified + independent review passed), merged into `main` with `git merge --no-ff`, and tagged `m3-done` on `main`.
 - Proposed next milestone: **M4 per `ROADMAP.md`** (server console, file manager, configuration editor), to start in a new session. Main risks: per-server filesystem safety and path traversal, log/stream buffering and memory bounds, large output volume, Windows path/process differences, and scope creep.
+
+---
+
+# M4 Final Report (AGENT_RULES §11)
+
+Date: 2026-12-18. Branch: `milestone/m4-console-files-config` (branched from `main` at `361a6e0`). Implementation complete; **awaiting owner verification and independent review**. Not merged to `main`; tag `m4-done` not created.
+
+## 1. Features and labels
+- Server detail route `#/servers/<id>` with tabs Console / Files / Configuration, "Open server directory" and "Delete server" actions, "Console" links from My Servers cards, sidebar unchanged (8 items) with "My Servers" highlighted on `#/servers/<id>`: **IMPLEMENTED AND VERIFIED** (E2E app-shell, server-console, file-manager, config-editor, delete-server; real official-server E2E).
+- Console: 2000-line ring buffer per server in main; main stores ISO timestamps, UI/export show local `HH:mm:ss`; `stdout`/`stderr`/`system` streams with stderr styled as errors; system lines for start/stop/crash/command errors; command input enabled only when status is `running`; log export via native Save dialog defaulting to `<server>-console-<timestamp>.log` in `settings.downloadDirectory`; Clear view clears the UI view only: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit console-hub 6/6; integration console-routing 1/1 with two real Java fixtures; E2E server-console 1/1 for live output, timestamps, scroll follow, command routing to the right server only, stderr styling, clear view, stopped input disabled and command error system line; real official-server E2E console history system lines, disabled input when stopped, real `list` command response while running). Native Save dialog handler (default name/directory, content, write/cancel/error) is unit-tested with injected dialog; **native Save dialog clicks and export-to-file via the real dialog are NOT VERIFIED automatically**.
+- File manager: browse folders with breadcrumbs; view/edit/save allowed text types `.txt .properties .json .yml .yaml .conf .cfg .log .mcfunction .md` (max 256 KiB read/edit); max 2000 listed entries with truncation notice; protected files `server.jar`, `eula.txt`, `server.properties` cannot be edited or deleted in the generic file manager (`server.properties` tells the user to use the Configuration tab); symlinks listed but not openable or deletable; delete single files or empty folders only with explicit confirmation dialog and `confirmed: true` in main; non-empty folders refused with a clear message; no create, rename, upload, download or move; traversal, absolute paths, drive/UNC/device paths rejected in main: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit path-safety 15/15; integration file-service 12/12 incl. listing/truncation, atomic save, traversal, file/dir/root symlink refusal, protected files, confirmed deletion, non-empty refusal; E2E file-manager 1/1 incl. forged IPC payloads rejected and outside files intact; real official-server E2E edit/save/delete). Windows device names/UNC/drive rules are pure-logic unit-tested only; Windows filesystem behavior **NOT VERIFIED**.
+- Configuration editor: structured fields for the 10 known keys (`server-port`, `max-players`, `gamemode`, `difficulty`, `level-name`, `motd`, `online-mode`, `pvp`, `view-distance`, `white-list`); preserves comments, unknown keys, order and CRLF; invalid-configuration banner with line numbers; Save disabled while values are invalid, structural errors exist, or `server.properties` is missing; main blocks saving unless status is `stopped` or `crashed`; atomic write with `O_NOFOLLOW`, 256 KiB limit; symlink/missing/invalid UTF-8 rejected: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit server-properties 11/11; integration server-properties 3/3; E2E config-editor 1/1 for inline validation, save preserving comments/unknown keys, duplicate-key and invalid-value banners with line numbers, missing-file notice, restore/save; real official-server E2E loads/saves real `server.properties` while stopped and shows disabled Save + running hint while running; unit IPC 31/31 covers main-enforced `server_active` gate). Automated UI check of the running hint uses the real server; the crashed-status UI branch was not exercised in E2E (status gate logic unit/integration tested).
+- Safe server deletion (owner-approved scope extension, ADR-015): allowed only when status is `stopped`/`crashed` (main-enforced; blocked for `starting`/`running`/`stopping`); explicit choice "Remove from CubiDock only" (one confirmation) vs "Remove and delete server directory from disk" (shows full path, requires typing exact server name plus confirmation); copy data flag; strict path safety (registered directory only, canonical non-symlink directory, `realpath` equality, refuses root/home/ancestors/system directories, default server/download/userData directories and direct children of root); custom recursive walker unlinks symlinks without following; missing directory removes the registry entry and reports `directoryMissing`; registry kept on partial error; runtime deleting gate blocks concurrent start: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit delete-server 10/10, server-store 9/9, lifecycle 8/8; integration delete-server 5/5 and lifecycle 5/5 with real Java running block, remove-only, delete-files with nested symlinks unlinked not followed, symlink directory refused, missing directory; E2E delete-server 1/1 with running UI block + main rejection, cancel, remove-only keeping files, delete-files requiring exact name and removing directory/registry; real official-server E2E delete dialog cancel). Windows delete/symlink behavior **NOT VERIFIED**.
+- "Open server directory": validates registered server id, checks directory existence, calls `shell.openPath` in main; errors shown in UI: **IMPLEMENTED AND VERIFIED** at unit/IPC level (unit with injected shell; E2E button enabled and unknown-id rejection); **real OS file-manager opening is NOT VERIFIED automatically** (owner manual check needed).
+- M4 IPC/preload bridge: new `files` (`list`, `read`, `save`, `delete`) and `config` (`get`, `save`) namespaces; `servers` adds `consoleHistory`, `sendCommand`, `exportConsole`, `openDirectory`, `delete`, `onConsoleLine`; sender/frame/payload validation in main; preload remains standalone: **IMPLEMENTED AND VERIFIED** (unit ipc 31/31 + preload 3/3; E2E ipc-security 3/3 and app-shell bridge shape; build; `dist/preload/index.js` only `require("electron")`).
+- No new runtime or dev dependencies added in M4: **VERIFIED** (`git diff main..HEAD -- package.json package-lock.json` is empty).
+- Windows behavior (paths, device names, UNC, symlink/delete, `taskkill`, dialogs, visible UI): **NOT VERIFIED** (Linux host only).
+
+## 2. Files created or modified; commits
+Shared: `src/shared/{file-manager,server-console,server-properties,server-delete}.ts` (new); modified `src/shared/{ipc,server-runtime,servers}.ts`.
+Main/preload: modified `src/main/{index,ipc}.ts`, `src/preload/index.ts`.
+Modules: new `src/modules/file-management/{path-safety,file-service,server-properties-service}.ts`, `src/modules/logging/console-hub.ts`, `src/modules/server-management/{delete-path-safety,delete}.ts`; modified `src/modules/server-management/{lifecycle,server-store}.ts`.
+Renderer: new `src/renderer/src/pages/ServerDetailPage.tsx`, `components/{ServerConsole,ServerFilesTab,ServerConfigTab,DeleteServerDialog}.tsx`; modified `App.tsx`, `routes.ts`, `router.ts`, `styles.css`, `i18n/en.json`, `pages/ServersPage.tsx`.
+Tests: new unit `tests/unit/{path-safety,server-properties,console-hub,delete-server}.test.ts`; modified `tests/unit/{ipc,preload-contract}.test.ts`; new integration `tests/integration/{file-service,server-properties,delete-server,console-routing}.test.ts`; new E2E `tests/e2e/{server-console,file-manager,config-editor,delete-server}.spec.ts`; modified `tests/e2e/{app-shell,real-java-server}.spec.ts`.
+Docs/memory: `docs/ARCHITECTURE.md`, `RISKS.md`, `COMPATIBILITY.md`, `DECISIONS.md` (ADR-015..017 + M4 notes), `STATUS.md`.
+
+Commits on `milestone/m4-console-files-config` (`git log --oneline main..HEAD`):
+- `dbf1bfe` chore(m4): branch setup and approved M4 ADRs
+- `505948e` feat(m4): add shared M4 types and path-safety core
+- `c990e11` feat(m4): add restricted file service
+- `6e1895b` feat(m4): add server.properties parser, validator and config service
+- `3368e01` feat(m4): add console command routing, stream tagging and safe server deletion
+- `b8c16c0` feat(m4): add console hub, export writer and routing test
+- `5221978` feat(m4): add M4 IPC handlers and preload bridge
+- `ee98a3a` feat(m4): add server detail page and console UI
+- `6018007` feat(m4): add file manager and configuration editor UI
+- `45e7bf1` feat(m4): add open directory and safe server deletion UI
+- `fe4ae2d` test(m4): extend real official-server E2E with console, files, config and delete checks
+- `2fb660a` docs(m4): update architecture, risks, compatibility and decisions
+- closing commit: update `STATUS.md` with M4 final verification report and stop for owner verification/review.
+
+## 3. Verification commands and results
+Environment: Zorin OS 18.2 (Ubuntu noble) x64, headless under Xvfb; project-local Node v24.24.0 / npm 11.21.3 via PATH prefix `/home/enea/progetti/cubidock/.tooling/node/bin`; Electron 45.7.0; Playwright 1.66; OpenJDK 25.0.5.1 (default `/usr/bin/java`) and OpenJDK 21; real network to Mojang; latest release at test time 26.4.1. E2E uses isolated temporary `XDG_CONFIG_HOME`/`APPDATA` and temp server directories; real user config untouched. All checks were re-run after the last code/test change; docs-only commit followed the passing run.
+
+- `npm run lint` → exit 0.
+- `npm run typecheck` → exit 0 (node, web, test configs).
+- `npm test` → exit 0, **19 files, 188/188 tests passed** (includes M4: path-safety 15, server-properties 11, console-hub 6, delete-server 10, server-store 9, lifecycle 8, ipc 31, preload-contract 3, plus M2/M3 suites).
+- `npm run test:integration` → exit 0, **9 files, 44/44 tests passed** (includes M4: file-service 12, server-properties 3, delete-server 5, console-routing 1 with two real Java fixtures, lifecycle 5 with real Java; plus download 6, mojang-metadata 1 real network, install 9, java-detection 2).
+- `npm run build` → exit 0 (`tsc -p tsconfig.node.json` + Vite, 41 modules).
+- `xvfb-run -a npm run test:e2e` → exit 0, **18/18 tests passed** in 1.1m: app-shell 1, config-editor 1, create-server-wizard 3, delete-server 1, file-manager 1, ipc-security 3, real-java-server 1 (42.6s: real install/start/stop plus M4 console history, `list` command, file edit/save/delete, config load/save, running save block, delete cancel, quit while running with zero leftover processes), server-console 1, servers-dashboard 2, settings-persistence 4.
+- `grep -n "require(" dist/preload/index.js` → only comment line 5 and `const electron_1 = require("electron");` line 6.
+- Post-suite `ps -eo pid,args | grep -E "java .*server\.jar|fixture-server|lifespan"` → none (zero leftover Java processes).
+- `git diff --check` → exit 0.
+- `git diff main..HEAD -- package.json package-lock.json` → empty (no dependency changes).
+- `git status --short` → clean after final commit.
+
+## 4. Known bugs and limitations; features not implemented
+Known bugs: no known critical defects.
+
+Limitations:
+- Windows paths, Windows device names/UNC/drive rules, Windows delete/symlink behavior, Windows Java vendor folders, `taskkill` tree termination, Windows dialogs and Windows visual appearance are **NOT VERIFIED** (Linux host only).
+- Native console Save dialog and native Open server directory / OS file-manager opening were not exercised in automated E2E: handlers are unit-tested with injected dialog/shell, buttons/error paths are E2E-tested; **owner manual verification on Linux is needed**.
+- Real E2E depends on network access to Mojang and Java 25; offline runs fail honestly.
+- File manager does not support create, rename, upload, download or move; editing is limited to the allowed text extensions and 256 KiB; `server.properties` is edited only through the Configuration tab.
+- Console export writes to the path chosen in the native Save dialog; default is in `settings.downloadDirectory`; Clear view does not delete the in-memory buffer or exported files.
+- Delete server UI branch for `crashed` status and partial disk-delete failure were not exercised in E2E; status gate/delete logic is covered by unit and integration tests.
+- Only English (`en`) exists; other languages are not implemented.
+- No installer, code signing, CI, dependency audit or full license audit yet (M6–M7).
+
+Features not implemented in M4 (by design, later milestones): monitoring, detailed logs browser, player management (M5); backups, Bedrock edition, networking/tunnel providers (M8–M9); file create/rename/upload/download/move; automatic Java runtime download; packaging/installer (M7).
+
+## 5. Questions for owner; proposed next milestone
+- No blocking product questions.
+- Branch `milestone/m4-console-files-config` is ready for **owner manual verification** on Linux (recommended checks: real native console Export Save dialog and exported file content, "Open server directory" launching the OS file manager, visual check of detail tabs/dialogs in Light and Dark themes, and delete-files on a throwaway server).
+- Also ready for **independent review**; merge to `main` and tag `m4-done` only after owner verification and review pass.
+- Proposed next milestone after M4 review: **M5 per `ROADMAP.md`** (not started). Main risks: monitoring/log browsing and memory bounds for large logs, player management data accuracy, Windows differences, and scope creep.
