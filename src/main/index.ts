@@ -63,6 +63,7 @@ function createMainWindow(theme: 'light' | 'dark'): BrowserWindow {
     minWidth: 760,
     minHeight: 520,
     title: APP_NAME,
+    autoHideMenuBar: true,
     show: false,
     backgroundColor: THEME_BACKGROUND[theme],
     webPreferences: {

@@ -8,6 +8,7 @@ import { t } from '../i18n';
 import { stoppedSnapshot, useServers } from '../useServers';
 
 type DetailTab = 'console' | 'files' | 'configuration';
+type LifecycleAction = 'start' | 'stop' | 'restart';
 
 const TABS: readonly DetailTab[] = ['console', 'files', 'configuration'];
 
@@ -17,11 +18,36 @@ function openDirectoryErrorText(code: string): string {
   return message === key ? t('serverDetail.openErrors.generic') : message;
 }
 
+function actionErrorMessage(code: string): string {
+  const key = `servers.errors.${code}`;
+  const message = t(key);
+  return message === key ? t('servers.errors.generic') : message;
+}
+
 export function ServerDetailPage({ serverId }: { serverId: string }) {
-  const { state, reload } = useServers();
+  const { state, reload, applySnapshot } = useServers();
   const [tab, setTab] = useState<DetailTab>('console');
   const [openError, setOpenError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  async function runAction(id: string, action: LifecycleAction): Promise<void> {
+    setPending(true);
+    setActionError(null);
+    let result;
+    try {
+      result = await window.cubidock.servers[action](id);
+    } catch {
+      result = { ok: false as const, error: { code: 'generic' as const } };
+    }
+    setPending(false);
+    if (result.ok) {
+      applySnapshot(result.snapshot);
+    } else {
+      setActionError(actionErrorMessage(result.error.code));
+    }
+  }
 
   async function openServerDirectory(id: string): Promise<void> {
     setOpenError(null);
@@ -83,6 +109,9 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
   const snapshot: ServerRuntimeSnapshot =
     state.statuses[server.id] ?? stoppedSnapshot(server.id);
   const canDelete = snapshot.status === 'stopped' || snapshot.status === 'crashed';
+  const canStart = !pending && (snapshot.status === 'stopped' || snapshot.status === 'crashed');
+  const canStop = !pending && (snapshot.status === 'running' || snapshot.status === 'starting');
+  const canRestart = !pending && snapshot.status === 'running';
 
   return (
     <>
@@ -108,7 +137,33 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
           {snapshot.lastError}
         </p>
       )}
+      {actionError !== null && (
+        <p className="field-error" role="alert">
+          {actionError}
+        </p>
+      )}
       <div className="detail-actions">
+        <button
+          type="button"
+          disabled={!canStart}
+          onClick={() => void runAction(server.id, 'start')}
+        >
+          {t('servers.actions.start')}
+        </button>
+        <button
+          type="button"
+          disabled={!canStop}
+          onClick={() => void runAction(server.id, 'stop')}
+        >
+          {t('servers.actions.stop')}
+        </button>
+        <button
+          type="button"
+          disabled={!canRestart}
+          onClick={() => void runAction(server.id, 'restart')}
+        >
+          {t('servers.actions.restart')}
+        </button>
         <button type="button" onClick={() => void openServerDirectory(server.id)}>
           {t('serverDetail.openDirectory')}
         </button>

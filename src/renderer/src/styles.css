@@ -64,6 +64,11 @@ select {
 .sidebar {
   width: 220px;
   flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  overflow-y: auto;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
   padding: 1.25rem 0.75rem;
@@ -110,8 +115,8 @@ select {
   flex: 1;
   min-width: 0;
   width: 100%;
-  max-width: 880px;
-  padding: 2rem;
+  max-width: none;
+  padding: 2rem 2.5rem;
 }
 
 .page-title {
@@ -128,7 +133,7 @@ select {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  max-width: 640px;
+  max-width: 1000px;
 }
 
 .settings-section {
@@ -316,7 +321,7 @@ select:focus-visible {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 1rem 1.25rem;
-  max-width: 720px;
+  max-width: 1000px;
 }
 
 .wizard-panel h2 {
@@ -463,10 +468,9 @@ button:disabled {
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 0.75rem;
   margin-bottom: 1rem;
-  max-width: 640px;
 }
 
 .stat-card {
@@ -490,10 +494,9 @@ button:disabled {
 }
 
 .server-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  max-width: 720px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+  gap: 0.9rem;
 }
 
 .server-card {
@@ -554,6 +557,10 @@ button:disabled {
   }
 
   .sidebar {
+    position: static;
+    align-self: auto;
+    height: auto;
+    overflow-y: visible;
     width: 100%;
     border-right: 0;
     border-bottom: 1px solid var(--border);
@@ -649,7 +656,9 @@ button:disabled {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
-  max-height: 280px;
+  min-height: 260px;
+  height: clamp(280px, 45vh, 540px);
+  max-height: none;
   overflow-y: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85rem;
@@ -806,7 +815,7 @@ button:disabled {
 
 .file-editor-textarea {
   width: 100%;
-  min-height: 220px;
+  min-height: clamp(260px, 45vh, 540px);
   padding: 0.55rem 0.65rem;
   background: var(--bg);
   color: inherit;

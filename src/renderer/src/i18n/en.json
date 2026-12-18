@@ -278,18 +278,18 @@
     },
     "defaultServerDirectory": {
       "label": "Default server directory",
-      "help": "Used as the default location for new servers in a later milestone."
+      "help": "Default base folder suggested when creating new servers."
     },
     "downloadDirectory": {
       "label": "Download directory",
-      "help": "Used for downloads in a later milestone."
+      "help": "Default folder for console log exports and future downloads."
     },
     "browse": "Browse…",
     "ram": {
       "legend": "Default RAM for new servers",
       "min": "Minimum RAM (MB)",
       "max": "Maximum RAM (MB)",
-      "help": "Stored for server creation in a later milestone."
+      "help": "Pre-fills the minimum and maximum RAM when creating new servers."
     },
     "notifications": {
       "label": "Enable desktop notifications",

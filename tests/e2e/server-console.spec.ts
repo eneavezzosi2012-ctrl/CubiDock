@@ -263,6 +263,18 @@ test('console shows timestamped live output, routes commands to the right server
     });
     expect(scrollInfo.scrollHeight).toBeGreaterThan(scrollInfo.clientHeight);
 
+    // Detail page lifecycle controls: Start disabled while running; Restart works in place.
+    const detailStart = window.getByRole('button', { name: 'Start', exact: true });
+    const detailStop = window.getByRole('button', { name: 'Stop', exact: true });
+    const detailRestart = window.getByRole('button', { name: 'Restart', exact: true });
+    await expect(detailStart).toBeDisabled();
+    await expect(detailStop).toBeEnabled();
+    await expect(detailRestart).toBeEnabled();
+    await detailRestart.click();
+    await expect(lines.filter({ hasText: 'Server started.' })).toHaveCount(2, { timeout: 15_000 });
+    await expect(window.getByTestId('server-detail-status')).toHaveText('Running');
+    await trackRunningPid(window, SERVER_A_ID);
+
     // Send a live command to A and see its output.
     const commandInput = window.getByLabel('Server command');
     await commandInput.fill('say hello');
@@ -295,15 +307,18 @@ test('console shows timestamped live output, routes commands to the right server
     await expect(lines.filter({ hasText: 'B got command: list' })).toBeVisible();
     await expect(lines).toHaveCount(1);
 
-    // Stop A and verify its console input is disabled and shows a send error from main.
+    // Stop A from the detail page and verify its console input is disabled and shows a send error from main.
     await window.getByRole('link', { name: 'Back to My Servers' }).click();
-    await cardA.getByRole('button', { name: 'Stop', exact: true }).click();
-    await expect(window.getByTestId(`server-status-${SERVER_A_ID}`)).toHaveText('Stopped', {
-      timeout: 15_000,
-    });
     await cardA.getByRole('link', { name: 'Console', exact: true }).click();
     await expect(window.getByRole('heading', { level: 1, name: 'Fixture A' })).toBeVisible();
-    await expect(lines.filter({ hasText: 'A ready' })).toBeVisible();
+    await detailStop.click();
+    await expect(window.getByTestId('server-detail-status')).toHaveText('Stopped', {
+      timeout: 15_000,
+    });
+    await expect(detailStart).toBeEnabled();
+    await expect(detailStop).toBeDisabled();
+    await expect(detailRestart).toBeDisabled();
+    await expect(lines.filter({ hasText: 'A ready' })).toHaveCount(2);
     await expect(window.getByLabel('Server command')).toBeDisabled();
     await expect(window.getByText('Start the server to send commands.')).toBeVisible();
 
@@ -324,6 +339,18 @@ test('console shows timestamped live output, routes commands to the right server
 
     // The export button exists; the native dialog itself is not clicked in automation.
     await expect(window.getByRole('button', { name: 'Export log...', exact: true })).toBeEnabled();
+
+    // Start and stop A from the detail page without going back to My Servers.
+    await detailStart.click();
+    await expect(window.getByTestId('server-detail-status')).toHaveText('Running', {
+      timeout: 15_000,
+    });
+    await trackRunningPid(window, SERVER_A_ID);
+    await expect(detailStop).toBeEnabled();
+    await detailStop.click();
+    await expect(window.getByTestId('server-detail-status')).toHaveText('Stopped', {
+      timeout: 15_000,
+    });
 
     await window.getByRole('link', { name: 'Back to My Servers' }).click();
     await cardB.getByRole('button', { name: 'Stop', exact: true }).click();
