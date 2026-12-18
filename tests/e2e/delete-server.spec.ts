@@ -32,6 +32,7 @@ public class FixtureServer {
 
 const SERVER_A_ID = '123e4567-e89b-12d3-a456-426614174000';
 const SERVER_B_ID = '223e4567-e89b-12d3-a456-426614174000';
+const SERVER_C_ID = '323e4567-e89b-12d3-a456-426614174000';
 const configRoots: string[] = [];
 const dataDirs: string[] = [];
 const trackedPids: number[] = [];
@@ -169,9 +170,11 @@ test('delete server offers remove-only or disk deletion, requires confirmation a
   configRoots.push(configRoot);
   const dirA = await makeServerDir();
   const dirB = await makeServerDir();
+  const dirC = path.join(await makeDataDir('cubidock-e2e-delete-missing-'), 'missing-server');
   await writeRegistry(configRoot, [
     { id: SERVER_A_ID, name: 'Keep Server', directory: dirA, port: 25571 },
     { id: SERVER_B_ID, name: 'Wipe Server', directory: dirB, port: 25572 },
+    { id: SERVER_C_ID, name: 'Ghost Server', directory: dirC, port: 25573 },
   ]);
 
   const { app, window } = await launchCubidock(configRoot);
@@ -288,6 +291,28 @@ test('delete server offers remove-only or disk deletion, requires confirmation a
     await expect(window.getByRole('heading', { level: 2, name: 'Wipe Server' })).toHaveCount(0);
     expect(await exists(dirB)).toBe(false);
     expect(await exists(dirA)).toBe(true);
+
+    // Server C: a missing directory removes the entry and shows a notice before returning.
+    const cardC = window
+      .locator('.server-card')
+      .filter({ has: window.getByRole('heading', { level: 2, name: 'Ghost Server' }) });
+    await cardC.getByRole('link', { name: 'Console', exact: true }).click();
+    await expect(window.getByRole('heading', { level: 1, name: 'Ghost Server' })).toBeVisible();
+    await window.getByRole('button', { name: 'Delete server', exact: true }).click();
+    dialog = window.getByRole('dialog');
+    await dialog.getByLabel('Remove and delete server directory from disk').check();
+    await dialog.getByLabel('Type the server name to confirm').fill('Ghost Server');
+    await dialog.getByRole('button', { name: 'Delete server and files', exact: true }).click();
+    const notice = dialog.getByTestId('delete-missing-notice');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('Ghost Server was removed from the list.');
+    await expect(notice).toContainText('already missing on disk');
+    await expect(notice).toContainText(dirC);
+    expect(new URL(window.url()).hash).toBe(`#/servers/${SERVER_C_ID}`);
+    expect(await exists(dirC)).toBe(false);
+    await dialog.getByRole('button', { name: 'Back to My Servers', exact: true }).click();
+    await expect.poll(() => new URL(window.url()).hash).toBe('#/servers');
+    await expect(window.getByRole('heading', { level: 2, name: 'Ghost Server' })).toHaveCount(0);
     const registry = JSON.parse(
       await readFile(path.join(configDirFor(configRoot), 'servers.json'), 'utf8'),
     ) as { servers: unknown[] };

@@ -360,6 +360,8 @@
       "confirmRemove": "Remove from CubiDock",
       "confirmDelete": "Delete server and files",
       "working": "Working...",
+      "directoryMissingNotice": "{name} was removed from the list. Its directory was already missing on disk: {path}",
+      "backToServers": "Back to My Servers",
       "errors": {
         "server_active": "Stop the server before deleting it.",
         "confirm_name_mismatch": "The server name does not match.",
