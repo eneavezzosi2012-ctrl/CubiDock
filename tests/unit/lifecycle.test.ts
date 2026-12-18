@@ -1,0 +1,359 @@
+import { EventEmitter } from 'node:events';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  createServerProcess,
+  createServerRuntime,
+  type ServerProcessOptions,
+} from '../../src/modules/server-management/lifecycle';
+import { createServerStore } from '../../src/modules/server-management/server-store';
+import type { ServerRecordV1 } from '../../src/shared/server-registry';
+
+class FakeStdin extends EventEmitter {
+  writable = true;
+  written: string[] = [];
+  write(data: string): boolean {
+    this.written.push(data);
+    return true;
+  }
+  end(): void {
+    this.writable = false;
+  }
+}
+
+class FakeChild extends EventEmitter {
+  pid: number | undefined;
+  exitCode: number | null = null;
+  signalCode: NodeJS.Signals | null = null;
+  stdin = new FakeStdin();
+  stdout = new EventEmitter();
+  stderr = new EventEmitter();
+  killed = false;
+  constructor(pid: number) {
+    super();
+    this.pid = pid;
+  }
+  kill(): boolean {
+    this.killed = true;
+    return true;
+  }
+  emitExit(code: number | null, signal: NodeJS.Signals | null = null): void {
+    this.exitCode = code;
+    this.signalCode = signal;
+    this.emit('exit', code, signal);
+  }
+}
+
+const tempDirs: string[] = [];
+
+async function makeTempDir(): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'cubidock-lifecycle-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function makeRecord(directory: string, overrides: Partial<ServerRecordV1> = {}): ServerRecordV1 {
+  return {
+    id: '123e4567-e89b-12d3-a456-426614174000',
+    name: 'My Server',
+    edition: 'java',
+    versionId: '26.4.1',
+    versionType: 'release',
+    directory,
+    javaExecutablePath: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+    ramMinMb: 512,
+    ramMaxMb: 2048,
+    maxPlayers: 20,
+    gameMode: 'survival',
+    difficulty: 'easy',
+    worldName: 'world',
+    port: 25565,
+    motd: 'A Minecraft Server',
+    onlineMode: true,
+    pvp: true,
+    viewDistance: 10,
+    whiteList: false,
+    createdAt: '2026-12-18T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+interface FakeSpawnHarness {
+  spawnFn: NonNullable<ServerProcessOptions['spawnFn']>;
+  children: FakeChild[];
+  calls: Array<{ command: string; args: readonly string[]; options: unknown }>;
+  nextPid: number;
+}
+
+function makeFakeSpawn(): FakeSpawnHarness {
+  const harness: FakeSpawnHarness = {
+    children: [],
+    calls: [],
+    nextPid: 1000,
+    spawnFn: ((command: string, args: readonly string[], options: unknown) => {
+      harness.calls.push({ command, args, options });
+      const child = new FakeChild(harness.nextPid);
+      harness.nextPid += 1;
+      harness.children.push(child);
+      return child as unknown as ReturnType<typeof import('node:child_process').spawn>;
+    }) as unknown as NonNullable<ServerProcessOptions['spawnFn']>,
+  };
+  return harness;
+}
+
+function emitSpawn(child: FakeChild): void {
+  queueMicrotask(() => child.emit('spawn'));
+}
+
+async function waitForChild(harness: FakeSpawnHarness, index = 0): Promise<FakeChild> {
+  const deadline = Date.now() + 2_000;
+  while (harness.children.length <= index && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  const child = harness.children[index];
+  if (child === undefined) {
+    throw new Error('no child');
+  }
+  return child;
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir !== undefined) {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe('createServerProcess', () => {
+  it('starts with safe argument arrays and reports running only after spawn', async () => {
+    const dir = await makeTempDir();
+    await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
+    const harness = makeFakeSpawn();
+    const statuses: string[] = [];
+    const processHandle = createServerProcess(makeRecord(dir), {
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+      onStatusChange: (snapshot) => statuses.push(snapshot.status),
+    });
+
+    const pending = processHandle.start();
+    const child = await waitForChild(harness);
+    expect(processHandle.getSnapshot().status).toBe('starting');
+    emitSpawn(child);
+    const result = await pending;
+    expect(result.ok).toBe(true);
+    expect(processHandle.getSnapshot()).toMatchObject({
+      status: 'running',
+      pid: 1000,
+      lastError: null,
+    });
+    expect(statuses).toEqual(['starting', 'running']);
+    expect(harness.calls[0]).toMatchObject({
+      command: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+      args: ['-Xms512M', '-Xmx2048M', '-jar', 'server.jar', 'nogui'],
+      options: {
+        cwd: dir,
+        shell: false,
+        detached: true,
+        windowsHide: true,
+      },
+    });
+
+    const again = await processHandle.start();
+    expect(again).toEqual({ ok: false, error: { code: 'already_running' } });
+  });
+
+  it('reports missing server.jar and spawn errors as startup errors', async () => {
+    const dir = await makeTempDir();
+    const harness = makeFakeSpawn();
+    const missing = createServerProcess(makeRecord(dir), {
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+    });
+    expect(await missing.start()).toEqual({ ok: false, error: { code: 'missing_jar' } });
+    expect(harness.calls).toHaveLength(0);
+
+    await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
+    const failing = createServerProcess(makeRecord(dir), {
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+    });
+    const pending = failing.start();
+    const child = await waitForChild(harness);
+    child.emit('error', new Error('spawn ENOENT'));
+    const result = await pending;
+    expect(result).toMatchObject({ ok: false, error: { code: 'spawn_failed' } });
+    expect(failing.getSnapshot().status).toBe('stopped');
+    expect(failing.getSnapshot().lastError).toContain('spawn ENOENT');
+  });
+
+  it('stops gracefully by writing stop to stdin and waiting for exit', async () => {
+    const dir = await makeTempDir();
+    await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
+    const harness = makeFakeSpawn();
+    const processHandle = createServerProcess(makeRecord(dir), {
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+      stopTimeoutMs: 500,
+    });
+    const pendingStart = processHandle.start();
+    const child = await waitForChild(harness);
+    emitSpawn(child);
+    await pendingStart;
+
+    const pendingStop = processHandle.stop();
+    expect(processHandle.getSnapshot().status).toBe('stopping');
+    expect(child.stdin.written).toEqual(['stop\n']);
+    child.emitExit(0);
+    const result = await pendingStop;
+    expect(result).toMatchObject({ ok: true, snapshot: { status: 'stopped', exitCode: 0 } });
+    expect(processHandle.getSnapshot().status).toBe('stopped');
+    expect(await processHandle.stop()).toEqual({ ok: false, error: { code: 'not_running' } });
+  });
+
+  it('terminates the process tree after the stop timeout', async () => {
+    const dir = await makeTempDir();
+    await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
+    const harness = makeFakeSpawn();
+    const terminated: number[] = [];
+    const processHandle = createServerProcess(makeRecord(dir), {
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+      stopTimeoutMs: 20,
+      terminateGraceMs: 20,
+      terminateTree: async (pid) => {
+        terminated.push(pid);
+        const child = harness.children[0];
+        child?.emitExit(null, 'SIGTERM');
+      },
+    });
+    const pendingStart = processHandle.start();
+    const child = await waitForChild(harness);
+    emitSpawn(child);
+    await pendingStart;
+
+    const result = await processHandle.stop();
+    expect(terminated).toEqual([1000]);
+    expect(result).toMatchObject({ ok: true, snapshot: { status: 'stopped' } });
+  });
+
+  it('detects crashes and unexpected exits', async () => {
+    const dir = await makeTempDir();
+    await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
+    const harness = makeFakeSpawn();
+    const statuses: string[] = [];
+    const processHandle = createServerProcess(makeRecord(dir), {
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+      onStatusChange: (snapshot) => statuses.push(snapshot.status),
+    });
+    const pendingStart = processHandle.start();
+    const child = await waitForChild(harness);
+    emitSpawn(child);
+    await pendingStart;
+
+    child.emitExit(3);
+    expect(processHandle.getSnapshot()).toMatchObject({
+      status: 'crashed',
+      exitCode: 3,
+      pid: null,
+    });
+    expect(statuses).toEqual(['starting', 'running', 'crashed']);
+    expect(processHandle.getSnapshot().lastError).toContain('exited unexpectedly');
+  });
+
+  it('restarts by stopping then starting a new process', async () => {
+    const dir = await makeTempDir();
+    await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
+    const harness = makeFakeSpawn();
+    const processHandle = createServerProcess(makeRecord(dir), {
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+      stopTimeoutMs: 500,
+    });
+    const firstStart = processHandle.start();
+    const firstChild = await waitForChild(harness);
+    emitSpawn(firstChild);
+    await firstStart;
+
+    const pendingRestart = processHandle.restart();
+    expect(firstChild.stdin.written).toEqual(['stop\n']);
+    firstChild.emitExit(0);
+    const secondChild = await waitForChild(harness, 1);
+    emitSpawn(secondChild);
+    const result = await pendingRestart;
+    expect(result).toMatchObject({ ok: true, snapshot: { status: 'running', pid: 1001 } });
+  });
+
+  it('collects output lines and keeps a bounded tail', async () => {
+    const dir = await makeTempDir();
+    await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
+    const harness = makeFakeSpawn();
+    const lines: string[] = [];
+    const processHandle = createServerProcess(makeRecord(dir), {
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+      onOutput: (line) => lines.push(line),
+    });
+    const pendingStart = processHandle.start();
+    const child = await waitForChild(harness);
+    emitSpawn(child);
+    await pendingStart;
+    child.stdout.emit('data', Buffer.from('line one\nline two\npartial'));
+    child.stderr.emit('data', Buffer.from(' rest\n'));
+    expect(lines).toEqual(['line one', 'line two', 'partial rest']);
+    expect(processHandle.getOutputTail()).toEqual(['line one', 'line two', 'partial rest']);
+  });
+});
+
+describe('createServerRuntime', () => {
+  it('lists stored servers as stopped, starts/stops them and shuts down all on quit', async () => {
+    const root = await makeTempDir();
+    const serverDir = path.join(root, 'server');
+    await mkdir(serverDir, { recursive: true });
+    await writeFile(path.join(serverDir, 'server.jar'), 'jar', 'utf8');
+    const store = createServerStore({ directory: path.join(root, 'config'), platform: 'posix' });
+    const record = makeRecord(serverDir);
+    await store.add(record);
+    const harness = makeFakeSpawn();
+    const runtime = createServerRuntime({
+      serverStore: store,
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+      stopTimeoutMs: 500,
+    });
+
+    const initial = await runtime.list();
+    expect(initial).toEqual([
+      {
+        serverId: record.id,
+        status: 'stopped',
+        pid: null,
+        exitCode: null,
+        signal: null,
+        lastError: null,
+        startedAt: null,
+      },
+    ]);
+
+    const startPending = runtime.start(record.id);
+    const child = await waitForChild(harness);
+    emitSpawn(child);
+    const started = await startPending;
+    expect(started).toMatchObject({ ok: true, snapshot: { status: 'running' } });
+    expect((await runtime.list())[0]?.status).toBe('running');
+
+    const shutdown = runtime.shutdownAll();
+    expect(child.stdin.written).toEqual(['stop\n']);
+    child.emitExit(0);
+    await shutdown;
+    expect((await runtime.list())[0]?.status).toBe('stopped');
+
+    expect(await runtime.start('missing-id')).toEqual({ ok: false, error: { code: 'not_found' } });
+    runtime.dispose();
+  });
+});
