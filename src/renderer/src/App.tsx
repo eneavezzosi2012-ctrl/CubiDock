@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { SettingsGetResult } from '../../shared/ipc';
 import { Sidebar } from './components/Sidebar';
 import { AboutPage } from './pages/AboutPage';
+import { CreateServerPage } from './pages/CreateServerPage';
 import { NotAvailablePage } from './pages/NotAvailablePage';
 import { PartnersPage } from './pages/PartnersPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -21,12 +22,7 @@ function renderPage(route: string, initialSettings: SettingsGetResult | null): R
         <NotAvailablePage titleKey="pages.servers.title" messageKey="pages.servers.notAvailable" />
       );
     case 'create-server':
-      return (
-        <NotAvailablePage
-          titleKey="pages.createServer.title"
-          messageKey="pages.createServer.notAvailable"
-        />
-      );
+      return <CreateServerPage />;
     case 'backups':
       return (
         <NotAvailablePage titleKey="pages.backups.title" messageKey="pages.backups.notAvailable" />
