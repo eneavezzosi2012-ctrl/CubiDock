@@ -337,7 +337,9 @@
     "retry": "Retry",
     "tabsLabel": "Server sections",
     "tabs": {
-      "console": "Console"
+      "console": "Console",
+      "files": "Files",
+      "configuration": "Configuration"
     },
     "console": {
       "title": "Console",
@@ -362,6 +364,127 @@
         "forbidden": "This action is not allowed.",
         "generic": "Could not send the command."
       }
+    },
+    "files": {
+      "title": "Files",
+      "listLabel": "Server directory contents",
+      "loading": "Loading files...",
+      "loadError": "Could not load this folder.",
+      "retry": "Retry",
+      "refresh": "Refresh",
+      "empty": "This folder is empty.",
+      "root": "Server directory",
+      "breadcrumbLabel": "Folder path",
+      "types": {
+        "file": "File",
+        "directory": "Folder",
+        "symlink": "Symbolic link",
+        "other": "Other"
+      },
+      "open": "Edit",
+      "delete": "Delete",
+      "protected": "Protected",
+      "protectedConfigHint": "Edit server.properties in the Configuration tab.",
+      "protectedFileHint": "Protected file. It cannot be edited or deleted here.",
+      "symlinkHint": "Symbolic links cannot be opened or deleted here.",
+      "truncated": "Showing only the first 2000 entries.",
+      "editing": "Editing {path}",
+      "editorLabel": "File content",
+      "save": "Save",
+      "saving": "Saving...",
+      "close": "Close editor",
+      "saved": "Saved.",
+      "deleteTitle": "Delete {name}?",
+      "deleteFileText": "This deletes the file from the server directory. This cannot be undone.",
+      "deleteFolderText": "This deletes the empty folder from the server directory. This cannot be undone.",
+      "cancel": "Cancel",
+      "confirmDelete": "Delete",
+      "deleting": "Deleting...",
+      "errors": {
+        "invalid_path": "This path is not allowed.",
+        "outside_directory": "This path is outside the server directory.",
+        "symlink": "Symbolic links are not allowed here.",
+        "not_found": "The file or folder was not found.",
+        "not_file": "This item is not a file.",
+        "not_directory": "This item is not a folder.",
+        "not_editable": "This file type cannot be edited here. Only approved text files can be edited.",
+        "protected_file": "This file is protected and cannot be changed or deleted here.",
+        "too_large": "This file is larger than the 256 KiB limit.",
+        "not_empty": "Only empty folders can be deleted. This folder is not empty.",
+        "validation": "The request was not valid.",
+        "forbidden": "This action is not allowed.",
+        "io": "The file operation failed.",
+        "generic": "The file operation failed."
+      }
+    },
+    "config": {
+      "title": "server.properties",
+      "loading": "Loading configuration...",
+      "loadError": "Could not load server.properties.",
+      "retry": "Retry",
+      "missing": "server.properties is missing from the server directory. Saving is not available.",
+      "symlink": "server.properties is a symbolic link. Saving is not available.",
+      "tooLarge": "server.properties is larger than the 256 KiB limit.",
+      "invalidEncoding": "server.properties is not valid UTF-8 text.",
+      "invalidBannerTitle": "Invalid configuration detected",
+      "invalidBannerHint": "Fix the listed problems before saving.",
+      "structuralBannerHint": "Fix the structural errors in the file before saving. Saving is disabled.",
+      "malformedLine": "Line {line}: malformed line.",
+      "duplicateKey": "Line {line}: duplicate key {key}.",
+      "invalidValueIssue": "Line {line}: invalid value for {key}.",
+      "missingKey": "{key} is missing from server.properties.",
+      "fields": {
+        "port": "Server port",
+        "maxPlayers": "Max players",
+        "gameMode": "Game mode",
+        "difficulty": "Difficulty",
+        "worldName": "World name",
+        "motd": "Message of the day (MOTD)",
+        "onlineMode": "Online mode",
+        "pvp": "PvP",
+        "viewDistance": "View distance",
+        "whiteList": "White list"
+      },
+      "options": {
+        "survival": "Survival",
+        "creative": "Creative",
+        "adventure": "Adventure",
+        "spectator": "Spectator",
+        "peaceful": "Peaceful",
+        "easy": "Easy",
+        "normal": "Normal",
+        "hard": "Hard",
+        "true": "True",
+        "false": "False"
+      },
+      "errors": {
+        "port": "Enter a whole number between 1 and 65535.",
+        "maxPlayers": "Enter a whole number between 1 and 1000.",
+        "gameMode": "Choose a valid game mode.",
+        "difficulty": "Choose a valid difficulty.",
+        "worldName": "Use 1-64 letters, digits, dots, dashes or underscores. Do not use reserved Windows names.",
+        "motd": "Enter up to 256 characters without control characters.",
+        "onlineMode": "Choose true or false.",
+        "pvp": "Choose true or false.",
+        "viewDistance": "Enter a whole number between 3 and 32.",
+        "whiteList": "Choose true or false.",
+        "server_active": "Stop the server before saving server.properties."
+      },
+      "saveErrors": {
+        "missing": "server.properties is missing from the server directory.",
+        "symlink": "server.properties is a symbolic link.",
+        "io": "Could not save server.properties.",
+        "forbidden": "This action is not allowed.",
+        "validation": "The request was not valid.",
+        "generic": "Could not save server.properties."
+      },
+      "unknownKeysHint": "Unknown keys and comments are kept as they are.",
+      "runningHint": "Stop the server to save server.properties.",
+      "structuralError": "The file has structural errors. Fix them before saving.",
+      "invalidForm": "Fix the invalid values before saving.",
+      "save": "Save",
+      "saving": "Saving...",
+      "saved": "Saved."
     }
   }
 }

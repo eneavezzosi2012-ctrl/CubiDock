@@ -1,9 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M4 — Console, file manager, configuration (P0), including the owner-approved safe server deletion extension (ADR-015). In progress on branch `milestone/m4-console-files-config`.
-- **Current step:** M4 Step 9 of 15 (file manager UI).
-- **Next step:** M4 Step 10 — Configuration tab UI.
-- **Note:** M4 Steps 6–8 are complete; see checklist below.
+- **Current step:** M4 Step 11 of 15 (open directory and delete server UI).
+- **Next step:** M4 Step 12 — real official-server E2E extension.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
@@ -22,8 +21,8 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - [x] Step 6: Console hub, stream tagging, log export writer (`src/modules/logging/console-hub.ts`; unit 6/6, integration 1/1 with two real Java servers: per-server buffers, stderr tag, command isolation, validation, stopped-server error, export content/file; typecheck passed).
 - [x] Step 7: M4 IPC handlers and preload bridge (`src/shared/ipc.ts`, `src/main/{ipc,index}.ts`, `src/preload/index.ts`; unit ipc 31/31 + preload 3/3 passed; build OK; preload requires only electron; covers sender/frame checks, validation, console send/export/history, open-directory via injected shell, delete gate/confirm, files/config handlers, main-enforced config save status gate).
 - [x] Step 8: Router, server detail page and Console UI (`src/renderer/src/{routes,router,App}.tsx`, `pages/ServerDetailPage.tsx`, `components/ServerConsole.tsx`, `pages/ServersPage.tsx`, i18n, styles; E2E `server-console` 1/1 + updated `app-shell` 1/1 passed: timestamped live output, system lines, scroll follow, command routing to A only, stderr error styling, clear view, stopped input disabled + command error system line; typecheck/build passed; lint errors from earlier M4 files fixed).
-- [ ] Step 9: File manager UI.
-- [ ] Step 10: Config editor UI.
+- [x] Step 9: File manager UI (`src/renderer/src/components/ServerFilesTab.tsx`, detail tab, i18n, styles; E2E `file-manager` 1/1 passed: browse/breadcrumbs, protected files and symlink hints with no actions, edit/save text files on disk, non-editable types, delete cancel/confirm of file and empty folder, non-empty refusal message, forged IPC traversal/protected/symlink rejected, outside files intact; lint/typecheck/build passed).
+- [x] Step 10: Config editor UI (`src/renderer/src/components/ServerConfigTab.tsx`, Configuration tab, i18n; E2E `config-editor` 1/1 passed: loads real file, inline validation, save blocked while invalid, saves preserve comments/unknown keys, invalid-configuration banner with line numbers for duplicate key and invalid value, save disabled for structural errors, missing file notice, restore and save enabled; lint/typecheck/build passed).
 - [ ] Step 11: Open directory and delete server UI.
 - [ ] Step 12: Real official-server E2E extension.
 - [ ] Step 13: Documentation, risks, compatibility.

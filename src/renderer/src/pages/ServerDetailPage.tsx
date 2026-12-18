@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import type { ServerRuntimeSnapshot } from '../../../shared/server-runtime';
+import { ServerConfigTab } from '../components/ServerConfigTab';
 import { ServerConsole } from '../components/ServerConsole';
+import { ServerFilesTab } from '../components/ServerFilesTab';
 import { t } from '../i18n';
 import { stoppedSnapshot, useServers } from '../useServers';
 
-type DetailTab = 'console';
+type DetailTab = 'console' | 'files' | 'configuration';
 
-const TABS: readonly DetailTab[] = ['console'];
+const TABS: readonly DetailTab[] = ['console', 'files', 'configuration'];
 
 export function ServerDetailPage({ serverId }: { serverId: string }) {
   const { state, reload } = useServers();
@@ -106,6 +108,10 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
         aria-labelledby={`server-tab-${tab}`}
       >
         {tab === 'console' && <ServerConsole serverId={server.id} status={snapshot.status} />}
+        {tab === 'files' && <ServerFilesTab serverId={server.id} />}
+        {tab === 'configuration' && (
+          <ServerConfigTab serverId={server.id} status={snapshot.status} />
+        )}
       </div>
     </>
   );
