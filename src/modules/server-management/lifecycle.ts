@@ -1,0 +1,556 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { access } from 'node:fs/promises';
+import path from 'node:path';
+import type { ServerRecordV1 } from '../../shared/server-registry';
+import type {
+  LifecycleResult,
+  ServerRuntimeSnapshot,
+  ServerStatus,
+} from '../../shared/server-runtime';
+import type { PathPlatform } from '../../shared/settings';
+import type { ServerStore } from './server-store';
+
+export type {
+  LifecycleErrorCode,
+  LifecycleResult,
+  ServerRuntimeSnapshot,
+  ServerStatus,
+} from '../../shared/server-runtime';
+
+export const DEFAULT_STOP_TIMEOUT_MS = 30_000;
+export const DEFAULT_TERMINATE_GRACE_MS = 2_000;
+const MAX_OUTPUT_TAIL_LINES = 100;
+
+export type SpawnFn = typeof spawn;
+export type TerminateTreeFn = (pid: number, platform: PathPlatform) => Promise<void>;
+
+export interface ServerProcessOptions {
+  stopTimeoutMs?: number;
+  terminateGraceMs?: number;
+  platform?: PathPlatform;
+  spawnFn?: SpawnFn;
+  terminateTree?: TerminateTreeFn;
+  onStatusChange?: (snapshot: ServerRuntimeSnapshot) => void;
+  onOutput?: (line: string) => void;
+  now?: () => Date;
+}
+
+export interface ServerProcess {
+  readonly serverId: string;
+  getSnapshot(): ServerRuntimeSnapshot;
+  getOutputTail(): string[];
+  start(): Promise<LifecycleResult>;
+  stop(): Promise<LifecycleResult>;
+  restart(): Promise<LifecycleResult>;
+  waitUntilStopped(): Promise<void>;
+  dispose(): void;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isProcessGroupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function terminateProcessTree(
+  pid: number,
+  platform: PathPlatform,
+  graceMs = DEFAULT_TERMINATE_GRACE_MS,
+): Promise<void> {
+  if (platform === 'win32') {
+    // Windows tree termination via taskkill. NOT VERIFIED on this Linux host.
+    await new Promise<void>((resolve) => {
+      const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
+        shell: false,
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      const timer = setTimeout(() => {
+        killer.kill();
+        resolve();
+      }, 5_000);
+      killer.on('error', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      killer.on('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    return;
+  }
+
+  try {
+    process.kill(-pid, 'SIGTERM');
+  } catch {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      return;
+    }
+  }
+  const deadline = Date.now() + graceMs;
+  while (Date.now() < deadline) {
+    if (!isProcessGroupAlive(pid) && !isProcessAlive(pid)) {
+      return;
+    }
+    await delay(25);
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
+export function createServerProcess(
+  record: ServerRecordV1,
+  options: ServerProcessOptions = {},
+): ServerProcess {
+  const stopTimeoutMs = options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS;
+  const terminateGraceMs = options.terminateGraceMs ?? DEFAULT_TERMINATE_GRACE_MS;
+  const platform: PathPlatform =
+    options.platform ?? (process.platform === 'win32' ? 'win32' : 'posix');
+  const spawnFn = options.spawnFn ?? spawn;
+  const terminateTree =
+    options.terminateTree ??
+    ((pid: number, targetPlatform: PathPlatform) =>
+      terminateProcessTree(pid, targetPlatform, terminateGraceMs));
+  const getNow = options.now ?? ((): Date => new Date());
+
+  let status: ServerStatus = 'stopped';
+  let child: ChildProcess | null = null;
+  let pid: number | null = null;
+  let exitCode: number | null = null;
+  let exitSignal: string | null = null;
+  let lastError: string | null = null;
+  let startedAt: string | null = null;
+  let stopRequested = false;
+  let stopForced = false;
+  let outputTail: string[] = [];
+  let lineBuffer = '';
+  let pendingStop: { resolve: () => void; timer: NodeJS.Timeout } | null = null;
+  const stoppedWaiters: Array<() => void> = [];
+
+  function currentStatus(): ServerStatus {
+    return status;
+  }
+
+  function snapshot(): ServerRuntimeSnapshot {
+    return {
+      serverId: record.id,
+      status,
+      pid,
+      exitCode,
+      signal: exitSignal,
+      lastError,
+      startedAt,
+    };
+  }
+
+  function notifyStatus(): void {
+    options.onStatusChange?.(snapshot());
+  }
+
+  function setStatus(next: ServerStatus): void {
+    if (status === next) {
+      return;
+    }
+    status = next;
+    notifyStatus();
+  }
+
+  function resolveStoppedWaiters(): void {
+    while (stoppedWaiters.length > 0) {
+      const waiter = stoppedWaiters.shift();
+      waiter?.();
+    }
+  }
+
+  function handleOutput(chunk: Buffer): void {
+    lineBuffer += chunk.toString('utf8');
+    const lines = lineBuffer.split(/\r?\n/);
+    lineBuffer = lines.pop() ?? '';
+    for (const line of lines) {
+      if (line.length === 0) {
+        continue;
+      }
+      outputTail.push(line);
+      if (outputTail.length > MAX_OUTPUT_TAIL_LINES) {
+        outputTail = outputTail.slice(outputTail.length - MAX_OUTPUT_TAIL_LINES);
+      }
+      options.onOutput?.(line);
+    }
+  }
+
+  function detachChild(): void {
+    if (child === null) {
+      return;
+    }
+    const current = child;
+    child = null;
+    current.stdout?.removeAllListeners();
+    current.stderr?.removeAllListeners();
+    current.removeAllListeners();
+    current.stdin?.removeAllListeners();
+    current.stdin?.on('error', () => undefined);
+    try {
+      current.stdin?.end();
+    } catch {
+      // Ignore stream cleanup errors.
+    }
+  }
+
+  function finishStop(forced: boolean): void {
+    stopForced = forced;
+    if (pendingStop !== null) {
+      clearTimeout(pendingStop.timer);
+      const resolve = pendingStop.resolve;
+      pendingStop = null;
+      resolve();
+    }
+  }
+
+  function handleExit(code: number | null, signal: NodeJS.Signals | null): void {
+    exitCode = code;
+    exitSignal = signal;
+    pid = null;
+    detachChild();
+    const wasStopping = stopRequested || status === 'stopping';
+    stopRequested = false;
+    if (wasStopping) {
+      setStatus('stopped');
+      finishStop(stopForced);
+    } else if (status === 'running' || status === 'starting') {
+      lastError = `Server exited unexpectedly (code ${String(code)}, signal ${String(signal)}).`;
+      setStatus('crashed');
+    } else {
+      setStatus('stopped');
+    }
+    resolveStoppedWaiters();
+  }
+
+  async function startInternal(): Promise<LifecycleResult> {
+    if (status === 'running' || status === 'starting') {
+      return { ok: false, error: { code: 'already_running' } };
+    }
+    if (status === 'stopping') {
+      return { ok: false, error: { code: 'busy' } };
+    }
+    try {
+      await access(path.join(record.directory, 'server.jar'));
+    } catch {
+      lastError = 'server.jar is missing from the server directory.';
+      setStatus('stopped');
+      return { ok: false, error: { code: 'missing_jar' } };
+    }
+
+    lastError = null;
+    exitCode = null;
+    exitSignal = null;
+    startedAt = null;
+    stopRequested = false;
+    stopForced = false;
+    outputTail = [];
+    lineBuffer = '';
+    setStatus('starting');
+
+    const args = [
+      `-Xms${String(record.ramMinMb)}M`,
+      `-Xmx${String(record.ramMaxMb)}M`,
+      '-jar',
+      'server.jar',
+      'nogui',
+    ];
+
+    return new Promise<LifecycleResult>((resolve) => {
+      let settled = false;
+      const settle = (result: LifecycleResult): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        resolve(result);
+      };
+
+      let spawned: ChildProcess;
+      try {
+        spawned = spawnFn(record.javaExecutablePath, args, {
+          cwd: record.directory,
+          shell: false,
+          detached: platform !== 'win32',
+          windowsHide: true,
+          stdio: ['pipe', 'pipe', 'pipe'],
+        });
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : 'Could not start the Java process.';
+        setStatus('stopped');
+        settle({ ok: false, error: { code: 'spawn_failed', message: lastError } });
+        return;
+      }
+      child = spawned;
+      pid = spawned.pid ?? null;
+
+      spawned.stdout?.on('data', handleOutput);
+      spawned.stderr?.on('data', handleOutput);
+      spawned.stdin?.on('error', () => undefined);
+
+      spawned.on('spawn', () => {
+        if (status === 'starting') {
+          startedAt = getNow().toISOString();
+          pid = spawned.pid ?? pid;
+          setStatus('running');
+          settle({ ok: true, snapshot: snapshot() });
+        }
+      });
+      spawned.on('error', (error: Error) => {
+        lastError = error.message;
+        if (status !== 'stopping') {
+          pid = null;
+          detachChild();
+          setStatus('stopped');
+          settle({ ok: false, error: { code: 'spawn_failed', message: error.message } });
+          resolveStoppedWaiters();
+        }
+      });
+      spawned.on('exit', (code, signal) => {
+        handleExit(code, signal);
+        if (status === 'stopped' && !settled) {
+          settle({
+            ok: false,
+            error: { code: 'spawn_failed', message: lastError ?? 'The process exited during startup.' },
+          });
+        }
+      });
+    });
+  }
+
+  async function stopInternal(): Promise<LifecycleResult> {
+    if (status === 'stopped' || status === 'crashed') {
+      return { ok: false, error: { code: 'not_running' } };
+    }
+    if (status === 'stopping') {
+      return { ok: false, error: { code: 'busy' } };
+    }
+    const current = child;
+    if (current === null) {
+      setStatus('stopped');
+      return { ok: false, error: { code: 'not_running' } };
+    }
+    stopRequested = true;
+    stopForced = false;
+    setStatus('stopping');
+
+    const stopPromise = new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        if (pendingStop !== null) {
+          pendingStop = null;
+        }
+        resolve();
+      }, stopTimeoutMs);
+      pendingStop = { resolve, timer };
+    });
+
+    try {
+      if (current.stdin !== null && current.stdin.writable) {
+        current.stdin.write('stop\n');
+      }
+    } catch {
+      // The process may already be gone; the timeout path handles it.
+    }
+
+    await stopPromise;
+    if (currentStatus() === 'stopping') {
+      const targetPid = pid;
+      if (targetPid !== null) {
+        stopForced = true;
+        await terminateTree(targetPid, platform).catch(() => undefined);
+        const deadline = Date.now() + terminateGraceMs + 1_500;
+        while (currentStatus() === 'stopping' && Date.now() < deadline) {
+          await delay(25);
+        }
+        if (currentStatus() === 'stopping') {
+          // Last resort: detach and report stopped so the app is not stuck.
+          detachChild();
+          pid = null;
+          stopRequested = false;
+          setStatus('stopped');
+          finishStop(true);
+          resolveStoppedWaiters();
+        }
+      }
+    }
+    return { ok: true, snapshot: snapshot() };
+  }
+
+  async function restartInternal(): Promise<LifecycleResult> {
+    if (status === 'running' || status === 'starting') {
+      const stopped = await stopInternal();
+      if (!stopped.ok) {
+        return stopped;
+      }
+    } else if (status === 'stopping') {
+      return { ok: false, error: { code: 'busy' } };
+    }
+    return startInternal();
+  }
+
+  return {
+    serverId: record.id,
+    getSnapshot: snapshot,
+    getOutputTail: () => [...outputTail],
+    start: startInternal,
+    stop: stopInternal,
+    restart: restartInternal,
+    waitUntilStopped(): Promise<void> {
+      if (status === 'stopped' || status === 'crashed') {
+        return Promise.resolve();
+      }
+      return new Promise<void>((resolve) => {
+        stoppedWaiters.push(resolve);
+      });
+    },
+    dispose(): void {
+      if (pendingStop !== null) {
+        clearTimeout(pendingStop.timer);
+        pendingStop = null;
+      }
+      detachChild();
+    },
+  };
+}
+
+export interface ServerRuntimeOptions {
+  serverStore: ServerStore;
+  stopTimeoutMs?: number;
+  terminateGraceMs?: number;
+  platform?: PathPlatform;
+  spawnFn?: SpawnFn;
+  terminateTree?: TerminateTreeFn;
+  onStatusChange?: (snapshot: ServerRuntimeSnapshot) => void;
+  onOutput?: (serverId: string, line: string) => void;
+  now?: () => Date;
+}
+
+export interface ServerRuntime {
+  list(): Promise<ServerRuntimeSnapshot[]>;
+  getSnapshot(serverId: string): ServerRuntimeSnapshot | null;
+  start(serverId: string): Promise<LifecycleResult>;
+  stop(serverId: string): Promise<LifecycleResult>;
+  restart(serverId: string): Promise<LifecycleResult>;
+  shutdownAll(): Promise<void>;
+  dispose(): void;
+}
+
+function stoppedSnapshot(serverId: string): ServerRuntimeSnapshot {
+  return {
+    serverId,
+    status: 'stopped',
+    pid: null,
+    exitCode: null,
+    signal: null,
+    lastError: null,
+    startedAt: null,
+  };
+}
+
+export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntime {
+  const processes = new Map<string, ServerProcess>();
+
+  function getOrCreate(record: ServerRecordV1): ServerProcess {
+    const existing = processes.get(record.id);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const processHandle = createServerProcess(record, {
+      stopTimeoutMs: options.stopTimeoutMs,
+      terminateGraceMs: options.terminateGraceMs,
+      platform: options.platform,
+      spawnFn: options.spawnFn,
+      terminateTree: options.terminateTree,
+      now: options.now,
+      onStatusChange: (snapshot) => options.onStatusChange?.(snapshot),
+      onOutput: (line) => options.onOutput?.(record.id, line),
+    });
+    processes.set(record.id, processHandle);
+    return processHandle;
+  }
+
+  async function findRecord(serverId: string): Promise<ServerRecordV1 | null> {
+    const servers = await options.serverStore.list();
+    return servers.find((server) => server.id === serverId) ?? null;
+  }
+
+  async function withProcess(
+    serverId: string,
+    action: (processHandle: ServerProcess) => Promise<LifecycleResult>,
+  ): Promise<LifecycleResult> {
+    const record = await findRecord(serverId);
+    if (record === null) {
+      return { ok: false, error: { code: 'not_found' } };
+    }
+    return action(getOrCreate(record));
+  }
+
+  return {
+    async list(): Promise<ServerRuntimeSnapshot[]> {
+      const servers = await options.serverStore.list();
+      return servers.map((server) => {
+        const existing = processes.get(server.id);
+        return existing !== undefined ? existing.getSnapshot() : stoppedSnapshot(server.id);
+      });
+    },
+    getSnapshot(serverId: string): ServerRuntimeSnapshot | null {
+      const existing = processes.get(serverId);
+      return existing !== undefined ? existing.getSnapshot() : null;
+    },
+    start(serverId: string): Promise<LifecycleResult> {
+      return withProcess(serverId, (processHandle) => processHandle.start());
+    },
+    stop(serverId: string): Promise<LifecycleResult> {
+      return withProcess(serverId, (processHandle) => processHandle.stop());
+    },
+    restart(serverId: string): Promise<LifecycleResult> {
+      return withProcess(serverId, (processHandle) => processHandle.restart());
+    },
+    async shutdownAll(): Promise<void> {
+      const tasks: Array<Promise<unknown>> = [];
+      for (const processHandle of processes.values()) {
+        const status = processHandle.getSnapshot().status;
+        if (status === 'running' || status === 'starting') {
+          tasks.push(processHandle.stop().catch(() => undefined));
+        } else if (status === 'stopping') {
+          tasks.push(processHandle.waitUntilStopped());
+        }
+      }
+      await Promise.all(tasks);
+    },
+    dispose(): void {
+      for (const processHandle of processes.values()) {
+        processHandle.dispose();
+      }
+      processes.clear();
+    },
+  };
+}

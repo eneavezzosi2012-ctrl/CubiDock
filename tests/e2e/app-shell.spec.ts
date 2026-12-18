@@ -44,15 +44,26 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
 
     const main = window.locator('#main-content');
 
-    // Default route is Dashboard, with an honest placeholder and no controls.
+    // Default route is Dashboard with real counts (zero servers in isolated config).
     await expect(window.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
-    await expect(window.getByText('not available yet', { exact: false })).toBeVisible();
-    expect(await main.locator('button, input, select, textarea, a').count()).toBe(0);
+    await expect(window.getByTestId('dashboard-total')).toHaveText('0');
+    await expect(window.getByTestId('dashboard-running')).toHaveText('0');
+    await expect(window.getByTestId('dashboard-stopped')).toHaveText('0');
+    await expect(
+      window.getByText('No servers yet. Create your first server to see it here.'),
+    ).toBeVisible();
+
+    // My Servers shows an honest empty state.
+    await nav.getByRole('link', { name: 'My Servers', exact: true }).click();
+    await expect.poll(() => window.url()).toContain('#/servers');
+    await expect(window.getByRole('heading', { level: 1, name: 'My Servers' })).toBeVisible();
+    await expect(window.getByText('No servers yet.')).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'My Servers', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
 
     const placeholders = [
-      { link: 'Dashboard', path: '/dashboard', heading: 'Dashboard' },
-      { link: 'My Servers', path: '/servers', heading: 'My Servers' },
-      { link: 'Create Server', path: '/create-server', heading: 'Create Server' },
       { link: 'Backups', path: '/backups', heading: 'Backups' },
       { link: 'Networking', path: '/networking', heading: 'Networking' },
     ];
@@ -65,6 +76,16 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
       await expect(link).toHaveAttribute('aria-current', 'page');
       expect(await main.locator('button, input, select, textarea, a').count()).toBe(0);
     }
+
+    // Create Server route shows the real wizard (step 1: Edition).
+    const createLink = nav.getByRole('link', { name: 'Create Server', exact: true });
+    await createLink.click();
+    await expect.poll(() => window.url()).toContain('#/create-server');
+    await expect(window.getByRole('heading', { level: 1, name: 'Create Server' })).toBeVisible();
+    await expect(window.getByRole('heading', { level: 2, name: 'Choose edition' })).toBeVisible();
+    await expect(window.getByText('Not available yet. Bedrock support is planned for a later milestone.')).toBeVisible();
+    await expect(createLink).toHaveAttribute('aria-current', 'page');
+    await expect(window.getByText('Server creation is not available yet', { exact: false })).toHaveCount(0);
 
     // Settings route works and renders real controls.
     await nav.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -104,6 +125,10 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
         cubidockKeys: Object.keys(probe.cubidock ?? {}).sort(),
         settingsKeys: Object.keys(probe.cubidock?.settings ?? {}).sort(),
         dialogKeys: Object.keys(probe.cubidock?.dialog ?? {}).sort(),
+        versionsKeys: Object.keys(probe.cubidock?.versions ?? {}).sort(),
+        javaKeys: Object.keys(probe.cubidock?.java ?? {}).sort(),
+        serversKeys: Object.keys(probe.cubidock?.servers ?? {}).sort(),
+        linksKeys: Object.keys(probe.cubidock?.links ?? {}).sort(),
         csp: meta?.getAttribute('content') ?? '',
         lang: document.documentElement.lang,
         theme: document.documentElement.dataset.theme ?? '',
@@ -111,9 +136,21 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
     });
     expect(security.requireType).toBe('undefined');
     expect(security.processType).toBe('undefined');
-    expect(security.cubidockKeys).toEqual(['dialog', 'settings']);
+    expect(security.cubidockKeys).toEqual(['dialog', 'java', 'links', 'servers', 'settings', 'versions']);
     expect(security.settingsKeys).toEqual(['get', 'update']);
-    expect(security.dialogKeys).toEqual(['selectDirectory']);
+    expect(security.dialogKeys).toEqual(['selectDirectory', 'selectFile']);
+    expect(security.versionsKeys).toEqual(['details', 'list']);
+    expect(security.javaKeys).toEqual(['detect', 'validate']);
+    expect(security.serversKeys).toEqual([
+      'install',
+      'list',
+      'onInstallProgress',
+      'onStatusChanged',
+      'restart',
+      'start',
+      'stop',
+    ]);
+    expect(security.linksKeys).toEqual(['open']);
     expect(security.csp).toBe(STRICT_CSP);
     expect(security.lang).toBe('en');
     expect(security.theme).toBe('light');

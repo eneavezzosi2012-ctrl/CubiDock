@@ -1,7 +1,9 @@
 import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
   closeApp,
+  configDirFor,
   launchCubidock,
   makeConfigRoot,
   removeDir,
@@ -77,6 +79,48 @@ test('rejects invalid IPC payloads and invalid dialog purposes without writing',
       return api.dialog.selectDirectory('bad-purpose');
     });
     expect(dialogResult).toEqual({ ok: false, error: { code: 'validation' } });
+
+    // M3 channels reject invalid payloads and never write the server registry.
+    const m3Results = await window.evaluate(async () => {
+      const api = (
+        globalThis as unknown as {
+          cubidock: {
+            dialog: { selectFile: (purpose: unknown) => Promise<unknown> };
+            versions: { details: (id: unknown) => Promise<unknown> };
+            java: { validate: (path: unknown) => Promise<unknown> };
+            servers: {
+              install: (request: unknown) => Promise<unknown>;
+              start: (id: unknown) => Promise<unknown>;
+            };
+            links: { open: (id: unknown) => Promise<unknown> };
+          };
+        }
+      ).cubidock;
+      return {
+        selectFile: await api.dialog.selectFile('bad-purpose'),
+        versionDetails: await api.versions.details('../26.4.1'),
+        javaValidate: await api.java.validate('relative/java'),
+        installNoEula: await api.servers.install({
+          config: {},
+          versionId: '26.4.1',
+          javaExecutablePath: '/usr/bin/java',
+          eulaAccepted: false,
+        }),
+        installBadShape: await api.servers.install('bad'),
+        startBadId: await api.servers.start('not-a-uuid'),
+        linkArbitrary: await api.links.open('https://example.com/'),
+        linkUnknown: await api.links.open('unknown'),
+      };
+    });
+    expect(m3Results.selectFile).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(m3Results.versionDetails).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(m3Results.javaValidate).toEqual({ ok: false, error: { code: 'invalid_path' } });
+    expect(m3Results.installNoEula).toEqual({ ok: false, error: { code: 'eula_required' } });
+    expect(m3Results.installBadShape).toMatchObject({ ok: false, error: { code: 'validation' } });
+    expect(m3Results.startBadId).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(m3Results.linkArbitrary).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(m3Results.linkUnknown).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(await fileExists(path.join(configDirFor(configRoot), 'servers.json'))).toBe(false);
     await app.close();
   } catch (error) {
     await closeApp(app);
@@ -165,6 +209,12 @@ test('blocks navigation to external and arbitrary file URLs and denies new windo
     expect(openResult).toBe(true);
     expect(app.windows()).toHaveLength(1);
     expect(await window.evaluate(() => globalThis.location.href)).toBe(beforeUrl);
+
+    // The main window blocks redirects too (will-redirect listener is attached).
+    const redirectListeners = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.webContents.listenerCount('will-redirect') ?? 0,
+    );
+    expect(redirectListeners).toBeGreaterThan(0);
     await app.close();
   } catch (error) {
     await closeApp(app);

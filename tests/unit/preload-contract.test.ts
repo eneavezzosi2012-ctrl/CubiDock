@@ -32,12 +32,37 @@ describe('preload contract', () => {
     expect(source).toContain("contextBridge.exposeInMainWorld('cubidock', api)");
     expect(source).not.toMatch(/exposeInMainWorld\s*\(\s*['"]cubidock['"]\s*,\s*ipcRenderer/);
     expect(source).not.toMatch(/exposeInMainWorld\s*\(\s*['"][^'"]+['"]\s*,\s*(ipcRenderer|\{)/);
-    expect(source).toContain('settings:');
-    expect(source).toContain('dialog:');
-    expect(source).toContain('get:');
-    expect(source).toContain('update:');
-    expect(source).toContain('selectDirectory:');
+    for (const key of [
+      'settings:',
+      'dialog:',
+      'versions:',
+      'java:',
+      'servers:',
+      'links:',
+      'get:',
+      'update:',
+      'selectDirectory:',
+      'selectFile:',
+      'list:',
+      'details:',
+      'detect:',
+      'validate:',
+      'install:',
+      'start:',
+      'stop:',
+      'restart:',
+      'onInstallProgress:',
+      'onStatusChanged:',
+      'open:',
+    ]) {
+      expect(source).toContain(key);
+    }
     expect(source).not.toMatch(/ipcRenderer\.send(Sync)?\s*\(/);
-    expect(source).not.toMatch(/ipcRenderer\.on\s*\(/);
+    expect(source).not.toMatch(/ipcRenderer\.once\s*\(/);
+    // Event subscriptions go through one helper, and every call site passes an
+    // inline event channel string (never a renderer-provided channel).
+    expect(source.match(/ipcRenderer\.on\(/g)).toHaveLength(1);
+    const subscribeCalls = source.match(/subscribe\(\s*'[^']+'\s*,/g) ?? [];
+    expect(subscribeCalls).toHaveLength(2);
   });
 });

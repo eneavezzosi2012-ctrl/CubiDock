@@ -1,7 +1,10 @@
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { createSettingsStore, type SettingsStore } from '../modules/configuration/settings-store';
+import { createServerRuntime, type ServerRuntime } from '../modules/server-management/lifecycle';
+import { createServerStore, type ServerStore } from '../modules/server-management/server-store';
 import { APP_NAME } from '../shared/app-info';
+import { IPC_CHANNELS } from '../shared/ipc';
 import type { PathPlatform } from '../shared/settings';
 import { registerIpcHandlers } from './ipc';
 import { isAllowedNavigation as isAllowedUrlNavigation } from './navigation';
@@ -18,6 +21,10 @@ const THEME_BACKGROUND: Record<'light' | 'dark', string> = {
 
 let mainWindow: BrowserWindow | null = null;
 let settingsStore: SettingsStore | null = null;
+let serverStore: ServerStore | null = null;
+let serverRuntime: ServerRuntime | null = null;
+let quitting = false;
+let shutdownComplete = false;
 
 function isAllowedNavigation(targetUrl: string): boolean {
   return isAllowedUrlNavigation(targetUrl, {
@@ -48,6 +55,11 @@ function createMainWindow(theme: 'light' | 'dark'): BrowserWindow {
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedNavigation(url)) {
+      event.preventDefault();
+    }
+  });
+  window.webContents.on('will-redirect', (event, url) => {
     if (!isAllowedNavigation(url)) {
       event.preventDefault();
     }
@@ -95,24 +107,64 @@ void app.whenReady().then(async () => {
     },
     platform,
   });
-
-  await openMainWindow();
+  serverStore = createServerStore({
+    directory: app.getPath('userData'),
+    platform,
+  });
+  serverRuntime = createServerRuntime({
+    serverStore,
+    platform,
+    onStatusChange: (snapshot) => {
+      const contents = mainWindow?.webContents;
+      if (contents !== undefined && !contents.isDestroyed()) {
+        contents.send(IPC_CHANNELS.serversStatusChanged, snapshot);
+      }
+    },
+  });
 
   registerIpcHandlers({
     ipcMain,
     dialog,
+    shell,
     settingsStore,
+    serverStore,
+    runtime: serverRuntime,
     getTrustedWebContents: () => mainWindow?.webContents ?? null,
     getWindow: () => mainWindow,
     isAllowedFrameUrl: isAllowedNavigation,
     platform,
   });
 
+  await openMainWindow();
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       void openMainWindow();
     }
   });
+});
+
+app.on('before-quit', (event) => {
+  if (shutdownComplete) {
+    return;
+  }
+  event.preventDefault();
+  if (quitting) {
+    return;
+  }
+  quitting = true;
+  const runtime = serverRuntime;
+  void (async () => {
+    try {
+      await runtime?.shutdownAll();
+    } catch {
+      // Keep quitting even if a stop fails.
+    } finally {
+      shutdownComplete = true;
+      runtime?.dispose();
+      app.quit();
+    }
+  })();
 });
 
 app.on('window-all-closed', () => {
