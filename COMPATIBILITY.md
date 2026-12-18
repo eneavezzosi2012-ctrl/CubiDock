@@ -34,7 +34,16 @@ Checked with read-only HTTPS requests from the development host on 2026-12-18.
 
 | Edition | CubiDock milestone | Runtime OS support (official source URL needed) | Source / date | Status |
 | --- | --- | --- | --- | --- |
-| Minecraft Java Edition servers | P0 (M3) | Server runtime runs on Windows, Linux and macOS (Mojang server download); CubiDock release target is Windows 10/11 x64 only. Tested in M3 on Linux (Zorin OS 18.2 x64) with OpenJDK 25 and 21. Windows runtime behavior NOT VERIFIED. | [BRIEF.md §2](BRIEF.md), Mojang piston-meta (2026-12-18) | IN PROGRESS (M3) |
+| Minecraft Java Edition servers | P0 (M3) | Server runtime runs on Windows, Linux and macOS (Mojang server download); CubiDock release target is Windows 10/11 x64 only. Tested in M3 on Linux (Zorin OS 18.2 x64) with OpenJDK 25. Windows runtime behavior NOT VERIFIED. | [BRIEF.md §2](BRIEF.md), Mojang piston-meta (2026-12-18) | IMPLEMENTED AND VERIFIED on Linux/Xvfb (real E2E: install 26.4.1, SHA-1 check, start, port ready, graceful stop, quit stop, zero leftover processes); Windows NOT VERIFIED |
+
+### M3 runtime test matrix (Linux host)
+
+| Server version | Required Java (manifest) | Java host | Runtime result | Source / date |
+| --- | --- | --- | --- | --- |
+| Minecraft Java 26.4.1 (latest release) | 25 | OpenJDK 25.0.5.1 | IMPLEMENTED AND VERIFIED: downloaded from official manifest, SHA-1 verified, started, ready on port, graceful `stop` exit code 0, quit shutdown, no leftover process | Real E2E `tests/e2e/real-java-server.spec.ts`, 2026-12-18 |
+| Older release metadata (e.g., versions requiring Java 21 or lower) | Manifest `javaVersion.majorVersion` | OpenJDK 25 and 21 detected by `java -version`; no Java 8/17 installed | Detection and compatibility rules unit-tested; `detected < required` blocks install, `detected > required` warns; real server run with older versions NOT VERIFIED | Manifest verified 2026-12-18; unit tests |
+
+Windows-specific items: Windows Java vendor folder discovery, Windows process-tree termination (`taskkill /pid <pid> /T /F`), Windows paths and native file picker are implemented as platform logic but **NOT VERIFIED** on this Linux host.
 | Bedrock Dedicated Server | P1 (M8; Windows only in scope; Ubuntu mentioned in ROADMAP) | To verify official support and terms in M8 | [BRIEF.md §2](BRIEF.md), [ROADMAP.md M8](ROADMAP.md), 2026-12-16 | NOT IMPLEMENTED |
 | Bedrock on Ubuntu | P2 | To verify in P2 | [BRIEF.md §2](BRIEF.md), 2026-12-16 | NOT IMPLEMENTED |
 

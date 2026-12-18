@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M3 — Java server creation and lifecycle (P0). **IN PROGRESS** on branch `milestone/m3-java-lifecycle`.
-- **Current step:** Step 12 of 14 complete.
-- **Next step:** Step 13 — Documentation.
+- **Current step:** Step 13 of 14 complete.
+- **Next step:** Step 14 — Full verification and final report.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
@@ -24,7 +24,7 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - [x] Step 10: Create Server wizard UI (`src/renderer/src/pages/CreateServerPage.tsx`, i18n, styles; E2E wizard 1/1 passed: edition/Bedrock disabled, real version list + latest badge, config validation, Java detection/compatibility, EULA gate, back navigation; unit 132/132; E2E 9/9).
 - [x] Step 11: My Servers page and Dashboard real data (`useServers.ts`, `ServersPage.tsx`, `DashboardPage.tsx`; E2E servers-dashboard 2/2 passed: real process start/restart/stop/crash, live counts, pid checks, corrupted registry recovery; app-shell updated; unit 132/132; E2E 11/11).
 - [x] Step 12: Real end-to-end test with official server (`tests/e2e/real-java-server.spec.ts`): passed in 57.0s — wizard installed Minecraft Java 26.4.1 (~64 MB) from the official manifest with SHA-1 verification, wrote files, started the real server, waited for stable port-ready state, stopped gracefully via stdin, verified pid exit and zero leftover Java processes, and verified quit while running stops the server. Initial run hit a transient locator wait on the completion link; rerun passed with diagnostics removed.
-- [ ] Step 13: Documentation.
+- [x] Step 13: Documentation updated: `docs/ARCHITECTURE.md` (M3 modules, storage, lifecycle, IPC/security, limits), `COMPATIBILITY.md` (M3 runtime test matrix: real 26.4.1 + OpenJDK 25 verified on Linux; Windows NOT VERIFIED), `RISKS.md` (R-010 updated, R-012..R-015 added), `DECISIONS.md` (M3 implementation notes).
 - [ ] Step 14: Full verification and M3 report.
 
 ## Owner answers applied (M3)
