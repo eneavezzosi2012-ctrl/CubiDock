@@ -38,6 +38,8 @@ describe('preload contract', () => {
       'versions:',
       'java:',
       'servers:',
+      'files:',
+      'config:',
       'links:',
       'get:',
       'update:',
@@ -53,6 +55,13 @@ describe('preload contract', () => {
       'restart:',
       'onInstallProgress:',
       'onStatusChanged:',
+      'consoleHistory:',
+      'sendCommand:',
+      'exportConsole:',
+      'onConsoleLine:',
+      'openDirectory:',
+      'delete:',
+      'save:',
       'open:',
     ]) {
       expect(source).toContain(key);
@@ -63,6 +72,6 @@ describe('preload contract', () => {
     // inline event channel string (never a renderer-provided channel).
     expect(source.match(/ipcRenderer\.on\(/g)).toHaveLength(1);
     const subscribeCalls = source.match(/subscribe\(\s*'[^']+'\s*,/g) ?? [];
-    expect(subscribeCalls).toHaveLength(2);
+    expect(subscribeCalls).toHaveLength(3);
   });
 });

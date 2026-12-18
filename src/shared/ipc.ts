@@ -1,6 +1,23 @@
+import type {
+  FileDeleteResult,
+  FileListResult,
+  FileReadResult,
+  FileSaveResult,
+} from './file-manager';
 import type { ExternalLinkId, JavaRuntimeCandidate } from './java';
 import type { MinecraftVersionDetails, MinecraftVersionSummary } from './minecraft';
+import type {
+  ServerPropertiesReadResult,
+  ServerPropertiesSaveResult,
+} from './server-properties';
+import type { ServerDeleteRequest, ServerDeleteResult } from './server-delete';
 import type { ServerRecordV1, ServerRecoveryNotice } from './server-registry';
+import type {
+  ConsoleExportResult,
+  ConsoleHistoryResult,
+  ConsoleLine,
+  ConsoleSendResult,
+} from './server-console';
 import type {
   InstallError,
   InstallProgress,
@@ -31,6 +48,18 @@ export const IPC_CHANNELS = {
   serversStop: 'servers:stop',
   serversRestart: 'servers:restart',
   serversStatusChanged: 'servers:status-changed',
+  serversConsoleHistory: 'servers:console-history',
+  serversConsoleSend: 'servers:console-send',
+  serversConsoleExport: 'servers:console-export',
+  serversConsoleLine: 'servers:console-line',
+  serversOpenDirectory: 'servers:open-directory',
+  serversDelete: 'servers:delete',
+  filesList: 'files:list',
+  filesRead: 'files:read',
+  filesSave: 'files:save',
+  filesDelete: 'files:delete',
+  configGet: 'config:get',
+  configSave: 'config:save',
   linksOpen: 'links:open',
 } as const;
 
@@ -121,6 +150,13 @@ export type ServersLifecycleResult =
       error: { code: LifecycleErrorCode | 'forbidden' | 'validation'; message?: string };
     };
 
+export type OpenDirectoryResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: { code: 'forbidden' | 'validation' | 'not_found' | 'open_failed' };
+    };
+
 export type OpenLinkResult =
   | { ok: true }
   | { ok: false; error: { code: 'forbidden' | 'validation' | 'failed' } };
@@ -150,6 +186,22 @@ export interface CubiDockApi {
     restart(serverId: string): Promise<ServersLifecycleResult>;
     onInstallProgress(listener: (progress: InstallProgress) => void): () => void;
     onStatusChanged(listener: (snapshot: ServerRuntimeSnapshot) => void): () => void;
+    consoleHistory(serverId: string): Promise<ConsoleHistoryResult>;
+    sendCommand(serverId: string, command: string): Promise<ConsoleSendResult>;
+    exportConsole(serverId: string): Promise<ConsoleExportResult>;
+    onConsoleLine(listener: (line: ConsoleLine) => void): () => void;
+    openDirectory(serverId: string): Promise<OpenDirectoryResult>;
+    delete(request: ServerDeleteRequest): Promise<ServerDeleteResult>;
+  };
+  files: {
+    list(serverId: string, path: string): Promise<FileListResult>;
+    read(serverId: string, path: string): Promise<FileReadResult>;
+    save(serverId: string, path: string, content: string): Promise<FileSaveResult>;
+    delete(serverId: string, path: string, confirmed: boolean): Promise<FileDeleteResult>;
+  };
+  config: {
+    get(serverId: string): Promise<ServerPropertiesReadResult>;
+    save(serverId: string, fields: unknown): Promise<ServerPropertiesSaveResult>;
   };
   links: {
     open(linkId: ExternalLinkId): Promise<OpenLinkResult>;

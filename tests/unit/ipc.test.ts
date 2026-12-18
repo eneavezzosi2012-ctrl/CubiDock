@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { BrowserWindow, Dialog, IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
@@ -10,6 +10,7 @@ import {
   type MetadataClientLike,
 } from '../../src/main/ipc';
 import { createSettingsStore } from '../../src/modules/configuration/settings-store';
+import { createConsoleHub, type ConsoleHub } from '../../src/modules/logging/console-hub';
 import type { ServerRuntime } from '../../src/modules/server-management/lifecycle';
 import type {
   MetadataResult,
@@ -21,6 +22,7 @@ import type { MinecraftVersionDetails } from '../../src/shared/minecraft';
 import type { ServerRecordV1 } from '../../src/shared/server-registry';
 import type {
   InstallServerResult,
+  SendCommandResult,
   ServerRuntimeSnapshot,
 } from '../../src/shared/server-runtime';
 import type { JavaValidationResult } from '../../src/modules/java-runtime/detection';
@@ -31,6 +33,34 @@ const DIR_DEFAULTS = {
 };
 const ALLOWED_URL = 'file:///opt/cubidock/dist/renderer/index.html';
 const SERVER_ID = '123e4567-e89b-12d3-a456-426614174000';
+const OTHER_SERVER_ID = '223e4567-e89b-12d3-a456-426614174000';
+
+const VALID_PROPERTIES = [
+  'server-port=25565',
+  'max-players=20',
+  'gamemode=survival',
+  'difficulty=easy',
+  'level-name=world',
+  'motd=A Minecraft Server',
+  'online-mode=true',
+  'pvp=true',
+  'view-distance=10',
+  'white-list=false',
+  '',
+].join('\n');
+
+const VALID_PROPERTY_FIELDS = {
+  port: '25570',
+  maxPlayers: '20',
+  gameMode: 'survival',
+  difficulty: 'easy',
+  worldName: 'world',
+  motd: 'Updated MOTD',
+  onlineMode: 'false',
+  pvp: 'true',
+  viewDistance: '10',
+  whiteList: 'false',
+};
 
 const RECORD: ServerRecordV1 = {
   id: SERVER_ID,
@@ -115,35 +145,50 @@ interface TestHarness {
   invoke(channel: string, event: IpcMainInvokeEvent, ...args: unknown[]): Promise<unknown>;
   handlers: Map<string, Handler>;
   dialogCalls: DialogCall[];
+  saveDialogCalls: DialogCall[];
   shellCalls: string[];
+  openPathCalls: string[];
   sentEvents: Array<{ channel: string; payload: unknown }>;
   runtimeCalls: Array<{ action: string; id: string }>;
   installCalls: unknown[];
+  consoleHub: ConsoleHub;
   setDialogResult(result: { canceled: boolean; filePaths: string[] }): void;
+  setSaveDialogResult(result: { canceled: boolean; filePath?: string }): void;
   setDialogError(error: unknown): void;
   setShellError(error: unknown): void;
+  setOpenPathResult(result: string): void;
   setManifestResult(result: MetadataResult<VersionManifest>): void;
   setDetailsResult(result: MetadataResult<MinecraftVersionDetails>): void;
   setJavaDetectResult(result: Awaited<ReturnType<JavaDetectionLike['detectJavaRuntimes']>>): void;
   setJavaValidateResult(result: JavaValidationResult): void;
   setInstallResult(result: InstallServerResult): void;
   setRuntimeResult(result: Awaited<ReturnType<ServerRuntime['start']>>): void;
+  setSendCommandResult(result: SendCommandResult): void;
+  setBeginDeleteResult(result: Awaited<ReturnType<ServerRuntime['beginServerDelete']>>): void;
+  setRuntimeSnapshot(snapshot: ServerRuntimeSnapshot | null): void;
   setStatuses(statuses: ServerRuntimeSnapshot[]): void;
   trustedSender: WebContents;
   otherSender: WebContents;
   makeEvent(options?: { sender?: WebContents; frameUrl?: string | null; destroyed?: boolean }): IpcMainInvokeEvent;
   settingsPath: string;
   serverStore: ReturnType<typeof createServerStore>;
+  dataDir: string;
 }
 
 async function makeHarness(): Promise<TestHarness> {
   const dir = await makeTempDir();
   const handlers = new Map<string, Handler>();
   const dialogCalls: DialogCall[] = [];
+  const saveDialogCalls: DialogCall[] = [];
   const shellCalls: string[] = [];
+  const openPathCalls: string[] = [];
   const sentEvents: Array<{ channel: string; payload: unknown }> = [];
   const runtimeCalls: Array<{ action: string; id: string }> = [];
   const installCalls: unknown[] = [];
+  const consoleHub = createConsoleHub({
+    now: () => new Date(2026, 11, 18, 9, 5, 7),
+    onLine: (line) => sentEvents.push({ channel: IPC_CHANNELS.serversConsoleLine, payload: line }),
+  });
   const trustedSender = {
     id: 1,
     send: (channel: string, payload: unknown) => sentEvents.push({ channel, payload }),
@@ -151,8 +196,13 @@ async function makeHarness(): Promise<TestHarness> {
   } as unknown as WebContents;
   const otherSender = { id: 2 } as unknown as WebContents;
   let dialogResult: { canceled: boolean; filePaths: string[] } = { canceled: true, filePaths: [] };
+  let saveDialogResult: { canceled: boolean; filePath?: string } = { canceled: true };
   let dialogError: unknown = null;
   let shellError: unknown = null;
+  let openPathResult = '';
+  let sendCommandResult: SendCommandResult = { ok: true };
+  let beginDeleteResult: Awaited<ReturnType<ServerRuntime['beginServerDelete']>> = { ok: true };
+  let currentSnapshot: ServerRuntimeSnapshot | null = null;
   let manifestResult: MetadataResult<VersionManifest> = MANIFEST_RESULT;
   let detailsResult: MetadataResult<MinecraftVersionDetails> = DETAILS_RESULT;
   let javaDetectResult: Awaited<ReturnType<JavaDetectionLike['detectJavaRuntimes']>> = [
@@ -184,7 +234,15 @@ async function makeHarness(): Promise<TestHarness> {
       }
       return dialogResult;
     },
-  } as unknown as Pick<Dialog, 'showOpenDialog'>;
+    showSaveDialog: async (...args: unknown[]) => {
+      const hasWindow = args.length > 1;
+      saveDialogCalls.push({ options: args[args.length - 1], hasWindow });
+      if (dialogError !== null) {
+        throw dialogError;
+      }
+      return saveDialogResult;
+    },
+  } as unknown as Pick<Dialog, 'showOpenDialog' | 'showSaveDialog'>;
 
   const fakeShell = {
     openExternal: async (url: string) => {
@@ -192,6 +250,13 @@ async function makeHarness(): Promise<TestHarness> {
         throw shellError;
       }
       shellCalls.push(url);
+    },
+    openPath: async (target: string) => {
+      if (shellError !== null) {
+        throw shellError;
+      }
+      openPathCalls.push(target);
+      return openPathResult;
     },
   } as unknown as IpcHandlerDeps['shell'];
 
@@ -204,7 +269,7 @@ async function makeHarness(): Promise<TestHarness> {
 
   const runtime: ServerRuntime = {
     list: async () => statuses,
-    getSnapshot: () => null,
+    getSnapshot: () => currentSnapshot,
     start: async (id) => {
       runtimeCalls.push({ action: 'start', id });
       return runtimeResult;
@@ -219,9 +284,9 @@ async function makeHarness(): Promise<TestHarness> {
     },
     sendCommand: async (id, command) => {
       runtimeCalls.push({ action: `send:${command}`, id });
-      return { ok: true };
+      return sendCommandResult;
     },
-    beginServerDelete: async () => ({ ok: true }),
+    beginServerDelete: async () => beginDeleteResult,
     endServerDelete: () => undefined,
     shutdownAll: async () => undefined,
     dispose: () => undefined,
@@ -243,6 +308,9 @@ async function makeHarness(): Promise<TestHarness> {
     settingsStore,
     serverStore,
     runtime,
+    consoleHub,
+    userDataDirectory: dir,
+    now: () => new Date(2026, 11, 18, 9, 5, 7),
     getTrustedWebContents: () => trustedSender,
     getWindow: () => null as unknown as BrowserWindow | null,
     isAllowedFrameUrl: (url) => url === ALLOWED_URL || url.startsWith(`${ALLOWED_URL}#`),
@@ -280,18 +348,28 @@ async function makeHarness(): Promise<TestHarness> {
     },
     handlers,
     dialogCalls,
+    saveDialogCalls,
     shellCalls,
+    openPathCalls,
     sentEvents,
     runtimeCalls,
     installCalls,
+    consoleHub,
+    dataDir: dir,
     setDialogResult(result) {
       dialogResult = result;
+    },
+    setSaveDialogResult(result) {
+      saveDialogResult = result;
     },
     setDialogError(error) {
       dialogError = error;
     },
     setShellError(error) {
       shellError = error;
+    },
+    setOpenPathResult(result) {
+      openPathResult = result;
     },
     setManifestResult(result) {
       manifestResult = result;
@@ -310,6 +388,15 @@ async function makeHarness(): Promise<TestHarness> {
     },
     setRuntimeResult(result) {
       runtimeResult = result;
+    },
+    setSendCommandResult(result) {
+      sendCommandResult = result;
+    },
+    setBeginDeleteResult(result) {
+      beginDeleteResult = result;
+    },
+    setRuntimeSnapshot(snapshot) {
+      currentSnapshot = snapshot;
     },
     setStatuses(next) {
       statuses = next;
@@ -332,11 +419,12 @@ afterEach(async () => {
 });
 
 describe('IPC registration', () => {
-  it('registers exactly the M3 invoke channels', async () => {
+  it('registers exactly the M4 invoke channels', async () => {
     const harness = await makeHarness();
     const eventChannels: string[] = [
       IPC_CHANNELS.serversInstallProgress,
       IPC_CHANNELS.serversStatusChanged,
+      IPC_CHANNELS.serversConsoleLine,
     ];
     const expected = Object.values(IPC_CHANNELS)
       .filter((channel) => !eventChannels.includes(channel))
@@ -774,6 +862,453 @@ describe('links:open handler', () => {
         IPC_CHANNELS.linksOpen,
         harness.makeEvent({ sender: harness.otherSender }),
         'java',
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+  });
+});
+
+let serverCounter = 0;
+
+async function addRealServer(harness: TestHarness): Promise<string> {
+  serverCounter += 1;
+  const serverDir = path.join(harness.dataDir, `server-${String(serverCounter)}`);
+  await mkdir(serverDir, { recursive: true });
+  const added = await harness.serverStore.add({ ...RECORD, directory: serverDir });
+  expect(added.ok).toBe(true);
+  return serverDir;
+}
+
+describe('servers:console handlers', () => {
+  it('returns history only for registered servers and validates payloads', async () => {
+    const harness = await makeHarness();
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversConsoleHistory, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+    await harness.serverStore.add(RECORD);
+    harness.consoleHub.append(SERVER_ID, 'stdout', 'line one');
+    const result = await harness.invoke(
+      IPC_CHANNELS.serversConsoleHistory,
+      harness.makeEvent(),
+      SERVER_ID,
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      lines: [{ serverId: SERVER_ID, seq: 1, stream: 'stdout', text: 'line one' }],
+    });
+    for (const bad of ['not-a-uuid', '', null, 42, {}]) {
+      expect(
+        await harness.invoke(IPC_CHANNELS.serversConsoleHistory, harness.makeEvent(), bad),
+      ).toEqual({ ok: false, error: { code: 'validation' } });
+    }
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.serversConsoleHistory,
+        harness.makeEvent({ sender: harness.otherSender }),
+        SERVER_ID,
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+  });
+
+  it('routes console commands to the registered runtime and logs system errors', async () => {
+    const harness = await makeHarness();
+    await harness.serverStore.add(RECORD);
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversConsoleSend, harness.makeEvent(), SERVER_ID, '  say hi  '),
+    ).toEqual({ ok: true });
+    expect(harness.runtimeCalls[harness.runtimeCalls.length - 1]).toEqual({
+      action: 'send:say hi',
+      id: SERVER_ID,
+    });
+    for (const bad of ['stop\nop test', '', '   ', 'x'.repeat(513), 42, null]) {
+      expect(
+        await harness.invoke(IPC_CHANNELS.serversConsoleSend, harness.makeEvent(), SERVER_ID, bad),
+        String(bad),
+      ).toEqual({ ok: false, error: { code: 'validation' } });
+    }
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversConsoleSend, harness.makeEvent(), OTHER_SERVER_ID, 'list'),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+    harness.setSendCommandResult({ ok: false, error: { code: 'not_running' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversConsoleSend, harness.makeEvent(), SERVER_ID, 'list'),
+    ).toEqual({ ok: false, error: { code: 'not_running' } });
+    const lastEvent = harness.sentEvents[harness.sentEvents.length - 1];
+    expect(lastEvent).toMatchObject({
+      channel: IPC_CHANNELS.serversConsoleLine,
+      payload: {
+        serverId: SERVER_ID,
+        stream: 'system',
+        text: 'Command failed: the server is not running.',
+      },
+    });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.serversConsoleSend,
+        harness.makeEvent({ sender: harness.otherSender }),
+        SERVER_ID,
+        'list',
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+  });
+
+  it('exports the console through the save dialog', async () => {
+    const harness = await makeHarness();
+    await harness.serverStore.add(RECORD);
+    harness.consoleHub.append(SERVER_ID, 'stdout', 'Done (1.2s)!');
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversConsoleExport, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: true, canceled: true, path: null });
+    expect(harness.saveDialogCalls).toHaveLength(1);
+    expect(
+      (harness.saveDialogCalls[0]?.options as { defaultPath?: string }).defaultPath,
+    ).toBe(
+      path.join(DIR_DEFAULTS.downloadDirectory, 'my-server-console-20261218-090507.log'),
+    );
+    const exportPath = path.join(harness.dataDir, 'export.log');
+    harness.setSaveDialogResult({ canceled: false, filePath: exportPath });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversConsoleExport, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: true, canceled: false, path: exportPath });
+    expect(await readFile(exportPath, 'utf8')).toBe('[09:05:07] Done (1.2s)!\n');
+    harness.setSaveDialogResult({ canceled: false, filePath: 'relative.log' });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversConsoleExport, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversConsoleExport, harness.makeEvent(), OTHER_SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversConsoleExport, harness.makeEvent(), 'bad'),
+    ).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.serversConsoleExport,
+        harness.makeEvent({ sender: harness.otherSender }),
+        SERVER_ID,
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+  });
+});
+
+describe('servers:open-directory handler', () => {
+  it('opens only a registered, existing, non-symlink server directory', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addRealServer(harness);
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversOpenDirectory, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: true });
+    expect(harness.openPathCalls).toEqual([serverDir]);
+    harness.setOpenPathResult('no file manager');
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversOpenDirectory, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'open_failed' } });
+    harness.setOpenPathResult('');
+    harness.setShellError(new Error('boom'));
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversOpenDirectory, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'open_failed' } });
+    harness.setShellError(null);
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversOpenDirectory, harness.makeEvent(), 'bad'),
+    ).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversOpenDirectory, harness.makeEvent(), OTHER_SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.serversOpenDirectory,
+        harness.makeEvent({ sender: harness.otherSender }),
+        SERVER_ID,
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+  });
+
+  it('refuses a symlinked directory and reports a missing directory', async () => {
+    const harness = await makeHarness();
+    const external = path.join(harness.dataDir, 'external');
+    await mkdir(external);
+    const linkPath = path.join(harness.dataDir, 'linked-server');
+    await symlink(external, linkPath);
+    await harness.serverStore.add({ ...RECORD, directory: linkPath });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversOpenDirectory, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'validation' } });
+    await harness.serverStore.remove(SERVER_ID);
+    await harness.serverStore.add({ ...RECORD, directory: path.join(harness.dataDir, 'missing') });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversOpenDirectory, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+    expect(harness.openPathCalls).toEqual([]);
+  });
+});
+
+describe('servers:delete handler', () => {
+  it('removes only the list entry and forgets console history for remove_only', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addRealServer(harness);
+    await writeFile(path.join(serverDir, 'notes.txt'), 'keep me', 'utf8');
+    harness.consoleHub.append(SERVER_ID, 'stdout', 'line');
+    const result = await harness.invoke(IPC_CHANNELS.serversDelete, harness.makeEvent(), {
+      serverId: SERVER_ID,
+      mode: 'remove_only',
+      confirmed: true,
+    });
+    expect(result).toEqual({
+      ok: true,
+      mode: 'remove_only',
+      directoryDeleted: false,
+      directoryMissing: false,
+    });
+    expect(await harness.serverStore.list()).toEqual([]);
+    expect(await readFile(path.join(serverDir, 'notes.txt'), 'utf8')).toBe('keep me');
+    expect(harness.consoleHub.history(SERVER_ID)).toEqual([]);
+  });
+
+  it('deletes disk files only with exact confirmName and confirmed=true', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addRealServer(harness);
+    await writeFile(path.join(serverDir, 'server.jar'), 'jar', 'utf8');
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversDelete, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        mode: 'delete_files',
+        confirmed: true,
+        confirmName: 'Wrong',
+      }),
+    ).toEqual({ ok: false, error: { code: 'confirm_name_mismatch' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversDelete, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        mode: 'delete_files',
+        confirmed: false,
+        confirmName: 'My Server',
+      }),
+    ).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(await readFile(path.join(serverDir, 'server.jar'), 'utf8')).toBe('jar');
+    const result = await harness.invoke(IPC_CHANNELS.serversDelete, harness.makeEvent(), {
+      serverId: SERVER_ID,
+      mode: 'delete_files',
+      confirmed: true,
+      confirmName: 'My Server',
+    });
+    expect(result).toEqual({
+      ok: true,
+      mode: 'delete_files',
+      directoryDeleted: true,
+      directoryMissing: false,
+    });
+    expect(await harness.serverStore.list()).toEqual([]);
+    expect(await readdir(harness.dataDir)).not.toContain(path.basename(serverDir));
+  });
+
+  it('enforces payload validation, status gate and server lookup in main', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addRealServer(harness);
+    await writeFile(path.join(serverDir, 'notes.txt'), 'keep me', 'utf8');
+    for (const payload of [
+      null,
+      'text',
+      [],
+      { serverId: SERVER_ID, mode: 'remove_only', confirmed: true, extra: true },
+      { serverId: 'bad', mode: 'remove_only', confirmed: true },
+      { serverId: SERVER_ID, mode: 'bad', confirmed: true },
+    ]) {
+      expect(
+        await harness.invoke(IPC_CHANNELS.serversDelete, harness.makeEvent(), payload),
+        JSON.stringify(payload),
+      ).toEqual({ ok: false, error: { code: 'validation' } });
+    }
+    harness.setBeginDeleteResult({ ok: false, error: { code: 'server_active' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversDelete, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        mode: 'remove_only',
+        confirmed: true,
+      }),
+    ).toEqual({ ok: false, error: { code: 'server_active' } });
+    expect(await harness.serverStore.list()).toHaveLength(1);
+    expect(await readFile(path.join(serverDir, 'notes.txt'), 'utf8')).toBe('keep me');
+    harness.setBeginDeleteResult({ ok: true });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversDelete, harness.makeEvent(), {
+        serverId: OTHER_SERVER_ID,
+        mode: 'remove_only',
+        confirmed: true,
+      }),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.serversDelete,
+        harness.makeEvent({ sender: harness.otherSender }),
+        { serverId: SERVER_ID, mode: 'remove_only', confirmed: true },
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+  });
+});
+
+describe('files handlers', () => {
+  it('lists, reads, saves and deletes only inside the registered server directory', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addRealServer(harness);
+    await writeFile(path.join(serverDir, 'notes.txt'), 'hello\n', 'utf8');
+    await writeFile(path.join(serverDir, 'server.properties'), VALID_PROPERTIES, 'utf8');
+    await mkdir(path.join(serverDir, 'world'));
+    await writeFile(path.join(serverDir, 'world', 'level.dat'), 'data', 'utf8');
+    const outside = path.join(harness.dataDir, 'outside');
+    await mkdir(outside);
+    await writeFile(path.join(outside, 'secret.txt'), 'secret\n', 'utf8');
+    await symlink(path.join(outside, 'secret.txt'), path.join(serverDir, 'leak.txt'));
+
+    const listing = await harness.invoke(IPC_CHANNELS.filesList, harness.makeEvent(), SERVER_ID, '');
+    expect(listing).toMatchObject({
+      ok: true,
+      path: '',
+      entries: expect.arrayContaining([
+        expect.objectContaining({ name: 'notes.txt', editable: true }),
+        expect.objectContaining({ name: 'server.properties', protected: true }),
+        expect.objectContaining({ name: 'leak.txt', kind: 'symlink' }),
+      ]),
+    });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesRead, harness.makeEvent(), SERVER_ID, 'notes.txt'),
+    ).toEqual({ ok: true, path: 'notes.txt', content: 'hello\n', size: 6 });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesRead, harness.makeEvent(), SERVER_ID, 'server.properties'),
+    ).toEqual({ ok: false, error: { code: 'protected_file' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesRead, harness.makeEvent(), SERVER_ID, 'leak.txt'),
+    ).toEqual({ ok: false, error: { code: 'symlink' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesSave, harness.makeEvent(), SERVER_ID, 'notes.txt', 'updated\n'),
+    ).toEqual({ ok: true });
+    expect(await readFile(path.join(serverDir, 'notes.txt'), 'utf8')).toBe('updated\n');
+
+    for (const badPath of [
+      '../escape.txt',
+      '/etc/passwd',
+      'world/../../x',
+      '\\\\srv\\share\\x',
+      'C:\\x.txt',
+      'CON',
+    ]) {
+      expect(
+        await harness.invoke(IPC_CHANNELS.filesList, harness.makeEvent(), SERVER_ID, badPath),
+        `list ${badPath}`,
+      ).toEqual({ ok: false, error: { code: 'invalid_path' } });
+      expect(
+        await harness.invoke(IPC_CHANNELS.filesRead, harness.makeEvent(), SERVER_ID, badPath),
+        `read ${badPath}`,
+      ).toEqual({ ok: false, error: { code: 'invalid_path' } });
+      expect(
+        await harness.invoke(IPC_CHANNELS.filesSave, harness.makeEvent(), SERVER_ID, badPath, 'x'),
+        `save ${badPath}`,
+      ).toEqual({ ok: false, error: { code: 'invalid_path' } });
+      expect(
+        await harness.invoke(IPC_CHANNELS.filesDelete, harness.makeEvent(), SERVER_ID, badPath, true),
+        `delete ${badPath}`,
+      ).toEqual({ ok: false, error: { code: 'invalid_path' } });
+    }
+    expect(await harness.invoke(IPC_CHANNELS.filesList, harness.makeEvent(), SERVER_ID)).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesList, harness.makeEvent(), 'bad-uuid', ''),
+    ).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesList, harness.makeEvent(), OTHER_SERVER_ID, ''),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.filesList,
+        harness.makeEvent({ sender: harness.otherSender }),
+        SERVER_ID,
+        '',
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesDelete, harness.makeEvent(), SERVER_ID, 'notes.txt', false),
+    ).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesDelete, harness.makeEvent(), SERVER_ID, 'world', true),
+    ).toEqual({ ok: false, error: { code: 'not_empty' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesDelete, harness.makeEvent(), SERVER_ID, 'notes.txt', true),
+    ).toEqual({ ok: true });
+    expect(await readdir(serverDir)).not.toContain('notes.txt');
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesDelete, harness.makeEvent(), SERVER_ID, 'server.properties', true),
+    ).toEqual({ ok: false, error: { code: 'protected_file' } });
+    expect(await readFile(path.join(outside, 'secret.txt'), 'utf8')).toBe('secret\n');
+  });
+});
+
+describe('config handlers', () => {
+  it('reads and validates server.properties and blocks saving while active', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addRealServer(harness);
+    await writeFile(path.join(serverDir, 'server.properties'), VALID_PROPERTIES, 'utf8');
+    const read = await harness.invoke(IPC_CHANNELS.configGet, harness.makeEvent(), SERVER_ID);
+    expect(read).toMatchObject({
+      ok: true,
+      hasStructuralErrors: false,
+      hasInvalidValues: false,
+      fields: expect.objectContaining({ port: '25565', motd: 'A Minecraft Server' }),
+    });
+    expect(
+      await harness.invoke(IPC_CHANNELS.configSave, harness.makeEvent(), SERVER_ID, VALID_PROPERTY_FIELDS),
+    ).toEqual({ ok: true });
+    const disk = await readFile(path.join(serverDir, 'server.properties'), 'utf8');
+    expect(disk).toContain('server-port=25570');
+    expect(disk).toContain('motd=Updated MOTD');
+    expect(disk).toContain('online-mode=false');
+
+    expect(
+      await harness.invoke(IPC_CHANNELS.configSave, harness.makeEvent(), SERVER_ID, {
+        ...VALID_PROPERTY_FIELDS,
+        port: '70000',
+      }),
+    ).toEqual({ ok: false, error: { code: 'invalid_fields' } });
+    await writeFile(path.join(serverDir, 'server.properties'), `${VALID_PROPERTIES}pvp=false\n`, 'utf8');
+    expect(
+      await harness.invoke(IPC_CHANNELS.configSave, harness.makeEvent(), SERVER_ID, VALID_PROPERTY_FIELDS),
+    ).toEqual({ ok: false, error: { code: 'structural_error' } });
+
+    await writeFile(path.join(serverDir, 'server.properties'), VALID_PROPERTIES, 'utf8');
+    harness.setRuntimeSnapshot({ ...STOPPED_SNAPSHOT, status: 'running' });
+    expect(
+      await harness.invoke(IPC_CHANNELS.configSave, harness.makeEvent(), SERVER_ID, VALID_PROPERTY_FIELDS),
+    ).toEqual({ ok: false, error: { code: 'server_active' } });
+    harness.setRuntimeSnapshot({ ...STOPPED_SNAPSHOT, status: 'crashed' });
+    expect(
+      await harness.invoke(IPC_CHANNELS.configSave, harness.makeEvent(), SERVER_ID, VALID_PROPERTY_FIELDS),
+    ).toEqual({ ok: true });
+
+    await rm(path.join(serverDir, 'server.properties'));
+    expect(await harness.invoke(IPC_CHANNELS.configGet, harness.makeEvent(), SERVER_ID)).toEqual({
+      ok: false,
+      error: { code: 'missing' },
+    });
+    expect(
+      await harness.invoke(IPC_CHANNELS.configSave, harness.makeEvent(), SERVER_ID, VALID_PROPERTY_FIELDS),
+    ).toEqual({ ok: false, error: { code: 'missing' } });
+    expect(await harness.invoke(IPC_CHANNELS.configGet, harness.makeEvent(), 'bad')).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(
+      await harness.invoke(IPC_CHANNELS.configGet, harness.makeEvent(), OTHER_SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.configGet, harness.makeEvent(), SERVER_ID, 'extra'),
+    ).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.configSave,
+        harness.makeEvent({ sender: harness.otherSender }),
+        SERVER_ID,
+        VALID_PROPERTY_FIELDS,
       ),
     ).toEqual({ ok: false, error: { code: 'forbidden' } });
   });

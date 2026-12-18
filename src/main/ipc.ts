@@ -1,17 +1,37 @@
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
 import type {
   BrowserWindow,
   Dialog,
   IpcMain,
   IpcMainInvokeEvent,
   OpenDialogOptions,
+  SaveDialogOptions,
   Shell,
   WebContents,
 } from 'electron';
 import type { SettingsStore } from '../modules/configuration/settings-store';
 import {
+  deleteEntry,
+  listDirectory,
+  readTextFile,
+  saveTextFile,
+} from '../modules/file-management/file-service';
+import {
+  readServerProperties,
+  saveServerProperties,
+} from '../modules/file-management/server-properties-service';
+import {
   detectJavaRuntimes,
   validateJavaExecutable,
 } from '../modules/java-runtime/detection';
+import {
+  createConsoleHub,
+  exportDefaultFileName,
+  writeConsoleExportFile,
+  type ConsoleHub,
+} from '../modules/logging/console-hub';
+import { deleteServer } from '../modules/server-management/delete';
 import { installServer } from '../modules/server-management/install';
 import type { ServerRuntime } from '../modules/server-management/lifecycle';
 import {
@@ -25,6 +45,7 @@ import {
   type FilePurpose,
   type JavaDetectResult,
   type JavaValidateResult,
+  type OpenDirectoryResult,
   type OpenLinkResult,
   type SelectDirectoryResult,
   type SelectFileResult,
@@ -36,7 +57,24 @@ import {
   type VersionDetailsResult,
   type VersionsListResult,
 } from '../shared/ipc';
+import type {
+  FileDeleteResult,
+  FileListResult,
+  FileReadResult,
+  FileSaveResult,
+} from '../shared/file-manager';
 import { isExternalLinkId } from '../shared/java';
+import type {
+  ConsoleExportResult,
+  ConsoleHistoryResult,
+  ConsoleSendResult,
+} from '../shared/server-console';
+import { validateConsoleCommand } from '../shared/server-console';
+import type { ServerDeleteResult } from '../shared/server-delete';
+import type {
+  ServerPropertiesReadResult,
+  ServerPropertiesSaveResult,
+} from '../shared/server-properties';
 import type { InstallServerRequest } from '../shared/server-runtime';
 import { validateVersionId } from '../shared/servers';
 import { isAbsolutePathForPlatform, type PathPlatform } from '../shared/settings';
@@ -56,11 +94,14 @@ export type InstallServerFn = typeof installServer;
 
 export interface IpcHandlerDeps {
   ipcMain: Pick<IpcMain, 'handle'>;
-  dialog: Pick<Dialog, 'showOpenDialog'>;
-  shell: Pick<Shell, 'openExternal'>;
+  dialog: Pick<Dialog, 'showOpenDialog' | 'showSaveDialog'>;
+  shell: Pick<Shell, 'openExternal' | 'openPath'>;
   settingsStore: SettingsStore;
   serverStore: ServerStore;
   runtime: ServerRuntime;
+  consoleHub?: ConsoleHub;
+  userDataDirectory?: string;
+  now?: () => Date;
   getTrustedWebContents: () => WebContents | null;
   getWindow: () => BrowserWindow | null;
   isAllowedFrameUrl: (url: string) => boolean;
@@ -109,10 +150,35 @@ const DIALOG_TITLES: Record<DirectoryPurpose, string> = {
 
 const INSTALL_REQUEST_KEYS = ['config', 'versionId', 'javaExecutablePath', 'eulaAccepted'];
 
+function sendErrorText(code: string): string {
+  switch (code) {
+    case 'not_running':
+      return 'the server is not running.';
+    case 'write_failed':
+      return 'could not write to the server process.';
+    case 'busy':
+      return 'the server is busy.';
+    case 'not_found':
+      return 'the server was not found.';
+    case 'validation':
+      return 'the command is not valid.';
+    default:
+      return 'the command could not be sent.';
+  }
+}
+
+const DELETE_REQUEST_KEYS = ['serverId', 'mode', 'confirmed', 'confirmName'];
+
 export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   const metadata = deps.metadataClient ?? { fetchVersionManifest, fetchVersionDetails };
   const javaDetection = deps.javaDetection ?? { detectJavaRuntimes, validateJavaExecutable };
   const installFn = deps.installServerFn ?? installServer;
+  const consoleHub = deps.consoleHub ?? createConsoleHub();
+
+  const findServer = async (serverId: string) => {
+    const servers = await deps.serverStore.list();
+    return servers.find((server) => server.id === serverId) ?? null;
+  };
 
   const isTrustedSender = (event: IpcMainInvokeEvent): boolean => {
     const trusted = deps.getTrustedWebContents();
@@ -402,6 +468,346 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   registerLifecycleHandler(IPC_CHANNELS.serversStart, 'start');
   registerLifecycleHandler(IPC_CHANNELS.serversStop, 'stop');
   registerLifecycleHandler(IPC_CHANNELS.serversRestart, 'restart');
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.serversConsoleHistory,
+    async (event, ...args: unknown[]): Promise<ConsoleHistoryResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1 || typeof args[0] !== 'string' || !UUID_PATTERN.test(args[0])) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const serverId = args[0];
+      try {
+        if ((await findServer(serverId)) === null) {
+          return { ok: false, error: { code: 'not_found' } };
+        }
+        return { ok: true, lines: consoleHub.history(serverId) };
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.serversConsoleSend,
+    async (event, ...args: unknown[]): Promise<ConsoleSendResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (
+        args.length !== 2 ||
+        typeof args[0] !== 'string' ||
+        !UUID_PATTERN.test(args[0]) ||
+        typeof args[1] !== 'string'
+      ) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const serverId = args[0];
+      const validation = validateConsoleCommand(args[1]);
+      if (!validation.ok) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      try {
+        if ((await findServer(serverId)) === null) {
+          return { ok: false, error: { code: 'not_found' } };
+        }
+        const result = await deps.runtime.sendCommand(serverId, validation.command);
+        if (!result.ok) {
+          consoleHub.append(
+            serverId,
+            'system',
+            `Command failed: ${sendErrorText(result.error.code)}`,
+          );
+          return { ok: false, error: { code: result.error.code } };
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.serversConsoleExport,
+    async (event, ...args: unknown[]): Promise<ConsoleExportResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1 || typeof args[0] !== 'string' || !UUID_PATTERN.test(args[0])) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const serverId = args[0];
+      let record;
+      try {
+        record = await findServer(serverId);
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+      if (record === null) {
+        return { ok: false, error: { code: 'not_found' } };
+      }
+      let downloadDirectory: string;
+      try {
+        const loaded = await deps.settingsStore.load();
+        downloadDirectory = loaded.settings.downloadDirectory;
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+      const getNow = deps.now ?? ((): Date => new Date());
+      const options: SaveDialogOptions = {
+        title: 'Export console log',
+        defaultPath: path.join(
+          downloadDirectory,
+          exportDefaultFileName(record.name, getNow()),
+        ),
+      };
+      let saveResult;
+      try {
+        const parentWindow = deps.getWindow();
+        saveResult =
+          parentWindow === null
+            ? await deps.dialog.showSaveDialog(options)
+            : await deps.dialog.showSaveDialog(parentWindow, options);
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+      if (
+        saveResult.canceled ||
+        typeof saveResult.filePath !== 'string' ||
+        saveResult.filePath.length === 0
+      ) {
+        return { ok: true, canceled: true, path: null };
+      }
+      if (!isAbsolutePathForPlatform(saveResult.filePath, deps.platform)) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const written = await writeConsoleExportFile(
+        saveResult.filePath,
+        consoleHub.buildExport(serverId),
+      );
+      if (!written.ok) {
+        return { ok: false, error: { code: 'io' } };
+      }
+      return { ok: true, canceled: false, path: saveResult.filePath };
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.serversOpenDirectory,
+    async (event, ...args: unknown[]): Promise<OpenDirectoryResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1 || typeof args[0] !== 'string' || !UUID_PATTERN.test(args[0])) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      let record;
+      try {
+        record = await findServer(args[0]);
+      } catch {
+        return { ok: false, error: { code: 'open_failed' } };
+      }
+      if (record === null) {
+        return { ok: false, error: { code: 'not_found' } };
+      }
+      try {
+        const info = await lstat(record.directory);
+        if (!info.isDirectory() || info.isSymbolicLink()) {
+          return { ok: false, error: { code: 'validation' } };
+        }
+      } catch {
+        return { ok: false, error: { code: 'not_found' } };
+      }
+      try {
+        const errorMessage = await deps.shell.openPath(record.directory);
+        if (typeof errorMessage === 'string' && errorMessage.length > 0) {
+          return { ok: false, error: { code: 'open_failed' } };
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, error: { code: 'open_failed' } };
+      }
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.serversDelete,
+    async (event, ...args: unknown[]): Promise<ServerDeleteResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1 || !isRecord(args[0])) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const request = args[0];
+      for (const key of Object.keys(request)) {
+        if (!DELETE_REQUEST_KEYS.includes(key)) {
+          return { ok: false, error: { code: 'validation' } };
+        }
+      }
+      let settings;
+      try {
+        settings = (await deps.settingsStore.load()).settings;
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+      const protectedDirectories = [
+        settings.defaultServerDirectory,
+        settings.downloadDirectory,
+      ];
+      if (typeof deps.userDataDirectory === 'string') {
+        protectedDirectories.push(deps.userDataDirectory);
+      }
+      try {
+        const result = await deleteServer({
+          serverId: request.serverId,
+          mode: request.mode,
+          confirmed: request.confirmed,
+          confirmName: request.confirmName,
+          serverStore: deps.serverStore,
+          runtime: deps.runtime,
+          platform: deps.platform,
+          protectedDirectories,
+        });
+        if (result.ok && typeof request.serverId === 'string') {
+          consoleHub.forget(request.serverId);
+        }
+        return result;
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+    },
+  );
+
+  const resolveServerDirectory = async (
+    serverId: unknown,
+  ): Promise<
+    | { ok: true; directory: string }
+    | { ok: false; error: { code: 'validation' | 'not_found' | 'io' } }
+  > => {
+    if (typeof serverId !== 'string' || !UUID_PATTERN.test(serverId)) {
+      return { ok: false, error: { code: 'validation' } };
+    }
+    try {
+      const record = await findServer(serverId);
+      if (record === null) {
+        return { ok: false, error: { code: 'not_found' } };
+      }
+      return { ok: true, directory: record.directory };
+    } catch {
+      return { ok: false, error: { code: 'io' } };
+    }
+  };
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.filesList,
+    async (event, ...args: unknown[]): Promise<FileListResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 2) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const target = await resolveServerDirectory(args[0]);
+      if (!target.ok) {
+        return { ok: false, error: { code: target.error.code } };
+      }
+      return listDirectory(target.directory, args[1], { platform: deps.platform });
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.filesRead,
+    async (event, ...args: unknown[]): Promise<FileReadResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 2) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const target = await resolveServerDirectory(args[0]);
+      if (!target.ok) {
+        return { ok: false, error: { code: target.error.code } };
+      }
+      return readTextFile(target.directory, args[1], { platform: deps.platform });
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.filesSave,
+    async (event, ...args: unknown[]): Promise<FileSaveResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 3) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const target = await resolveServerDirectory(args[0]);
+      if (!target.ok) {
+        return { ok: false, error: { code: target.error.code } };
+      }
+      return saveTextFile(target.directory, args[1], args[2], { platform: deps.platform });
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.filesDelete,
+    async (event, ...args: unknown[]): Promise<FileDeleteResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 3) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const target = await resolveServerDirectory(args[0]);
+      if (!target.ok) {
+        return { ok: false, error: { code: target.error.code } };
+      }
+      return deleteEntry(target.directory, args[1], args[2], { platform: deps.platform });
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.configGet,
+    async (event, ...args: unknown[]): Promise<ServerPropertiesReadResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const target = await resolveServerDirectory(args[0]);
+      if (!target.ok) {
+        return { ok: false, error: { code: target.error.code } };
+      }
+      return readServerProperties(target.directory, { platform: deps.platform });
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.configSave,
+    async (event, ...args: unknown[]): Promise<ServerPropertiesSaveResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 2) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const serverId = args[0];
+      const target = await resolveServerDirectory(serverId);
+      if (!target.ok) {
+        return { ok: false, error: { code: target.error.code } };
+      }
+      const snapshot = deps.runtime.getSnapshot(serverId as string);
+      const status = snapshot?.status ?? 'stopped';
+      if (status !== 'stopped' && status !== 'crashed') {
+        return { ok: false, error: { code: 'server_active' } };
+      }
+      return saveServerProperties(target.directory, args[1], { platform: deps.platform });
+    },
+  );
 
   deps.ipcMain.handle(
     IPC_CHANNELS.linksOpen,

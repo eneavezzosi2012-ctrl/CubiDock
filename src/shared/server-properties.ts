@@ -108,6 +108,7 @@ export type ConfigErrorCode =
   | 'invalid_encoding'
   | 'invalid_fields'
   | 'structural_error'
+  | 'server_active'
   | 'io';
 
 export type ServerPropertiesReadResult =
