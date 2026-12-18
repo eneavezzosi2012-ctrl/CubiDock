@@ -91,7 +91,7 @@ async function preserveCorruptFile(registryFilePath: string, timestamp: string):
   return null;
 }
 
-function normalizeDirectory(value: string, platform: PathPlatform): string {
+export function normalizeDirectory(value: string, platform: PathPlatform): string {
   return platform === 'win32' ? value.toLowerCase() : value;
 }
 

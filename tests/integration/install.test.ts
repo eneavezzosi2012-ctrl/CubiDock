@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -303,7 +303,7 @@ describe('installServer', () => {
 
     const invalid = await installServer({
       ...base,
-      config: makeConfig(path.join(root, 'server2')),
+      config: makeConfig(path.join(root, 'server2'), { name: 'Invalid Java Server' }),
       validateJava: async () => ({ ok: false, error: { code: 'not_java' } }),
     });
     expect(invalid).toEqual({ ok: false, error: { code: 'java_invalid' } });
@@ -393,6 +393,57 @@ describe('installServer', () => {
     });
     expect(duplicate).toEqual({ ok: false, error: { code: 'duplicate_name' } });
     expect(await readdir(path.join(root, 'second')).catch(() => [])).toEqual([]);
+    expect((await store.list()).length).toBe(1);
+  });
+
+  it('rejects duplicate names and directories before creating the target directory or downloading', async () => {
+    const root = await makeTempDir();
+    const store = createServerStore({ directory: path.join(root, 'config'), platform: 'posix' });
+    const firstDir = path.join(root, 'first');
+    const base = {
+      versionId: '26.4.1',
+      javaExecutablePath: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+      eulaAccepted: true,
+      platform: 'posix' as const,
+      serverStore: store,
+      settings: makeSettings(),
+      metadataOptions: { fetchFn: metadataFetch() },
+      validateJava: JAVA_OK,
+    };
+    const first = await installServer({
+      ...base,
+      config: makeConfig(firstDir),
+      downloadOptions: { fetchFn: downloadFetch(SERVER_JAR_BYTES) },
+    });
+    expect(first.ok).toBe(true);
+
+    let downloadCalls = 0;
+    const baseDownload = downloadFetch(SERVER_JAR_BYTES);
+    const trackedFetch: DownloadFetchLike = async (url, init) => {
+      downloadCalls += 1;
+      return baseDownload(url, init);
+    };
+
+    const duplicateNameDir = path.join(root, 'duplicate-name');
+    const duplicateName = await installServer({
+      ...base,
+      config: makeConfig(duplicateNameDir, { name: 'MY SERVER' }),
+      downloadOptions: { fetchFn: trackedFetch },
+    });
+    expect(duplicateName).toEqual({ ok: false, error: { code: 'duplicate_name' } });
+    expect(downloadCalls).toBe(0);
+    await expect(stat(duplicateNameDir)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const duplicateDirectory = await installServer({
+      ...base,
+      config: makeConfig(firstDir, { name: 'Other Name' }),
+      downloadOptions: { fetchFn: trackedFetch },
+    });
+    expect(duplicateDirectory).toEqual({
+      ok: false,
+      error: { code: 'duplicate_directory' },
+    });
+    expect(downloadCalls).toBe(0);
     expect((await store.list()).length).toBe(1);
   });
 });

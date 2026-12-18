@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   checkJavaCompatibility,
   chooseJavaRuntime,
@@ -128,6 +128,7 @@ export function CreateServerPage() {
   const [createdServer, setCreatedServer] = useState<ServerRecordV1 | null>(null);
   const [startStatus, setStartStatus] = useState<'idle' | 'starting' | 'started' | 'error'>('idle');
   const [startError, setStartError] = useState<string | null>(null);
+  const installationRequestRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -186,6 +187,8 @@ export function CreateServerPage() {
     if (selectedVersionId === null) {
       return;
     }
+    const requestId = installationRequestRef.current + 1;
+    installationRequestRef.current = requestId;
     setDetailsStatus('loading');
     setJavaStatus('loading');
     setJavaMessage(null);
@@ -199,6 +202,9 @@ export function CreateServerPage() {
     } catch {
       detailsResult = { ok: false as const, error: { code: 'network' as const } };
       javaResult = { ok: false as const, error: { code: 'forbidden' as const } };
+    }
+    if (installationRequestRef.current !== requestId) {
+      return;
     }
     if (detailsResult.ok) {
       setDetails(detailsResult.details);
@@ -232,6 +238,19 @@ export function CreateServerPage() {
       void loadInstallation();
     }
   }, [step, detailsStatus, javaStatus, loadInstallation]);
+
+  function invalidateInstallationState(): void {
+    installationRequestRef.current += 1;
+    setDetails(null);
+    setDetailsStatus('idle');
+    setJavaStatus('idle');
+    setRuntimes([]);
+    setSelectedJavaPath(null);
+    setJavaMessage(null);
+    setInstallStatus('idle');
+    setInstallError(null);
+    setInstallProgress(null);
+  }
 
   function updateName(name: string): void {
     setForm((previous) => {
@@ -276,7 +295,12 @@ export function CreateServerPage() {
   }
 
   function goNextFromConfig(): void {
-    const platform = form.directory.startsWith('/') ? 'posix' : 'win32';
+    const platform =
+      (settings !== null
+        ? settings.defaultServerDirectory.startsWith('/')
+        : form.directory.startsWith('/'))
+        ? 'posix'
+        : 'win32';
     const result = validateServerConfigInput(buildConfigInput(), platform);
     if (!result.ok) {
       const errors: Record<string, string> = {};
@@ -290,6 +314,9 @@ export function CreateServerPage() {
     }
     setConfigErrors({});
     setValidatedConfig(result.value);
+    if (detailsStatus === 'error' || (details !== null && details.id !== selectedVersionId)) {
+      invalidateInstallationState();
+    }
     setStep(4);
   }
 
@@ -483,7 +510,13 @@ export function CreateServerPage() {
                 <select
                   id="version-select"
                   value={selectedVersionId ?? ''}
-                  onChange={(event) => setSelectedVersionId(event.target.value)}
+                  onChange={(event) => {
+                    const nextVersionId = event.target.value;
+                    if (nextVersionId !== selectedVersionId) {
+                      setSelectedVersionId(nextVersionId);
+                      invalidateInstallationState();
+                    }
+                  }}
                 >
                   {versions.map((version) => (
                     <option key={version.id} value={version.id}>

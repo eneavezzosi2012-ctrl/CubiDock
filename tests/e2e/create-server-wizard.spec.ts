@@ -104,3 +104,51 @@ test('wizard walks through edition, version, configuration and installation step
     throw error;
   }
 });
+
+test('changing the version after visiting Installation reloads the new version details and Java requirement', async () => {
+  const { app, window } = await launchCubidock(configRoot);
+  try {
+    const nav = window.getByRole('navigation', { name: 'Main navigation' });
+    await nav.getByRole('link', { name: 'Create Server', exact: true }).click();
+    await window.getByRole('button', { name: 'Next' }).click();
+
+    const versionSelect = window.getByLabel('Minecraft version');
+    await expect(versionSelect).toBeVisible({ timeout: 20_000 });
+    expect(await versionSelect.inputValue()).not.toBe('1.21.1');
+    await window.getByRole('button', { name: 'Next' }).click();
+
+    await expect(window.getByRole('heading', { level: 2, name: 'Configure server' })).toBeVisible();
+    await window.getByLabel('Server name').fill('Version Change');
+    await window
+      .getByLabel('Installation directory')
+      .fill(path.join(configRoot, 'servers', 'version-change'));
+    await window.getByRole('button', { name: 'Next' }).click();
+
+    await expect(window.getByRole('heading', { level: 2, name: 'Installation' })).toBeVisible();
+    await expect(window.getByText('This Minecraft version requires Java 25.')).toBeVisible({
+      timeout: 20_000,
+    });
+
+    await window.getByRole('button', { name: 'Back' }).click();
+    await expect(window.getByRole('heading', { level: 2, name: 'Configure server' })).toBeVisible();
+    await window.getByRole('button', { name: 'Back' }).click();
+    await expect(window.getByRole('heading', { level: 2, name: 'Choose version' })).toBeVisible();
+
+    await versionSelect.selectOption('1.21.1');
+    await window.getByRole('button', { name: 'Next' }).click();
+    await expect(window.getByRole('heading', { level: 2, name: 'Configure server' })).toBeVisible();
+    await window.getByRole('button', { name: 'Next' }).click();
+
+    await expect(window.getByRole('heading', { level: 2, name: 'Installation' })).toBeVisible();
+    await expect(window.getByText('This Minecraft version requires Java 21.')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(window.getByText('This Minecraft version requires Java 25.')).toHaveCount(0);
+    await expect(window.getByRole('heading', { level: 3, name: 'Java runtime' })).toBeVisible();
+
+    await app.close();
+  } catch (error) {
+    await closeApp(app);
+    throw error;
+  }
+});

@@ -27,7 +27,7 @@ import {
   type MetadataClientOptions,
   type MinecraftVersionDetails,
 } from './mojang-metadata';
-import type { ServerStore } from './server-store';
+import { normalizeDirectory, type ServerStore } from './server-store';
 
 export const EULA_FILE_CONTENT =
   '#By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA).\neula=true\n';
@@ -159,6 +159,19 @@ export async function installServer(options: InstallServerOptions): Promise<Inst
     !isAbsolutePathForPlatform(options.javaExecutablePath, options.platform)
   ) {
     return { ok: false, error: { code: 'java_invalid' } };
+  }
+
+  const existingServers = await options.serverStore.list();
+  if (existingServers.some((server) => server.name.toLowerCase() === config.name.toLowerCase())) {
+    return { ok: false, error: { code: 'duplicate_name' } };
+  }
+  const normalizedDirectory = normalizeDirectory(config.directory, options.platform);
+  if (
+    existingServers.some(
+      (server) => normalizeDirectory(server.directory, options.platform) === normalizedDirectory,
+    )
+  ) {
+    return { ok: false, error: { code: 'duplicate_directory' } };
   }
 
   options.onProgress?.({ phase: 'metadata' });

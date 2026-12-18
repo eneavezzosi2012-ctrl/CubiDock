@@ -261,10 +261,8 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (args.length !== 1) {
         return { ok: false, error: { code: 'validation' } };
       }
-      const issues: unknown[] = [];
       const versionId = validateVersionId(args[0], 'versionId', []);
       if (args[0] === null || versionId === null) {
-        issues.push(args[0]);
         return { ok: false, error: { code: 'validation' } };
       }
       const manifest = await metadata.fetchVersionManifest();
