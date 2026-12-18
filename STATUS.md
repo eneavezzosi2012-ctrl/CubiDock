@@ -1,14 +1,43 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M2 — App shell, navigation, themes, settings (P0). **CLOSED** (owner verified + independent review passed). Merged to `main` with tag `m2-done`.
-- **Current step:** Step 12 of 12 complete; owner-reported `.saved-status` layout-shift fix applied and verified; owner manual verification on Linux passed.
-- **Next step:** Start M3 per `ROADMAP.md` in a new session.
+- **Current milestone:** M3 — Java server creation and lifecycle (P0). **IN PROGRESS** on branch `milestone/m3-java-lifecycle`.
+- **Current step:** Step 1 of 14 complete.
+- **Next step:** Step 2 — shared server model, validators, properties builder, Java version logic.
+- **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
 ## Node PATH prefix (use for all verification commands)
 ```bash
 export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 ```
+
+## M3 progress (approved plan, 14 steps)
+- [x] Step 1: Branch `milestone/m3-java-lifecycle` from `main`; carried review fixes applied (IPC handlers registered before `openMainWindow()`, `will-redirect` blocked); verified Mojang endpoint/hash fields, Java requirement, EULA and Java links recorded in `COMPATIBILITY.md` (2026-12-18); ADR-010..014 added; E2E redirect-listener check added.
+- [ ] Step 2: Shared server model, validators, properties builder, Java version logic.
+- [ ] Step 3: Mojang metadata client.
+- [ ] Step 4: Java runtime detection.
+- [ ] Step 5: Download module.
+- [ ] Step 6: Server registry store.
+- [ ] Step 7: Installer orchestrator.
+- [ ] Step 8: Process lifecycle manager.
+- [ ] Step 9: IPC and preload for M3.
+- [ ] Step 10: Create Server wizard UI.
+- [ ] Step 11: My Servers page and Dashboard real data.
+- [ ] Step 12: Real end-to-end test with official server.
+- [ ] Step 13: Documentation.
+- [ ] Step 14: Full verification and M3 report.
+
+## Owner answers applied (M3)
+- Q1: `userData/servers.json` schema v1 atomic with corrupt recovery; each server in its own directory; names unique case-insensitive; default dir `<defaultServerDirectory>/<safe-name>`.
+- Q2: Only `type: "release"` versions, all releases, latest stable highlighted.
+- Q3: Auto-select runtime matching `requiredMajor`; `< required` incompatible (block + guided links); `> required` allowed with warning; manual Browse… for `java` executable validated by running `<chosen> -version`; store `javaExecutablePath` per server.
+- Q4: One "Max RAM (MB)" field (pre-filled from `settings.ram.maxRamMb`; `-Xms` from `settings.ram.minRamMb` capped at server max); validated 256–65536.
+- Q5: On quit, gracefully stop all running/starting servers before exit; guard recursive quit events.
+- Q6: Stop timeout 30 s default, configurable/injectable for tests.
+- Q7: Refuse existing non-empty target directory; allow any valid absolute path.
+- Q8: Cleanly restartable download (delete `.part` on error/mismatch/cancel).
+- Q9: Extra `server.properties` fields: `motd`, `online-mode`, `pvp`, `view-distance`, `white-list`.
+- Extra constraints: external links via `shell.openExternal` only after strict HTTPS allowlist in main; `servers:install` rejects unless `eulaAccepted === true`; real E2E waits for stable/ready server state and checks zero leftover Java processes; Windows paths and `taskkill` marked NOT VERIFIED.
 
 ## M2 progress
 - [x] Step 1: Branch `milestone/m2-app-shell` from `main`; skill `.agents/skills/playwright-best-practices/` + `skills-lock.json` committed; ADR-006..009 in `DECISIONS.md`; `STATUS.md` updated.

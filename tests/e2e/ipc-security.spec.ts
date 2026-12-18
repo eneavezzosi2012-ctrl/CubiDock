@@ -165,6 +165,12 @@ test('blocks navigation to external and arbitrary file URLs and denies new windo
     expect(openResult).toBe(true);
     expect(app.windows()).toHaveLength(1);
     expect(await window.evaluate(() => globalThis.location.href)).toBe(beforeUrl);
+
+    // The main window blocks redirects too (will-redirect listener is attached).
+    const redirectListeners = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.webContents.listenerCount('will-redirect') ?? 0,
+    );
+    expect(redirectListeners).toBeGreaterThan(0);
     await app.close();
   } catch (error) {
     await closeApp(app);

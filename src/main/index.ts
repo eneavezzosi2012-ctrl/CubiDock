@@ -52,6 +52,11 @@ function createMainWindow(theme: 'light' | 'dark'): BrowserWindow {
       event.preventDefault();
     }
   });
+  window.webContents.on('will-redirect', (event, url) => {
+    if (!isAllowedNavigation(url)) {
+      event.preventDefault();
+    }
+  });
 
   window.once('ready-to-show', () => {
     window.show();
@@ -96,8 +101,6 @@ void app.whenReady().then(async () => {
     platform,
   });
 
-  await openMainWindow();
-
   registerIpcHandlers({
     ipcMain,
     dialog,
@@ -107,6 +110,8 @@ void app.whenReady().then(async () => {
     isAllowedFrameUrl: isAllowedNavigation,
     platform,
   });
+
+  await openMainWindow();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
