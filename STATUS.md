@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M3 — Java server creation and lifecycle (P0). **IN PROGRESS** on branch `milestone/m3-java-lifecycle`.
-- **Current step:** Step 1 of 14 complete.
-- **Next step:** Step 2 — shared server model, validators, properties builder, Java version logic.
+- **Current step:** Step 2 of 14 complete.
+- **Next step:** Step 3 — Mojang metadata client.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
@@ -13,7 +13,7 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 
 ## M3 progress (approved plan, 14 steps)
 - [x] Step 1: Branch `milestone/m3-java-lifecycle` from `main`; carried review fixes applied (IPC handlers registered before `openMainWindow()`, `will-redirect` blocked); verified Mojang endpoint/hash fields, Java requirement, EULA and Java links recorded in `COMPATIBILITY.md` (2026-12-18); ADR-010..014 added; E2E redirect-listener check added.
-- [ ] Step 2: Shared server model, validators, properties builder, Java version logic.
+- [x] Step 2: Shared server model, validators, properties builder, Java version logic (`src/shared/java.ts`, `src/shared/servers.ts`, `src/shared/server-registry.ts`; 3 new unit files, 28/28 passed; lint/typecheck passed).
 - [ ] Step 3: Mojang metadata client.
 - [ ] Step 4: Java runtime detection.
 - [ ] Step 5: Download module.
