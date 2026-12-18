@@ -44,14 +44,26 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
 
     const main = window.locator('#main-content');
 
-    // Default route is Dashboard, with an honest placeholder and no controls.
+    // Default route is Dashboard with real counts (zero servers in isolated config).
     await expect(window.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
-    await expect(window.getByText('not available yet', { exact: false })).toBeVisible();
-    expect(await main.locator('button, input, select, textarea, a').count()).toBe(0);
+    await expect(window.getByTestId('dashboard-total')).toHaveText('0');
+    await expect(window.getByTestId('dashboard-running')).toHaveText('0');
+    await expect(window.getByTestId('dashboard-stopped')).toHaveText('0');
+    await expect(
+      window.getByText('No servers yet. Create your first server to see it here.'),
+    ).toBeVisible();
+
+    // My Servers shows an honest empty state.
+    await nav.getByRole('link', { name: 'My Servers', exact: true }).click();
+    await expect.poll(() => window.url()).toContain('#/servers');
+    await expect(window.getByRole('heading', { level: 1, name: 'My Servers' })).toBeVisible();
+    await expect(window.getByText('No servers yet.')).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'My Servers', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
 
     const placeholders = [
-      { link: 'Dashboard', path: '/dashboard', heading: 'Dashboard' },
-      { link: 'My Servers', path: '/servers', heading: 'My Servers' },
       { link: 'Backups', path: '/backups', heading: 'Backups' },
       { link: 'Networking', path: '/networking', heading: 'Networking' },
     ];

@@ -3,24 +3,19 @@ import type { SettingsGetResult } from '../../shared/ipc';
 import { Sidebar } from './components/Sidebar';
 import { AboutPage } from './pages/AboutPage';
 import { CreateServerPage } from './pages/CreateServerPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { NotAvailablePage } from './pages/NotAvailablePage';
 import { PartnersPage } from './pages/PartnersPage';
+import { ServersPage } from './pages/ServersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useHashRoute } from './router';
 
 function renderPage(route: string, initialSettings: SettingsGetResult | null): ReactNode {
   switch (route) {
     case 'dashboard':
-      return (
-        <NotAvailablePage
-          titleKey="pages.dashboard.title"
-          messageKey="pages.dashboard.notAvailable"
-        />
-      );
+      return <DashboardPage />;
     case 'servers':
-      return (
-        <NotAvailablePage titleKey="pages.servers.title" messageKey="pages.servers.notAvailable" />
-      );
+      return <ServersPage />;
     case 'create-server':
       return <CreateServerPage />;
     case 'backups':
@@ -41,12 +36,7 @@ function renderPage(route: string, initialSettings: SettingsGetResult | null): R
     case 'about':
       return <AboutPage />;
     default:
-      return (
-        <NotAvailablePage
-          titleKey="pages.dashboard.title"
-          messageKey="pages.dashboard.notAvailable"
-        />
-      );
+      return <DashboardPage />;
   }
 }
 

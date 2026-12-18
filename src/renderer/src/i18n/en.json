@@ -199,6 +199,58 @@
       }
     }
   },
+  "servers": {
+    "title": "My Servers",
+    "loading": "Loading servers...",
+    "loadError": "Could not load servers.",
+    "retry": "Retry",
+    "empty": "No servers yet.",
+    "createFirst": "Create Server",
+    "editionJava": "Minecraft Java Edition",
+    "version": "Version {version}",
+    "directory": "Directory: {path}",
+    "status": {
+      "stopped": "Stopped",
+      "starting": "Starting",
+      "running": "Running",
+      "stopping": "Stopping",
+      "crashed": "Crashed"
+    },
+    "actions": {
+      "start": "Start",
+      "stop": "Stop",
+      "restart": "Restart"
+    },
+    "errors": {
+      "not_found": "The server was not found.",
+      "already_running": "The server is already running.",
+      "not_running": "The server is not running.",
+      "busy": "The server is busy. Try again.",
+      "missing_jar": "server.jar is missing from the server directory.",
+      "spawn_failed": "Could not start the Java process. Check the Java runtime.",
+      "stop_failed": "Could not stop the server.",
+      "forbidden": "This action is not allowed.",
+      "validation": "The request was not valid.",
+      "generic": "The action failed."
+    },
+    "recovery": {
+      "title": "Server list file was corrupted",
+      "message": "CubiDock loaded an empty server list. The previous file was kept at: {path}",
+      "unpreserved": "CubiDock loaded an empty server list. The previous file could not be preserved."
+    }
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "loading": "Loading servers...",
+    "loadError": "Could not load servers.",
+    "retry": "Retry",
+    "total": "Total servers",
+    "running": "Running",
+    "stopped": "Stopped",
+    "empty": "No servers yet. Create your first server to see it here.",
+    "createServer": "Create Server",
+    "viewServers": "View My Servers"
+  },
   "settings": {
     "title": "Settings",
     "loading": "Loading settings...",
