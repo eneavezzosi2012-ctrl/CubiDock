@@ -1,8 +1,9 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M3 — Java server creation and lifecycle (P0). **CLOSED** (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
-- **Current step:** M3 closed (Step 14 of 14 complete; full verification, owner manual verification on Zorin OS 18.2 x64, and independent review passed; final report below).
-- **Next step:** Start **M4 — Console, file manager, configuration (P0)** in a new session per `ROADMAP.md`, after merge/tag. Do not start M4 in the M3 closing session.
+- **Current milestone:** M4 — Console, file manager, configuration (P0), including the owner-approved safe server deletion extension (ADR-015). In progress on branch `milestone/m4-console-files-config`.
+- **Current step:** M4 Step 1 of 15 (branch setup, ADRs, plan record).
+- **Next step:** M4 Step 2 — shared file/console/config types and path-safety core.
+- **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
@@ -10,6 +11,23 @@
 ```bash
 export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 ```
+
+## M4 progress (approved plan, 15 steps)
+- [x] Step 1: Branch `milestone/m4-console-files-config` from `main`; ADR-015 (owner-approved safe server deletion scope extension), ADR-016 (path-safety model, file limits, critical files), ADR-017 (console/config/open-directory design) added; owner answers Q1–Q7 recorded.
+- [ ] Step 2: Shared file/console/config/delete types and path-safety core.
+- [ ] Step 3: Restricted file service (browse/read/save/delete).
+- [ ] Step 4: `server.properties` parser, validator, serializer and invalid-configuration detection.
+- [ ] Step 5: ServerStore remove, runtime sendCommand/forget, safe server deletion module.
+- [ ] Step 6: Console hub, stream tagging, log export writer.
+- [ ] Step 7: M4 IPC handlers and preload bridge.
+- [ ] Step 8: Router, server detail page and Console UI.
+- [ ] Step 9: File manager UI.
+- [ ] Step 10: Config editor UI.
+- [ ] Step 11: Open directory and delete server UI.
+- [ ] Step 12: Real official-server E2E extension.
+- [ ] Step 13: Documentation, risks, compatibility.
+- [ ] Step 14: Full verification pass.
+- [ ] Step 15: Final report and stop for owner verification/review.
 
 ## M3 progress (approved plan, 14 steps)
 - [x] Step 1: Branch `milestone/m3-java-lifecycle` from `main`; carried review fixes applied (IPC handlers registered before `openMainWindow()`, `will-redirect` blocked); verified Mojang endpoint/hash fields, Java requirement, EULA and Java links recorded in `COMPATIBILITY.md` (2026-12-18); ADR-010..014 added; E2E redirect-listener check added.
