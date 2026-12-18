@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M4 — Console, file manager, configuration (P0), including the owner-approved safe server deletion extension (ADR-015). In progress on branch `milestone/m4-console-files-config`.
-- **Current step:** M4 Step 11 of 15 (open directory and delete server UI).
-- **Next step:** M4 Step 12 — real official-server E2E extension.
+- **Current step:** M4 Step 13 of 15 (documentation, risks, compatibility).
+- **Next step:** M4 Step 14 — full verification pass.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
@@ -23,8 +23,8 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - [x] Step 8: Router, server detail page and Console UI (`src/renderer/src/{routes,router,App}.tsx`, `pages/ServerDetailPage.tsx`, `components/ServerConsole.tsx`, `pages/ServersPage.tsx`, i18n, styles; E2E `server-console` 1/1 + updated `app-shell` 1/1 passed: timestamped live output, system lines, scroll follow, command routing to A only, stderr error styling, clear view, stopped input disabled + command error system line; typecheck/build passed; lint errors from earlier M4 files fixed).
 - [x] Step 9: File manager UI (`src/renderer/src/components/ServerFilesTab.tsx`, detail tab, i18n, styles; E2E `file-manager` 1/1 passed: browse/breadcrumbs, protected files and symlink hints with no actions, edit/save text files on disk, non-editable types, delete cancel/confirm of file and empty folder, non-empty refusal message, forged IPC traversal/protected/symlink rejected, outside files intact; lint/typecheck/build passed).
 - [x] Step 10: Config editor UI (`src/renderer/src/components/ServerConfigTab.tsx`, Configuration tab, i18n; E2E `config-editor` 1/1 passed: loads real file, inline validation, save blocked while invalid, saves preserve comments/unknown keys, invalid-configuration banner with line numbers for duplicate key and invalid value, save disabled for structural errors, missing file notice, restore and save enabled; lint/typecheck/build passed).
-- [ ] Step 11: Open directory and delete server UI.
-- [ ] Step 12: Real official-server E2E extension.
+- [x] Step 11: Open directory and delete server UI (`src/renderer/src/components/DeleteServerDialog.tsx`, detail actions, i18n, styles; E2E `delete-server` 1/1 passed: Delete disabled while running with hint, main rejects delete while running / unconfirmed / wrong name, Open directory button enabled and unknown id rejected, remove-only cancel then confirm keeps files on disk and removes card, delete-files shows full path, requires exact typed name, removes directory and registry entry; lint/typecheck/build passed).
+- [x] Step 12: Real official-server E2E extended (`tests/e2e/real-java-server.spec.ts`): passed 1/1 in 41.1s — real server Console history shows system lines and disabled command input while stopped; Files tab protects critical files, edits/saves `notes.txt` on disk, deletes empty folder; Configuration tab loads and saves real `server.properties`; Delete dialog opens and cancels while stopped; while running, console sends real `list` command and receives `players online` output, and Configuration Save is disabled with running hint; quit while running still stops Java with zero leftover processes.
 - [ ] Step 13: Documentation, risks, compatibility.
 - [ ] Step 14: Full verification pass.
 - [ ] Step 15: Final report and stop for owner verification/review.
