@@ -1,9 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
+import { validateConsoleCommand } from '../../shared/server-console';
 import type { ServerRecordV1 } from '../../shared/server-registry';
 import type {
   LifecycleResult,
+  SendCommandResult,
   ServerRuntimeSnapshot,
   ServerStatus,
 } from '../../shared/server-runtime';
@@ -31,7 +33,7 @@ export interface ServerProcessOptions {
   spawnFn?: SpawnFn;
   terminateTree?: TerminateTreeFn;
   onStatusChange?: (snapshot: ServerRuntimeSnapshot) => void;
-  onOutput?: (line: string) => void;
+  onOutput?: (line: string, stream: 'stdout' | 'stderr') => void;
   now?: () => Date;
 }
 
@@ -42,6 +44,7 @@ export interface ServerProcess {
   start(): Promise<LifecycleResult>;
   stop(): Promise<LifecycleResult>;
   restart(): Promise<LifecycleResult>;
+  sendCommand(command: string): SendCommandResult;
   waitUntilStopped(): Promise<void>;
   dispose(): void;
 }
@@ -188,7 +191,7 @@ export function createServerProcess(
     }
   }
 
-  function handleOutput(chunk: Buffer): void {
+  function handleOutput(chunk: Buffer, stream: 'stdout' | 'stderr'): void {
     lineBuffer += chunk.toString('utf8');
     const lines = lineBuffer.split(/\r?\n/);
     lineBuffer = lines.pop() ?? '';
@@ -200,7 +203,7 @@ export function createServerProcess(
       if (outputTail.length > MAX_OUTPUT_TAIL_LINES) {
         outputTail = outputTail.slice(outputTail.length - MAX_OUTPUT_TAIL_LINES);
       }
-      options.onOutput?.(line);
+      options.onOutput?.(line, stream);
     }
   }
 
@@ -312,8 +315,8 @@ export function createServerProcess(
       child = spawned;
       pid = spawned.pid ?? null;
 
-      spawned.stdout?.on('data', handleOutput);
-      spawned.stderr?.on('data', handleOutput);
+      spawned.stdout?.on('data', (chunk: Buffer) => handleOutput(chunk, 'stdout'));
+      spawned.stderr?.on('data', (chunk: Buffer) => handleOutput(chunk, 'stderr'));
       spawned.stdin?.on('error', () => undefined);
 
       spawned.on('spawn', () => {
@@ -404,6 +407,26 @@ export function createServerProcess(
     return { ok: true, snapshot: snapshot() };
   }
 
+  function sendCommandInternal(command: string): SendCommandResult {
+    const validation = validateConsoleCommand(command);
+    if (!validation.ok) {
+      return { ok: false, error: { code: 'validation' } };
+    }
+    if (status !== 'running' || child === null) {
+      return { ok: false, error: { code: 'not_running' } };
+    }
+    const stdin = child.stdin;
+    if (stdin === null || !stdin.writable) {
+      return { ok: false, error: { code: 'write_failed' } };
+    }
+    try {
+      stdin.write(`${validation.command}\n`);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: { code: 'write_failed' } };
+    }
+  }
+
   async function restartInternal(): Promise<LifecycleResult> {
     if (status === 'running' || status === 'starting') {
       const stopped = await stopInternal();
@@ -423,6 +446,7 @@ export function createServerProcess(
     start: startInternal,
     stop: stopInternal,
     restart: restartInternal,
+    sendCommand: sendCommandInternal,
     waitUntilStopped(): Promise<void> {
       if (status === 'stopped' || status === 'crashed') {
         return Promise.resolve();
@@ -449,9 +473,13 @@ export interface ServerRuntimeOptions {
   spawnFn?: SpawnFn;
   terminateTree?: TerminateTreeFn;
   onStatusChange?: (snapshot: ServerRuntimeSnapshot) => void;
-  onOutput?: (serverId: string, line: string) => void;
+  onOutput?: (serverId: string, line: string, stream: 'stdout' | 'stderr') => void;
   now?: () => Date;
 }
+
+export type BeginServerDeleteResult =
+  | { ok: true }
+  | { ok: false; error: { code: 'server_active' | 'busy' } };
 
 export interface ServerRuntime {
   list(): Promise<ServerRuntimeSnapshot[]>;
@@ -459,6 +487,9 @@ export interface ServerRuntime {
   start(serverId: string): Promise<LifecycleResult>;
   stop(serverId: string): Promise<LifecycleResult>;
   restart(serverId: string): Promise<LifecycleResult>;
+  sendCommand(serverId: string, command: string): Promise<SendCommandResult>;
+  beginServerDelete(serverId: string): Promise<BeginServerDeleteResult>;
+  endServerDelete(serverId: string): void;
   shutdownAll(): Promise<void>;
   dispose(): void;
 }
@@ -477,6 +508,7 @@ function stoppedSnapshot(serverId: string): ServerRuntimeSnapshot {
 
 export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntime {
   const processes = new Map<string, ServerProcess>();
+  const deleting = new Set<string>();
 
   function getOrCreate(record: ServerRecordV1): ServerProcess {
     const existing = processes.get(record.id);
@@ -491,7 +523,7 @@ export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntim
       terminateTree: options.terminateTree,
       now: options.now,
       onStatusChange: (snapshot) => options.onStatusChange?.(snapshot),
-      onOutput: (line) => options.onOutput?.(record.id, line),
+      onOutput: (line, stream) => options.onOutput?.(record.id, line, stream),
     });
     processes.set(record.id, processHandle);
     return processHandle;
@@ -509,6 +541,9 @@ export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntim
     const record = await findRecord(serverId);
     if (record === null) {
       return { ok: false, error: { code: 'not_found' } };
+    }
+    if (deleting.has(serverId)) {
+      return { ok: false, error: { code: 'busy' } };
     }
     return action(getOrCreate(record));
   }
@@ -533,6 +568,43 @@ export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntim
     },
     restart(serverId: string): Promise<LifecycleResult> {
       return withProcess(serverId, (processHandle) => processHandle.restart());
+    },
+    async sendCommand(serverId: string, command: string): Promise<SendCommandResult> {
+      const validation = validateConsoleCommand(command);
+      if (!validation.ok) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      if (deleting.has(serverId)) {
+        return { ok: false, error: { code: 'busy' } };
+      }
+      const record = await findRecord(serverId);
+      if (record === null) {
+        return { ok: false, error: { code: 'not_found' } };
+      }
+      const existing = processes.get(serverId);
+      if (existing === undefined) {
+        return { ok: false, error: { code: 'not_running' } };
+      }
+      return existing.sendCommand(validation.command);
+    },
+    async beginServerDelete(serverId: string): Promise<BeginServerDeleteResult> {
+      if (deleting.has(serverId)) {
+        return { ok: false, error: { code: 'busy' } };
+      }
+      const existing = processes.get(serverId);
+      if (existing !== undefined) {
+        const status = existing.getSnapshot().status;
+        if (status === 'starting' || status === 'running' || status === 'stopping') {
+          return { ok: false, error: { code: 'server_active' } };
+        }
+        existing.dispose();
+        processes.delete(serverId);
+      }
+      deleting.add(serverId);
+      return { ok: true };
+    },
+    endServerDelete(serverId: string): void {
+      deleting.delete(serverId);
     },
     async shutdownAll(): Promise<void> {
       const tasks: Array<Promise<unknown>> = [];

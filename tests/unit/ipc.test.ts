@@ -217,6 +217,12 @@ async function makeHarness(): Promise<TestHarness> {
       runtimeCalls.push({ action: 'restart', id });
       return runtimeResult;
     },
+    sendCommand: async (id, command) => {
+      runtimeCalls.push({ action: `send:${command}`, id });
+      return { ok: true };
+    },
+    beginServerDelete: async () => ({ ok: true }),
+    endServerDelete: () => undefined,
     shutdownAll: async () => undefined,
     dispose: () => undefined,
   };

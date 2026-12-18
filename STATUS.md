@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M4 — Console, file manager, configuration (P0), including the owner-approved safe server deletion extension (ADR-015). In progress on branch `milestone/m4-console-files-config`.
-- **Current step:** M4 Step 5 of 15 (store removal, runtime command/delete gate, safe server deletion).
-- **Next step:** M4 Step 6 — console hub, stream tagging, log export writer.
+- **Current step:** M4 Step 6 of 15 (console hub, stream tagging, log export writer).
+- **Next step:** M4 Step 7 — M4 IPC handlers and preload bridge.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
@@ -17,7 +17,7 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - [x] Step 2: Shared file/console/config/delete types and path-safety core (`src/shared/{file-manager,server-console,server-delete}.ts`, `src/modules/file-management/path-safety.ts`, `src/modules/server-management/delete-path-safety.ts`; 15/15 unit tests passed; typecheck passed).
 - [x] Step 3: Restricted file service (`src/modules/file-management/file-service.ts`; integration 12/12 passed: listing, size/type limits, atomic save, traversal, file/dir symlink escape, symlinked root, protected files, confirmation-required deletion of files/empty dirs, non-empty dir refusal; typecheck passed).
 - [x] Step 4: `server.properties` parser/validator/serializer and invalid-configuration detection (`src/shared/server-properties.ts`, `src/modules/file-management/server-properties-service.ts`; unit 11/11, integration 3/3 passed; preserves comments/unknown keys/CRLF, detects malformed lines, duplicates, invalid/missing keys, refuses structural errors, symlinks and missing files; typecheck passed).
-- [ ] Step 5: ServerStore remove, runtime sendCommand/forget, safe server deletion module.
+- [x] Step 5: ServerStore remove, runtime sendCommand/delete gate with stdout/stderr stream tagging, safe deletion module (`src/modules/server-management/{delete,lifecycle,server-store,delete-path-safety}.ts`, `src/shared/{server-delete,server-runtime}.ts`; unit 27/27 incl. store/lifecycle/delete, integration 10/10 incl. real Java running block, remove-only, delete-files with nested symlinks unlinked not followed, symlink directory refused, missing directory; typecheck passed).
 - [ ] Step 6: Console hub, stream tagging, log export writer.
 - [ ] Step 7: M4 IPC handlers and preload bridge.
 - [ ] Step 8: Router, server detail page and Console UI.
