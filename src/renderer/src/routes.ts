@@ -30,10 +30,27 @@ export const ROUTES: readonly RouteDefinition[] = [
 
 export const DEFAULT_ROUTE: RouteId = 'dashboard';
 
+const SERVER_DETAIL_PATTERN =
+  /^\/servers\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
+export interface ParsedRoute {
+  route: RouteId;
+  serverId: string | null;
+}
+
 export function routeFromHash(hash: string): RouteId {
   const normalized = hash.startsWith('#') ? hash.slice(1) : hash;
   const match = ROUTES.find((route) => route.path === normalized);
   return match?.id ?? DEFAULT_ROUTE;
+}
+
+export function parseHashRoute(hash: string): ParsedRoute {
+  const normalized = hash.startsWith('#') ? hash.slice(1) : hash;
+  const match = SERVER_DETAIL_PATTERN.exec(normalized);
+  if (match !== null) {
+    return { route: 'servers', serverId: match[1] ?? null };
+  }
+  return { route: routeFromHash(hash), serverId: null };
 }
 
 export function hashForRoute(id: RouteId): string {

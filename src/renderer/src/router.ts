@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { routeFromHash, type RouteId } from './routes';
+import { parseHashRoute, type ParsedRoute } from './routes';
 
-export function useHashRoute(): RouteId {
-  const [routeId, setRouteId] = useState<RouteId>(() => routeFromHash(window.location.hash));
+export function useHashRoute(): ParsedRoute {
+  const [parsed, setParsed] = useState<ParsedRoute>(() => parseHashRoute(window.location.hash));
 
   useEffect(() => {
     const onHashChange = (): void => {
-      setRouteId(routeFromHash(window.location.hash));
+      setParsed(parseHashRoute(window.location.hash));
     };
     window.addEventListener('hashchange', onHashChange);
     return () => {
@@ -14,5 +14,5 @@ export function useHashRoute(): RouteId {
     };
   }, []);
 
-  return routeId;
+  return parsed;
 }

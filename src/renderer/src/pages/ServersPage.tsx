@@ -134,6 +134,9 @@ export function ServersPage() {
                       >
                         {t('servers.actions.restart')}
                       </button>
+                      <a className="button-link" href={`#/servers/${server.id}`}>
+                        {t('serverDetail.open')}
+                      </a>
                     </div>
                   </article>
                 );

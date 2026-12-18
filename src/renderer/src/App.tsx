@@ -6,16 +6,22 @@ import { CreateServerPage } from './pages/CreateServerPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { NotAvailablePage } from './pages/NotAvailablePage';
 import { PartnersPage } from './pages/PartnersPage';
+import { ServerDetailPage } from './pages/ServerDetailPage';
 import { ServersPage } from './pages/ServersPage';
 import { SettingsPage } from './pages/SettingsPage';
+import type { RouteId } from './routes';
 import { useHashRoute } from './router';
 
-function renderPage(route: string, initialSettings: SettingsGetResult | null): ReactNode {
+function renderPage(
+  route: RouteId,
+  serverId: string | null,
+  initialSettings: SettingsGetResult | null,
+): ReactNode {
   switch (route) {
     case 'dashboard':
       return <DashboardPage />;
     case 'servers':
-      return <ServersPage />;
+      return serverId !== null ? <ServerDetailPage serverId={serverId} /> : <ServersPage />;
     case 'create-server':
       return <CreateServerPage />;
     case 'backups':
@@ -41,12 +47,12 @@ function renderPage(route: string, initialSettings: SettingsGetResult | null): R
 }
 
 export function App({ initialSettings }: { initialSettings: SettingsGetResult | null }) {
-  const route = useHashRoute();
+  const { route, serverId } = useHashRoute();
   return (
     <div className="app-shell">
       <Sidebar currentRoute={route} />
       <main className="content" id="main-content">
-        {renderPage(route, initialSettings)}
+        {renderPage(route, serverId, initialSettings)}
       </main>
     </div>
   );

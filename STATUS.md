@@ -1,8 +1,9 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M4 — Console, file manager, configuration (P0), including the owner-approved safe server deletion extension (ADR-015). In progress on branch `milestone/m4-console-files-config`.
-- **Current step:** M4 Step 6 of 15 (console hub, stream tagging, log export writer).
-- **Next step:** M4 Step 7 — M4 IPC handlers and preload bridge.
+- **Current step:** M4 Step 9 of 15 (file manager UI).
+- **Next step:** M4 Step 10 — Configuration tab UI.
+- **Note:** M4 Steps 6–8 are complete; see checklist below.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
@@ -18,9 +19,9 @@ export PATH="/home/enea/progetti/cubidock/.tooling/node/bin:$PATH"
 - [x] Step 3: Restricted file service (`src/modules/file-management/file-service.ts`; integration 12/12 passed: listing, size/type limits, atomic save, traversal, file/dir symlink escape, symlinked root, protected files, confirmation-required deletion of files/empty dirs, non-empty dir refusal; typecheck passed).
 - [x] Step 4: `server.properties` parser/validator/serializer and invalid-configuration detection (`src/shared/server-properties.ts`, `src/modules/file-management/server-properties-service.ts`; unit 11/11, integration 3/3 passed; preserves comments/unknown keys/CRLF, detects malformed lines, duplicates, invalid/missing keys, refuses structural errors, symlinks and missing files; typecheck passed).
 - [x] Step 5: ServerStore remove, runtime sendCommand/delete gate with stdout/stderr stream tagging, safe deletion module (`src/modules/server-management/{delete,lifecycle,server-store,delete-path-safety}.ts`, `src/shared/{server-delete,server-runtime}.ts`; unit 27/27 incl. store/lifecycle/delete, integration 10/10 incl. real Java running block, remove-only, delete-files with nested symlinks unlinked not followed, symlink directory refused, missing directory; typecheck passed).
-- [ ] Step 6: Console hub, stream tagging, log export writer.
-- [ ] Step 7: M4 IPC handlers and preload bridge.
-- [ ] Step 8: Router, server detail page and Console UI.
+- [x] Step 6: Console hub, stream tagging, log export writer (`src/modules/logging/console-hub.ts`; unit 6/6, integration 1/1 with two real Java servers: per-server buffers, stderr tag, command isolation, validation, stopped-server error, export content/file; typecheck passed).
+- [x] Step 7: M4 IPC handlers and preload bridge (`src/shared/ipc.ts`, `src/main/{ipc,index}.ts`, `src/preload/index.ts`; unit ipc 31/31 + preload 3/3 passed; build OK; preload requires only electron; covers sender/frame checks, validation, console send/export/history, open-directory via injected shell, delete gate/confirm, files/config handlers, main-enforced config save status gate).
+- [x] Step 8: Router, server detail page and Console UI (`src/renderer/src/{routes,router,App}.tsx`, `pages/ServerDetailPage.tsx`, `components/ServerConsole.tsx`, `pages/ServersPage.tsx`, i18n, styles; E2E `server-console` 1/1 + updated `app-shell` 1/1 passed: timestamped live output, system lines, scroll follow, command routing to A only, stderr error styling, clear view, stopped input disabled + command error system line; typecheck/build passed; lint errors from earlier M4 files fixed).
 - [ ] Step 9: File manager UI.
 - [ ] Step 10: Config editor UI.
 - [ ] Step 11: Open directory and delete server UI.

@@ -322,7 +322,6 @@ export function parseServerProperties(text: string): ParsedServerProperties {
   const rawValues: Record<string, string> = {};
   const firstLineByKey = new Map<string, number>();
   const issues: ServerPropertiesIssue[] = [];
-  const seenKnown = new Set<ServerPropertiesKey>();
 
   physicalLines.forEach((raw, index) => {
     const lineNumber = index + 1;

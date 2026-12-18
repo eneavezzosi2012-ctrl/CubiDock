@@ -326,5 +326,42 @@
       "dialogFailed": "Could not open the folder picker.",
       "generic": "The value is not valid."
     }
+  },
+  "serverDetail": {
+    "title": "Server",
+    "back": "Back to My Servers",
+    "open": "Console",
+    "loading": "Loading server...",
+    "loadError": "Could not load the server.",
+    "notFound": "The server was not found in the CubiDock list.",
+    "retry": "Retry",
+    "tabsLabel": "Server sections",
+    "tabs": {
+      "console": "Console"
+    },
+    "console": {
+      "title": "Console",
+      "outputLabel": "Console output",
+      "loading": "Loading console history...",
+      "loadError": "Could not load the console history.",
+      "empty": "No output yet.",
+      "commandLabel": "Server command",
+      "commandPlaceholder": "Type a command and press Enter",
+      "send": "Send",
+      "disabledHint": "Start the server to send commands.",
+      "clear": "Clear view",
+      "export": "Export log...",
+      "exported": "Console log saved to {path}",
+      "exportError": "Could not export the console log.",
+      "sendErrors": {
+        "not_running": "The server is not running.",
+        "write_failed": "Could not write to the server process.",
+        "busy": "The server is busy. Try again.",
+        "not_found": "The server was not found.",
+        "validation": "Enter a single-line command without control characters.",
+        "forbidden": "This action is not allowed.",
+        "generic": "Could not send the command."
+      }
+    }
   }
 }

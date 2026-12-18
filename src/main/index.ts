@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { createSettingsStore, type SettingsStore } from '../modules/configuration/settings-store';
-import { createConsoleHub, type ConsoleHub } from '../modules/logging/console-hub';
+import { createConsoleHub } from '../modules/logging/console-hub';
 import { createServerRuntime, type ServerRuntime } from '../modules/server-management/lifecycle';
 import { createServerStore, type ServerStore } from '../modules/server-management/server-store';
 import { APP_NAME } from '../shared/app-info';
@@ -25,7 +25,6 @@ let mainWindow: BrowserWindow | null = null;
 let settingsStore: SettingsStore | null = null;
 let serverStore: ServerStore | null = null;
 let serverRuntime: ServerRuntime | null = null;
-let consoleHub: ConsoleHub | null = null;
 
 function statusSystemLine(snapshot: ServerRuntimeSnapshot): string | null {
   switch (snapshot.status) {
@@ -141,7 +140,6 @@ void app.whenReady().then(async () => {
       }
     },
   });
-  consoleHub = hub;
   serverRuntime = createServerRuntime({
     serverStore,
     platform,
