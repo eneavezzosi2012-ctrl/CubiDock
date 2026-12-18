@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M3 — Java server creation and lifecycle (P0). **AWAITING OWNER VERIFICATION AND REVIEW OF FIXES** on branch `milestone/m3-java-lifecycle` (not merged to `main`, not tagged). Independent review passed on security and lifecycle; its 1 medium bug and 2 minor issues were fixed on 2026-12-18.
-- **Current step:** Step 14 of 14 complete (full verification passed; final report below).
-- **Next step:** Owner verification and independent review; then merge `milestone/m3-java-lifecycle` into `main` and tag `m3-done` only after both pass.
+- **Current milestone:** M3 — Java server creation and lifecycle (P0). **CLOSED** (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
+- **Current step:** M3 closed (Step 14 of 14 complete; full verification, owner manual verification on Zorin OS 18.2 x64, and independent review passed; final report below).
+- **Next step:** Start **M4 — Console, file manager, configuration (P0)** in a new session per `ROADMAP.md`, after merge/tag. Do not start M4 in the M3 closing session.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
 
@@ -43,6 +43,19 @@ Owner live testing on `milestone/m3-java-lifecycle` found older releases failing
 - Online mode: default stays `true`; helper text explains it verifies official Minecraft accounts and can be unchecked for offline/local play without account verification (`online-mode=false`). Added `.checkbox-field` style.
 - Tests: unit `mojang-metadata` expanded 9 → 13 tests (`launcher.mojang.com` allowed and parsed, fetched `launcher.mojang.com` details, `no_server_download`, `unsupported_host`); E2E wizard adds a test that selects `1.2.4` and sees the no-download message with no internet-connection text, plus Online mode default/help assertions; E2E `servers-dashboard` checks `Local address: localhost:25570 (Port 25570)` from a real record; real-server E2E checks `localhost:<port> (Port <port>)` on Completion and My Servers.
 - Verification after follow-up fixes: `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` exit 0 (15 files, **136/136**); `npm run test:integration` exit 0 (5 files, **23/23**); `npm run build` exit 0; `xvfb-run -a npm run test:e2e` exit 0 (**14/14** in 50.3s; real-java-server 1/1 in 37.5s; create-server-wizard 3/3; servers-dashboard 2/2).
+
+## Owner manual verification results (2026-12-18, Linux)
+Owner manual verification on Zorin OS 18.2 x64 is complete and passed ("everything works great"):
+1. Visual check of Create Server wizard, My Servers and Dashboard in Light and Dark themes: passed.
+2. Real server creation and start/stop: passed.
+3. Local address display (`localhost:<port>`): verified live.
+4. Step 3 `Online mode` helper text: verified live.
+5. Step 4 `1.8.9` version details load (`launcher.mojang.com`): verified live.
+6. Step 4 `1.2.4` dedicated `no_server_download` message: verified live.
+- Interactive checks requested for the M3 manual pass (native Browse... dialogs and official external link clicks) were approved by the owner.
+- Independent review passed on security and lifecycle; its review fixes are committed as `1b13479` and `e73f38c`.
+- Windows-specific behavior, paths, Windows Java vendor folders, `taskkill` tree termination, and real Java 8/17 server runs remain **NOT VERIFIED**.
+- **Milestone 3 is CLOSED** (owner verified + independent review passed). Merged to `main` with `git merge --no-ff` and tagged `m3-done`. Next milestone: **M4**, to start in a new session.
 
 ## Owner answers applied (M3)
 - Q1: `userData/servers.json` schema v1 atomic with corrupt recovery; each server in its own directory; names unique case-insensitive; default dir `<defaultServerDirectory>/<safe-name>`.
@@ -164,10 +177,10 @@ Features not implemented in M2 (by design, later milestones): server creation/ma
 
 # M3 Final Report (AGENT_RULES §11)
 
-Date: 2026-12-18. Branch: `milestone/m3-java-lifecycle` (not merged to `main`, not tagged `m3-done`). Awaiting owner verification and independent review.
+Date: 2026-12-18. Branch: `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff`; tagged `m3-done`. Owner verified on Zorin OS 18.2 x64 and independent review passed (after review fixes `1b13479` and `e73f38c`).
 
 ## 1. Features and labels
-- Official Mojang version metadata (`piston-meta.mojang.com` manifest v2, release versions only, latest highlighted, strict HTTPS host allowlist, no redirects, version JSON SHA-1 verified against manifest): **IMPLEMENTED AND VERIFIED** (unit 9/9 with injected fetch; integration 1/1 real network; E2E wizard and real-server flow).
+- Official Mojang version metadata (`piston-meta.mojang.com` manifest v2, release versions only, latest highlighted, strict HTTPS host allowlist, no redirects, version JSON SHA-1 verified against manifest, server download hosts `piston-data.mojang.com` and `launcher.mojang.com` verified across all 105 releases on 2026-12-18, `no_server_download` and `unsupported_host` distinct errors): **IMPLEMENTED AND VERIFIED** (unit mojang-metadata 13/13 with injected fetch; integration 1/1 real network; E2E wizard and real-server flow; owner verified live loading `1.8.9` details and the `1.2.4` `no_server_download` message).
 - Java runtime detection (Linux `JAVA_HOME`, `PATH`, `/usr/lib/jvm`; `java -version` via `spawn` argument arrays; manual executable validation by running `<chosen> -version`): **IMPLEMENTED AND VERIFIED** on Linux for OpenJDK 25.0.5.1 and OpenJDK 21 detection, real `java -version` validation, and rejection of a non-Java executable (unit 8/8; integration 2/2). Windows vendor-folder discovery, Windows paths and Windows `java.exe`: **NOT VERIFIED**.
 - Java compatibility rules (auto-select exact required major; `< required` blocks with guided official links; `> required` allowed with clear warning; per-server `javaExecutablePath` stored): **IMPLEMENTED, NOT VERIFIED** for real runs of the `< required` and `> required` branches and for the manual Browse… Java flow. Rules and IPC paths are unit-tested (java-version 9/9, ipc 21/21, wizard UI present); the host has only OpenJDK 25 and 21, no Java 8/17, no real older server was run, the warning branch was not exercised in E2E, and native Browse… dialog clicks are not automated. The exact-match path (Java 25 for latest 26.4.1) is **IMPLEMENTED AND VERIFIED** in the real E2E.
 - Server download module (streaming to `server.jar.part`, progress events, size and SHA-1 verification, atomic rename, no overwrite, clean restart deleting `.part` on error/mismatch/cancel, timeout/cancel): **IMPLEMENTED AND VERIFIED** (integration 6/6 with local HTTP server; real E2E downloaded ~64 MB official jar and verified SHA-1).
@@ -176,12 +189,12 @@ Date: 2026-12-18. Branch: `milestone/m3-java-lifecycle` (not merged to `main`, n
 - Process lifecycle manager (real Java spawn with `-jar server.jar nogui`, `shell: false`, `-Xms`/`-Xmx`, status `running` only after spawn event and live pid, graceful stdin `stop`, 30 s injectable timeout then process-group termination, crash detection, restart, bounded output tail, `shutdownAll`): **IMPLEMENTED AND VERIFIED** on Linux (unit 8/8 with fake spawn; integration 5/5 with real compiled Java fixture jar; E2E servers-dashboard start/restart/stop/crash with real pid checks; real E2E official 26.4.1 server start, graceful stop, quit stop, zero leftover processes). Windows `taskkill /pid <pid> /T /F` tree kill: **NOT VERIFIED**.
 - IPC + preload bridge (16 channels incl. events; sender/frame validation; payload validation; narrow `window.cubidock`; inline channel strings; standalone sandboxed preload): **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit ipc 21/21, preload 3/3; E2E ipc-security 3/3; `dist/preload/index.js` only `require("electron")`; build).
 - External link allowlist (renderer sends only link id; main maps `eula`/`adoptium`/`java` to exact allowlisted HTTPS URLs; `shell.openExternal`): **IMPLEMENTED AND VERIFIED** at unit level (3/3: only allowlisted ids/URLs, rejects arbitrary URLs/http/unknown ids); actual click opening the system browser from the UI is **NOT VERIFIED** in automated E2E.
-- Create Server wizard (5 steps: Edition with Bedrock disabled, Version release list + latest badge, Configuration with all validators and default directory `<defaultServerDirectory>/<safe-name>`, Installation with Java runtime list/requirement/EULA gate, Completion with Start Server): **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (E2E create-server-wizard 1/1; real E2E full install + first start). Native Browse… directory picker and Browse… Java picker clicks: **NOT VERIFIED** in automation (handlers unit-tested; native dialogs not clicked by E2E).
-- My Servers and Dashboard real data (real cards, Start/Stop/Restart, live statuses and counts via `servers:list` + `servers:status-changed`, corrupted-registry recovery notice): **IMPLEMENTED AND VERIFIED** (E2E servers-dashboard 2/2; real E2E Dashboard counts 1/0/1 and My Servers status Stopped after stop; app-shell updated).
+- Create Server wizard (5 steps: Edition with Bedrock disabled, Version release list + latest badge, Configuration with all validators and default directory `<defaultServerDirectory>/<safe-name>`, Installation with Java runtime list/requirement/EULA gate, Completion with Start Server and local address with port; Step 3 Online mode default `true` with helper text; Step 4 distinct messages for `no_server_download`, `unsupported_host`, `invalid_data`, `hash_mismatch` vs network errors): **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (E2E create-server-wizard 3/3; real E2E full install + first start; owner visual and live manual verification on Zorin OS 18.2 x64 passed). Automated native Browse... directory dialog and Browse... Java picker clicks: **NOT VERIFIED** in automation (handlers unit-tested; native dialogs not clicked by E2E); owner approved interactive checks for native dialogs in the manual pass.
+- My Servers and Dashboard real data (real cards with local address `localhost:<port> (Port <port>)` from the server record, Start/Stop/Restart, live statuses and counts via `servers:list` + `servers:status-changed`, corrupted-registry recovery notice): **IMPLEMENTED AND VERIFIED** (E2E servers-dashboard 2/2; real E2E Dashboard counts 1/0/1, My Servers status Stopped after stop and local address shown; app-shell updated; owner visual and live manual verification on Zorin OS 18.2 x64 passed).
 - Graceful quit of all running/starting servers with recursive-quit guard: **IMPLEMENTED AND VERIFIED** on Linux (unit lifecycle/ipc; E2E fixture and real E2E: quitting while the real server ran stopped Java and left zero processes in the server directory).
 - `server.properties` extra fields (`motd`, `online-mode`, `pvp`, `view-distance`, `white-list`) with strict validation and defaults: **IMPLEMENTED AND VERIFIED** (unit validation; integration 8/8; real E2E checked written keys).
 - No new runtime dependencies added in M3: verified (`package.json` only adds the `test:integration` script; no dependency changes).
-- Windows support (paths, Java folders, `taskkill`, native dialogs, visible UI): **NOT VERIFIED** (Linux/Xvfb host only). The renderer was not visually inspected by a human in M3; owner visual verification is pending.
+- Windows support (paths, Java vendor folders, `taskkill` tree termination, native dialogs, visible UI): **NOT VERIFIED** (Linux host only). Owner visual verification on Linux passed on Zorin OS 18.2 x64 (Create Server wizard, My Servers and Dashboard in Light and Dark themes); Windows visual verification remains **NOT VERIFIED**.
 
 ## 2. Files and commits
 Shared: `src/shared/{java,servers,server-registry,minecraft,server-runtime,ipc}.ts`.
@@ -205,31 +218,34 @@ Commits on `milestone/m3-java-lifecycle`:
 - `19f4544` feat(m3): add My Servers and Dashboard with real data
 - `d5b62c6` test(m3): add real end-to-end test with official Minecraft server
 - `41c87bb` docs(m3): update architecture, compatibility, risks and decisions
-- final commit: this M3 final report.
+- `0ff53df` docs(m3): add M3 final verification report
+- `1b13479` fix(m3): apply independent review fixes
+- `e73f38c` fix(m3): support older Mojang download hosts and clarify server UI
+- closing commit: update `STATUS.md` with owner verification, final verified counts and M3 close.
 
 ## 3. Verification commands and results
 Environment: Zorin OS 18.2 (Ubuntu noble) x64, headless under Xvfb; project-local Node v24.24.0 via PATH prefix `/home/enea/progetti/cubidock/.tooling/node/bin`; Electron 45.7.0; Playwright 1.66; OpenJDK 25.0.5.1 (default `/usr/bin/java`) and OpenJDK 21 (`/usr/lib/jvm/java-21-openjdk-amd64`); real network to `piston-meta.mojang.com`/`piston-data.mojang.com`; latest release at test time 26.4.1 (requires Java 25). E2E uses isolated temporary `XDG_CONFIG_HOME`/`APPDATA` and temp server directories; real user config untouched.
 
 - `npm run lint` → exit 0.
 - `npm run typecheck` → exit 0 (node, web, test configs).
-- `npm test` → exit 0, 15 files, **132/132 tests passed** (java-version 9, servers-validation 12, server-registry 7, mojang-metadata 9, java-detection 8, server-store 9, lifecycle 8, ipc 21, preload-contract 3, external-links 3, plus M2 files).
-- `npm run test:integration` → exit 0, 5 files, **23/23 tests passed** after review fixes (mojang-metadata 1 real network; java-detection 2 real host; download 6 local HTTP; install 9 incl. early duplicate check; lifecycle 5 real compiled Java fixture jar, incl. timeout process-tree termination). Before review fixes: 22/22.
+- `npm test` → exit 0, 15 files, **136/136 tests passed** (java-version 9, servers-validation 12, server-registry 7, mojang-metadata 13, java-detection 8, server-store 9, lifecycle 8, ipc 21, preload-contract 3, external-links 3, plus M2 files).
+- `npm run test:integration` → exit 0, 5 files, **23/23 tests passed** (mojang-metadata 1 real network; java-detection 2 real host; download 6 local HTTP; install 9 incl. early duplicate check; lifecycle 5 real compiled Java fixture jar, incl. timeout process-tree termination).
 - `npm run build` → exit 0 (`tsc` node + Vite renderer, 34 modules).
-- `xvfb-run -a npm run test:e2e` → exit 0, **13/13 tests passed** in 57.4s after review fixes: app-shell 1, create-server-wizard 2 (incl. new version-change test), ipc-security 3, real-java-server 1 (43.3s), servers-dashboard 2, settings-persistence 4. Before review fixes: 12/12 in 1.4m. Real E2E passed: official 26.4.1 download (~64 MB) with SHA-1, files/properties/eula checks, registry `javaExecutablePath`, start, stable port-ready state, graceful stdin stop, pid exit + zero leftover Java processes for the server directory, Dashboard counts, start again then quit while running → Java stopped and zero leftover processes. (One earlier isolated run failed waiting for the completion link; diagnostic rerun passed and the full-suite run passed again; see limitations.)
+- `xvfb-run -a npm run test:e2e` → exit 0, **14/14 tests passed** in 50.3s: app-shell 1, create-server-wizard 3 (incl. version-change reload and `1.2.4` `no_server_download` message), ipc-security 3, real-java-server 1 (37.5s), servers-dashboard 2, settings-persistence 4. Real E2E passed: official 26.4.1 download (~64 MB) with SHA-1, files/properties/eula checks, registry `javaExecutablePath`, local address on completion and My Servers, start, stable port-ready state, graceful stdin stop, pid exit + zero leftover Java processes for the server directory, Dashboard counts, start again then quit while running → Java stopped and zero leftover processes. (Earlier isolated run before fixes had a transient completion-link wait; later full runs passed; see limitations.)
 - `grep -n "require(" dist/preload/index.js` → only comment line 5 and `const electron_1 = require("electron");` line 6.
 - Post-suite `ps -eo pid,args | grep -E "java .*server\.jar|fixture-server|lifespan"` → none (zero leftover Java processes).
 - `git diff --check` → exit 0; `git status --short` → clean after final commit.
-- `git log main..HEAD` → 14 commits; `main` remains at `3f03b81`; no `m3-done` tag exists.
+- `git log main..HEAD` → all M3 commits on `milestone/m3-java-lifecycle`; merged into `main` with `git merge --no-ff`; tag `m3-done` created on `main`.
 
 ## 4. Known bugs and limitations; features not implemented
 Known bugs: no known critical defects. One transient E2E failure occurred on the first run of `real-java-server.spec.ts` (completion link locator timed out after the server became ready); the rerun with diagnostics and the full-suite run both passed. The root cause was not identified; watch for flakiness during owner/reviewer runs.
 
 Limitations:
-- Windows paths, Windows Java detection, `taskkill` process-tree termination, Windows dialogs and Windows UI are **NOT VERIFIED** (Linux host only).
-- Java 8 and 17 paths are unit-tested only; the `< required` block and `> required` warning were not exercised against real servers/Java versions (host has OpenJDK 25 and 21). Exact-match auto-selection (Java 25 for 26.4.1) is verified in the real E2E.
-- Native Browse… directory and Java-executable dialogs were not clicked by automated tests; the manual Java validation logic is unit-tested and executed in main, but the UI flow via native dialog is **NOT VERIFIED** automatically.
-- Clicking EULA/Java links to open the system browser is unit-tested at the allowlist level; actual external browser launch is **NOT VERIFIED** in automated E2E.
-- No human visual review of the new wizard/My Servers/Dashboard yet (only Xvfb automated checks and screenshots not taken); pending owner check on Linux.
+- Windows paths, Windows Java detection and vendor folders, `taskkill` process-tree termination, Windows dialogs and Windows UI are **NOT VERIFIED** (Linux host only).
+- Java 8 and 17 paths are unit-tested only; the `< required` block and `> required` warning were not exercised against real servers/Java versions (host has OpenJDK 25 and 21); **real Java 8/17 server runs are NOT VERIFIED**. Exact-match auto-selection (Java 25 for 26.4.1) is verified in the real E2E; metadata for `1.8.9` was verified live in the wizard, not by running that server.
+- Native Browse... directory and Java-executable dialogs were not clicked by automated tests; the manual Java validation logic is unit-tested and executed in main, and native dialog interactive checks were approved by the owner for the manual pass; automated native dialog clicks remain **NOT VERIFIED automatically**.
+- Clicking EULA/Java links to open the system browser is unit-tested at the allowlist level; owner approved interactive checks for official external link clicks in the manual pass; automated external browser launch remains **NOT VERIFIED automatically**.
+- Visual appearance passed owner manual verification on Zorin OS 18.2 x64 (Light and Dark themes for Create Server wizard, My Servers and Dashboard); Windows visual checks remain **NOT VERIFIED**.
 - Real-server E2E depends on network access to Mojang and Java 25; offline runs fail honestly. Only the latest release (26.4.1) was run for real.
 - Status is in-memory in the main process; after an app restart with no cleanup, stale running processes are not reconciled (quit path stops servers, and crash detection runs while the app lives). Not required in M3; relevant for later milestones.
 - No server delete/rename/edit after creation; no console/log viewer; no player list; no backups/networking (later milestones); Dashboard is counts-only (no recent activity/monitoring; M5). Backups and Networking remain honest placeholders.
@@ -241,6 +257,6 @@ Features not implemented in M3 (by design, later milestones): console, file mana
 
 ## 5. Questions for owner; proposed next milestone
 - No blocking product questions.
-- Pending owner verification on Linux (and independent review): visual check of Create Server wizard, My Servers and Dashboard in Light/Dark at default and minimum window sizes; native Browse… directory picker and Browse… Java executable picker with real files; clicking the EULA and Java download links opens the default browser; optionally verify a server with Java 21/older required version if available. Windows behavior remains **NOT VERIFIED**.
-- M3 is **AWAITING OWNER VERIFICATION AND REVIEW OF FIXES**. Independent review passed on security and lifecycle; its fixes are committed on `milestone/m3-java-lifecycle` (see "Independent review fixes"). Not merged to `main`; `m3-done` not tagged. After owner verification and reviewer re-check pass: merge `milestone/m3-java-lifecycle` into `main` (`--no-ff`) and tag `m3-done` on `main`.
-- Proposed next milestone after M3 close: **M4 per `ROADMAP.md`** (server console, file manager, configuration editor). Main risks: per-server filesystem safety and path traversal, log/stream buffering and memory bounds, large output volume, Windows path/process differences, and scope creep.
+- Owner manual verification on Zorin OS 18.2 x64 is complete and passed; independent review passed after review fixes `1b13479` and `e73f38c`; windows-specific behavior and real Java 8/17 server runs remain **NOT VERIFIED**.
+- **M3 is CLOSED** (owner verified + independent review passed), merged into `main` with `git merge --no-ff`, and tagged `m3-done` on `main`.
+- Proposed next milestone: **M4 per `ROADMAP.md`** (server console, file manager, configuration editor), to start in a new session. Main risks: per-server filesystem safety and path traversal, log/stream buffering and memory bounds, large output volume, Windows path/process differences, and scope creep.
