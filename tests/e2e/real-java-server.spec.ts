@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer as createNetServer, connect } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -274,6 +274,63 @@ test('installs, starts, stops gracefully and quits cleanly with a real official 
     expect(isAlive(firstPid)).toBe(false);
     expect(await findProcessesForDirectory(serverDir)).toEqual([]);
 
+    // M4: detail page Console history shows system lines from the real lifecycle.
+    await window.getByRole('link', { name: 'Console', exact: true }).click();
+    await expect.poll(() => window.url()).toContain(`#/servers/${server.id}`);
+    await expect(window.getByRole('heading', { level: 1, name: 'Real E2E Server' })).toBeVisible();
+    const consoleLines = window.getByTestId('console-lines');
+    await expect(consoleLines).toContainText('Server starting...');
+    await expect(consoleLines).toContainText('Server started.');
+    await expect(consoleLines).toContainText('Server stopping...');
+    await expect(consoleLines).toContainText('Server stopped.');
+    await expect(window.getByLabel('Server command')).toBeDisabled();
+
+    // M4: Files tab protects critical files and edits/deletes real files on disk.
+    await writeFile(path.join(serverDir, 'notes.txt'), 'original\n', 'utf8');
+    await mkdir(path.join(serverDir, 'empty-dir'));
+    await window.getByRole('tab', { name: 'Files', exact: true }).click();
+    await expect(window.getByTestId('file-entry-server.jar')).toContainText(
+      'Protected file. It cannot be edited or deleted here.',
+    );
+    await expect(window.getByTestId('file-entry-eula.txt')).toContainText(
+      'Protected file. It cannot be edited or deleted here.',
+    );
+    await expect(window.getByTestId('file-entry-server.properties')).toContainText(
+      'Edit server.properties in the Configuration tab.',
+    );
+    await window.getByTestId('file-entry-notes.txt').getByRole('button', { name: 'Edit' }).click();
+    const fileEditor = window.getByLabel('File content');
+    await fileEditor.fill('updated by real e2e\n');
+    await window.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(window.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(await readFile(path.join(serverDir, 'notes.txt'), 'utf8')).toBe('updated by real e2e\n');
+    await window.getByRole('button', { name: 'Close editor', exact: true }).click();
+    await window.getByTestId('file-entry-empty-dir').getByRole('button', { name: 'Delete' }).click();
+    await window.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(window.getByRole('dialog')).toBeHidden();
+    expect(await readdir(serverDir)).not.toContain('empty-dir');
+
+    // M4: Configuration tab loads and saves the real server.properties.
+    await window.getByRole('tab', { name: 'Configuration', exact: true }).click();
+    await expect(window.getByLabel('Server port')).toHaveValue(String(port));
+    await expect(window.getByLabel('Message of the day (MOTD)')).toHaveValue('A Minecraft Server');
+    await window.getByLabel('Message of the day (MOTD)').fill('Updated by E2E');
+    await window.getByTestId('config-save').click();
+    await expect(window.getByText('Saved.', { exact: true })).toBeVisible();
+    const updatedProperties = await readFile(path.join(serverDir, 'server.properties'), 'utf8');
+    expect(updatedProperties).toContain('motd=Updated by E2E');
+    expect(updatedProperties).toContain(`server-port=${String(port)}`);
+    expect(updatedProperties).toContain('online-mode=true');
+
+    // Delete is available while stopped; cancel keeps the server.
+    await expect(window.getByRole('button', { name: 'Delete server', exact: true })).toBeEnabled();
+    await window.getByRole('button', { name: 'Delete server', exact: true }).click();
+    await expect(
+      window.getByRole('dialog').getByRole('heading', { name: 'Delete Real E2E Server?' }),
+    ).toBeVisible();
+    await window.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(window.getByRole('dialog')).toBeHidden();
+
     // Dashboard shows real counts.
     await nav.getByRole('link', { name: 'Dashboard', exact: true }).click();
     await expect(window.getByTestId('dashboard-total')).toHaveText('1');
@@ -291,6 +348,20 @@ test('installs, starts, stops gracefully and quits cleanly with a real official 
     const secondPid = secondStatus?.pid ?? 0;
     expect(secondPid).toBeGreaterThan(0);
     expect(isAlive(secondPid)).toBe(true);
+
+    // M4: while running, the console accepts a real command and config saving is blocked.
+    await window.getByRole('link', { name: 'Console', exact: true }).click();
+    await expect.poll(() => window.url()).toContain(`#/servers/${server.id}`);
+    const commandInput = window.getByLabel('Server command');
+    await expect(commandInput).toBeEnabled();
+    await commandInput.fill('list');
+    await commandInput.press('Enter');
+    await expect(window.getByTestId('console-lines')).toContainText('players online', {
+      timeout: 15_000,
+    });
+    await window.getByRole('tab', { name: 'Configuration', exact: true }).click();
+    await expect(window.getByTestId('config-save')).toBeDisabled();
+    await expect(window.getByText('Stop the server to save server.properties.')).toBeVisible();
 
     const closeEvent = app.waitForEvent('close');
     await app.evaluate(({ app: electronApp }) => {

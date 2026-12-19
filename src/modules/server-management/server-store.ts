@@ -37,10 +37,15 @@ export type ServerStoreAddResult =
         | { code: 'duplicate_name' | 'duplicate_directory' | 'duplicate_id' | 'io' };
     };
 
+export type ServerStoreRemoveResult =
+  | { ok: true; server: ServerRecordV1 }
+  | { ok: false; error: { code: 'not_found' | 'io' } };
+
 export interface ServerStore {
   load(): Promise<ServerStoreLoadResult>;
   list(): Promise<ServerRecordV1[]>;
   add(record: unknown): Promise<ServerStoreAddResult>;
+  remove(serverId: string): Promise<ServerStoreRemoveResult>;
 }
 
 function cloneRecord(record: ServerRecordV1): ServerRecordV1 {
@@ -228,6 +233,24 @@ export function createServerStore(options: ServerStoreOptions): ServerStore {
     };
   }
 
+  async function removeInternal(serverId: string): Promise<ServerStoreRemoveResult> {
+    await ensureLoaded();
+    const removed = current.servers.find((server) => server.id === serverId);
+    if (removed === undefined) {
+      return { ok: false, error: { code: 'not_found' } };
+    }
+    const next: ServerRegistryV1 = {
+      schemaVersion: SERVER_REGISTRY_SCHEMA_VERSION,
+      servers: current.servers.filter((server) => server.id !== serverId),
+    };
+    const written = await writeAtomic(next);
+    if (!written) {
+      return { ok: false, error: { code: 'io' } };
+    }
+    current = next;
+    return { ok: true, server: cloneRecord(removed) };
+  }
+
   return {
     async load(): Promise<ServerStoreLoadResult> {
       await ensureLoaded();
@@ -245,6 +268,17 @@ export function createServerStore(options: ServerStoreOptions): ServerStore {
       const resultPromise = writeQueue.then(
         () => addInternal(record),
         () => addInternal(record),
+      );
+      writeQueue = resultPromise.then(
+        () => undefined,
+        () => undefined,
+      );
+      return resultPromise;
+    },
+    remove(serverId: string): Promise<ServerStoreRemoveResult> {
+      const resultPromise = writeQueue.then(
+        () => removeInternal(serverId),
+        () => removeInternal(serverId),
       );
       writeQueue = resultPromise.then(
         () => undefined,

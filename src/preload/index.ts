@@ -4,6 +4,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { ExternalLinkId } from '../shared/java';
 import type { CubiDockApi, DirectoryPurpose, FilePurpose } from '../shared/ipc';
+import type { ServerDeleteRequest } from '../shared/server-delete';
+import type { ConsoleLine } from '../shared/server-console';
 import type {
   InstallProgress,
   InstallServerRequest,
@@ -49,6 +51,31 @@ const api: CubiDockApi = {
       subscribe('servers:install-progress', listener),
     onStatusChanged: (listener: (snapshot: ServerRuntimeSnapshot) => void) =>
       subscribe('servers:status-changed', listener),
+    consoleHistory: (serverId: string) =>
+      ipcRenderer.invoke('servers:console-history', serverId),
+    sendCommand: (serverId: string, command: string) =>
+      ipcRenderer.invoke('servers:console-send', serverId, command),
+    exportConsole: (serverId: string) =>
+      ipcRenderer.invoke('servers:console-export', serverId),
+    onConsoleLine: (listener: (line: ConsoleLine) => void) =>
+      subscribe('servers:console-line', listener),
+    openDirectory: (serverId: string) =>
+      ipcRenderer.invoke('servers:open-directory', serverId),
+    delete: (request: ServerDeleteRequest) => ipcRenderer.invoke('servers:delete', request),
+  },
+  files: {
+    list: (serverId: string, targetPath: string) =>
+      ipcRenderer.invoke('files:list', serverId, targetPath),
+    read: (serverId: string, targetPath: string) =>
+      ipcRenderer.invoke('files:read', serverId, targetPath),
+    save: (serverId: string, targetPath: string, content: string) =>
+      ipcRenderer.invoke('files:save', serverId, targetPath, content),
+    delete: (serverId: string, targetPath: string, confirmed: boolean) =>
+      ipcRenderer.invoke('files:delete', serverId, targetPath, confirmed),
+  },
+  config: {
+    get: (serverId: string) => ipcRenderer.invoke('config:get', serverId),
+    save: (serverId: string, fields: unknown) => ipcRenderer.invoke('config:save', serverId, fields),
   },
   links: {
     open: (linkId: ExternalLinkId) => ipcRenderer.invoke('links:open', linkId),

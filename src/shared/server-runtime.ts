@@ -27,6 +27,13 @@ export type LifecycleResult =
   | { ok: true; snapshot: ServerRuntimeSnapshot }
   | { ok: false; error: { code: LifecycleErrorCode; message?: string } };
 
+export type SendCommandResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: { code: 'validation' | 'not_found' | 'not_running' | 'write_failed' | 'busy' };
+    };
+
 export type DownloadErrorCode =
   | 'unsupported_host'
   | 'http'

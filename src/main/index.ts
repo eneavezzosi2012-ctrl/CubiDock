@@ -1,10 +1,12 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { createSettingsStore, type SettingsStore } from '../modules/configuration/settings-store';
+import { createConsoleHub } from '../modules/logging/console-hub';
 import { createServerRuntime, type ServerRuntime } from '../modules/server-management/lifecycle';
 import { createServerStore, type ServerStore } from '../modules/server-management/server-store';
 import { APP_NAME } from '../shared/app-info';
 import { IPC_CHANNELS } from '../shared/ipc';
+import type { ServerRuntimeSnapshot } from '../shared/server-runtime';
 import type { PathPlatform } from '../shared/settings';
 import { registerIpcHandlers } from './ipc';
 import { isAllowedNavigation as isAllowedUrlNavigation } from './navigation';
@@ -23,6 +25,25 @@ let mainWindow: BrowserWindow | null = null;
 let settingsStore: SettingsStore | null = null;
 let serverStore: ServerStore | null = null;
 let serverRuntime: ServerRuntime | null = null;
+
+function statusSystemLine(snapshot: ServerRuntimeSnapshot): string | null {
+  switch (snapshot.status) {
+    case 'starting':
+      return 'Server starting...';
+    case 'running':
+      return 'Server started.';
+    case 'stopping':
+      return 'Server stopping...';
+    case 'stopped':
+      return 'Server stopped.';
+    case 'crashed':
+      return snapshot.lastError !== null
+        ? `Server crashed: ${snapshot.lastError}`
+        : 'Server crashed.';
+    default:
+      return null;
+  }
+}
 let quitting = false;
 let shutdownComplete = false;
 
@@ -42,6 +63,7 @@ function createMainWindow(theme: 'light' | 'dark'): BrowserWindow {
     minWidth: 760,
     minHeight: 520,
     title: APP_NAME,
+    autoHideMenuBar: true,
     show: false,
     backgroundColor: THEME_BACKGROUND[theme],
     webPreferences: {
@@ -111,13 +133,28 @@ void app.whenReady().then(async () => {
     directory: app.getPath('userData'),
     platform,
   });
+  const hub = createConsoleHub({
+    onLine: (line) => {
+      const contents = mainWindow?.webContents;
+      if (contents !== undefined && !contents.isDestroyed()) {
+        contents.send(IPC_CHANNELS.serversConsoleLine, line);
+      }
+    },
+  });
   serverRuntime = createServerRuntime({
     serverStore,
     platform,
+    onOutput: (serverId, line, stream) => {
+      hub.append(serverId, stream, line);
+    },
     onStatusChange: (snapshot) => {
       const contents = mainWindow?.webContents;
       if (contents !== undefined && !contents.isDestroyed()) {
         contents.send(IPC_CHANNELS.serversStatusChanged, snapshot);
+      }
+      const text = statusSystemLine(snapshot);
+      if (text !== null) {
+        hub.append(snapshot.serverId, 'system', text);
       }
     },
   });
@@ -129,6 +166,8 @@ void app.whenReady().then(async () => {
     settingsStore,
     serverStore,
     runtime: serverRuntime,
+    consoleHub: hub,
+    userDataDirectory: app.getPath('userData'),
     getTrustedWebContents: () => mainWindow?.webContents ?? null,
     getWindow: () => mainWindow,
     isAllowedFrameUrl: isAllowedNavigation,

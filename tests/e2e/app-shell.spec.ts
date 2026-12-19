@@ -128,6 +128,8 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
         versionsKeys: Object.keys(probe.cubidock?.versions ?? {}).sort(),
         javaKeys: Object.keys(probe.cubidock?.java ?? {}).sort(),
         serversKeys: Object.keys(probe.cubidock?.servers ?? {}).sort(),
+        filesKeys: Object.keys(probe.cubidock?.files ?? {}).sort(),
+        configKeys: Object.keys(probe.cubidock?.config ?? {}).sort(),
         linksKeys: Object.keys(probe.cubidock?.links ?? {}).sort(),
         csp: meta?.getAttribute('content') ?? '',
         lang: document.documentElement.lang,
@@ -136,20 +138,37 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
     });
     expect(security.requireType).toBe('undefined');
     expect(security.processType).toBe('undefined');
-    expect(security.cubidockKeys).toEqual(['dialog', 'java', 'links', 'servers', 'settings', 'versions']);
+    expect(security.cubidockKeys).toEqual([
+      'config',
+      'dialog',
+      'files',
+      'java',
+      'links',
+      'servers',
+      'settings',
+      'versions',
+    ]);
     expect(security.settingsKeys).toEqual(['get', 'update']);
     expect(security.dialogKeys).toEqual(['selectDirectory', 'selectFile']);
     expect(security.versionsKeys).toEqual(['details', 'list']);
     expect(security.javaKeys).toEqual(['detect', 'validate']);
     expect(security.serversKeys).toEqual([
+      'consoleHistory',
+      'delete',
+      'exportConsole',
       'install',
       'list',
+      'onConsoleLine',
       'onInstallProgress',
       'onStatusChanged',
+      'openDirectory',
       'restart',
+      'sendCommand',
       'start',
       'stop',
     ]);
+    expect(security.filesKeys).toEqual(['delete', 'list', 'read', 'save']);
+    expect(security.configKeys).toEqual(['get', 'save']);
     expect(security.linksKeys).toEqual(['open']);
     expect(security.csp).toBe(STRICT_CSP);
     expect(security.lang).toBe('en');

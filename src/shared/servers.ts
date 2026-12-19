@@ -390,7 +390,7 @@ export function safeServerDirectoryName(name: string): string {
   return slug;
 }
 
-function escapePropertyValue(value: string): string {
+export function escapePropertyValue(value: string): string {
   let out = '';
   for (let index = 0; index < value.length; index += 1) {
     const char = value.charAt(index);

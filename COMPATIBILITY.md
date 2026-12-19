@@ -1,6 +1,6 @@
 # CubiDock — Compatibility Matrix
 
-Updated: 2026-12-18 (M3 Java server creation and lifecycle). Every entry records a source and date. External Minecraft/Bedrock/Java compatibility facts are verified against official primary sources with URLs; no URLs or versions are invented here.
+Updated: 2026-12-18 (M4 console, file manager, configuration editor and safe server deletion). Every entry records a source and date. External Minecraft/Bedrock/Java compatibility facts are verified against official primary sources with URLs; no URLs or versions are invented here.
 
 ## Scope separation
 This file separates **OS supported by CubiDock** (the desktop app release target) from **OS supported by the server runtime** (Minecraft Java server / Bedrock Dedicated Server). An OS can run the server runtime without being a CubiDock release target, and vice versa.
@@ -12,7 +12,7 @@ This file separates **OS supported by CubiDock** (the desktop app release target
 | Windows 10/11 x64 | P0 release target | [BRIEF.md §2](BRIEF.md), [ROADMAP.md M7](ROADMAP.md) | 2026-12-16 | NOT BUILT (installer is M7) | NOT VERIFIED on Windows |
 | macOS | P2 future | [BRIEF.md §2](BRIEF.md) | 2026-12-16 | NOT BUILT | NOT VERIFIED |
 | Linux desktop release | P2 future | [BRIEF.md §2](BRIEF.md) | 2026-12-16 | NOT BUILT | NOT VERIFIED |
-| Zorin OS 18.2 (Ubuntu noble) x64 — development machine only | Not a release target; dev/test host | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), [BRIEF.md §2](BRIEF.md) | 2026-12-16 | Source builds (`npm run build`); M2 shell/settings working | Unit 58/58 passed; Electron E2E 8/8 passed under Xvfb (M2); `npm run dev` window ready |
+| Zorin OS 18.2 (Ubuntu noble) x64 — development machine only | Not a release target; dev/test host | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), [BRIEF.md §2](BRIEF.md) | 2026-12-16 | Source builds (`npm run build`); M4 console/files/config/delete working | Unit, integration and Electron E2E passed under Xvfb (M4 counts in `STATUS.md`); `npm run dev` window ready |
 
 ## Minecraft Java Edition server metadata (verified 2026-12-18)
 
@@ -47,6 +47,16 @@ Checked with read-only HTTPS requests from the development host on 2026-12-18.
 Windows-specific items: Windows Java vendor folder discovery, Windows process-tree termination (`taskkill /pid <pid> /T /F`), Windows paths and native file picker are implemented as platform logic but **NOT VERIFIED** on this Linux host.
 | Bedrock Dedicated Server | P1 (M8; Windows only in scope; Ubuntu mentioned in ROADMAP) | To verify official support and terms in M8 | [BRIEF.md §2](BRIEF.md), [ROADMAP.md M8](ROADMAP.md), 2026-12-16 | NOT IMPLEMENTED |
 | Bedrock on Ubuntu | P2 | To verify in P2 | [BRIEF.md §2](BRIEF.md), 2026-12-16 | NOT IMPLEMENTED |
+
+## M4 feature compatibility (2026-12-18)
+
+| Feature | Behavior / limits | Linux status (Zorin OS 18.2 x64) | Windows status |
+| --- | --- | --- | --- |
+| Console | 2000-line per-server ring buffer in main; ISO timestamps stored, local `HH:mm:ss` shown/exported; `stdout`/`stderr`/`system` streams; command input enabled only when `running`; Clear view is UI-only; export via native Save dialog default `<server>-console-<timestamp>.log` in `settings.downloadDirectory` | IMPLEMENTED AND VERIFIED (unit console-hub 6/6, integration console-routing 1/1 with two real Java fixtures, E2E server-console 1/1, real official-server E2E console history/command `list`); native Save dialog handler unit-tested, dialog clicks NOT VERIFIED automatically | NOT VERIFIED |
+| File manager | Browse/read/save allowed text types `.txt .properties .json .yml .yaml .conf .cfg .log .mcfunction .md` (max 256 KiB), max 2000 listed entries; delete single files or empty folders only with confirmation (`confirmed: true`); non-empty folders refused; no create/rename/upload/download/move; `server.jar`, `eula.txt`, `server.properties` protected (`server.properties` points to Configuration tab); symlinks listed but not openable/deletable; traversal/absolute paths rejected | IMPLEMENTED AND VERIFIED (unit path-safety 15/15, integration file-service 12/12, E2E file-manager 1/1 incl. forged IPC and outside files intact, real official-server E2E edit/save/delete) | NOT VERIFIED (Windows device/UNC rules unit-tested only) |
+| Configuration editor | 10 known keys (`server-port`, `max-players`, `gamemode`, `difficulty`, `level-name`, `motd`, `online-mode`, `pvp`, `view-distance`, `white-list`); preserves comments, unknown keys, order and CRLF; invalid-configuration banner with line numbers; Save disabled on invalid values, structural errors (malformed line, duplicate key) or missing file; main blocks save unless status is `stopped` or `crashed`; atomic write, 256 KiB limit, symlink/invalid UTF-8 rejected | IMPLEMENTED AND VERIFIED (unit server-properties 11/11, integration 3/3, E2E config-editor 1/1, real official-server E2E load/save and running block) | NOT VERIFIED |
+| Safe server deletion | Allowed only when `stopped`/`crashed` (main-enforced); explicit choice remove-only vs delete directory; remove-only one confirmation; delete-files requires exact typed server name and shows full path; strict path safety (registered directory only, non-symlink, `realpath` equality, refuses root/home/ancestors/system/default server, download and userData directories and root children); symlinks unlinked not followed; missing directory removes entry and reports it | IMPLEMENTED AND VERIFIED (unit delete-server 10/10, store 9/9, lifecycle 8/8; integration delete-server 5/5, lifecycle 5/5; E2E delete-server 1/1; real official-server E2E delete dialog cancel) | NOT VERIFIED |
+| Open server directory | Validates registered server id and existing directory, then calls `shell.openPath` in main | Handler unit-tested with injected shell; E2E checks button and unknown-id rejection; real OS file-manager opening NOT VERIFIED automatically | NOT VERIFIED |
 
 ## Runtime and tooling versions on the development host
 | Component | Observed value | Source | Date | Status |
