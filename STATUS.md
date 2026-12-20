@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M6 — Security review and test hardening (P0). **IN PROGRESS** on branch `milestone/m6-security-hardening` (branched from `main` at tag `m5-done`, `30b5bb2`). Approved plan (15 steps) with owner answers Q1–Q6 (2026-12-20).
-- **Current step:** M6 Steps 1–13 complete: threat model, audits, hardening code and tests, full P0 verification suite passed (Step 12) and documentation synced (Step 13). Next: Step 14 write the M6 final report and commit, then Step 15 STOP for owner verification and independent review.
-- **Next step:** M6 final report and commit on `milestone/m6-security-hardening`; then STOP for owner verification and independent review (no merge, no `m6-done` tag).
+- **Current step:** M6 Steps 1–15 complete on `milestone/m6-security-hardening` (committed, full P0 suite passed, M6 final report at the end of this file). **STOPPED** for owner verification and independent review.
+- **Next step:** Owner verification and independent review of M6 on `milestone/m6-security-hardening`. Do NOT merge to `main` and do NOT tag `m6-done` until both pass. Then start M7 (Windows installer and CI) per `ROADMAP.md`.
 - **M5:** CLOSED on `main` (tag `m5-done`, `30b5bb2`, owner verified + independent review passed). Branch `milestone/m5-backups-monitoring` merged into `main` with `git merge --no-ff` and tagged `m5-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Owner manual verification on 2026-12-18 and owner visual re-check on 2026-12-19 passed on Zorin OS 18.2 x64; independent review passed after review fixes `fda2c7b`; owner verification polish in `ae5d4e1`. Merged into `main` with `git merge --no-ff` and tagged `m4-done`.
@@ -34,8 +34,8 @@
 - [x] Step 11: Unit/integration/E2E test hardening: added non-main-frame rejection and busy-gate tests (`tests/unit/ipc.test.ts`, `tests/integration/backup-concurrency.test.ts`), symlink/`O_NOFOLLOW` tests (`tests/unit/backup-archive.test.ts`, `tests/integration/backup-service.test.ts`, `tests/integration/download.test.ts`), `server.jar` symlink refusal and output-bound tests (`tests/unit/lifecycle.test.ts`); existing E2E suite covers real main-frame IPC, backup/download lifecycle and official-server flow.
 - [x] Step 12: Full automated P0 suite passed (2026-12-20, Zorin OS 18.2 x64 under Xvfb, project-local Node v24.24.0 / npm 11.21.3): `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` 22 files **220/220**; `npm run test:integration` 12 files **58/58**; `npm run build` exit 0 (48 modules); `xvfb-run -a npm run test:e2e` **21/21** in 1.2m (`real-java-server` 40.5s); `npm audit --omit=dev --json` exit 0 (0 vulnerabilities); `npm audit --json` exit 0 (0 vulnerabilities); preload `require(` check on `src/preload/index.ts` (only comment line 3) and `dist/preload/index.js` (only comment line 5 + `const electron_1 = require("electron");` line 6); `grep -rn "shell: true" src` none; `ipcMain.handle` 29 = `isTrustedSender(event)` 29; leftover Java check: no test Java processes (only pre-existing user process PID 1671 Fabric server in `/home/enea/Minecraft/Server`, started 2026-12-19 15:16, not started by tests and not touched); `git diff --check` exit 0; `git diff main..HEAD -- package.json package-lock.json` empty.
 - [x] Step 13: Documentation synchronized: `docs/THREAT_MODEL.md`, `docs/SECURITY_AUDIT_M6.md`, `THIRD-PARTY-NOTICES` (draft, `esutils@2.0.3` and count wording corrected and script-checked against `package-lock.json`), `RISKS.md` (R-003, R-004, R-007, R-012, R-016, R-018, R-020, R-021, residual risks), `docs/ARCHITECTURE.md` (console export `writeFile` wording per Q4, M6 hardening, updated known limitations), `COMPATIBILITY.md` (M6 compatibility table), `DECISIONS.md` (M6 implementation notes); no new skill installed (only `.agents/skills/playwright-best-practices`, unchanged `skills-lock.json`).
-- [ ] Step 14: M6 final report and commit on milestone branch.
-- [ ] Step 15: Stop for owner verification and independent review (no merge, no tag).
+- [x] Step 14: M6 final report written below (AGENT_RULES §11) and committed on `milestone/m6-security-hardening` (commit `368b3c2` plus this final-report commit; code/doc commits `ca0e0cb`, `c328f44`, `6351160`, `0a81c9e`, `ec1dce0`; Step 1 commit `f8bd34a`).
+- [x] Step 15: **STOPPED** for owner verification and independent review (not merged to `main`, no tag `m6-done`).
 
 ## M5 approved plan — owner answers applied
 - Q1: `.tar.gz` with Node built-ins only; SHA-256 per-file manifest; archive integrity verified before reporting success and before restoring; strict extraction path-safety (no `..`, absolute paths, symlinks/hardlinks/special files, archive bombs).
@@ -573,3 +573,63 @@ Owner visual feedback on the Light-theme screenshots: the metric tiles look bett
 - **Minor non-blocking note for M6 security review:** `backups:delete` does not check `isServerBusy` during an active restore. If a backup is deleted concurrently during a restore, the restore fails safely with `io`.
 - **Windows-specific behavior remains NOT VERIFIED** on this Linux host: Windows paths, archive/backup behavior, process metrics, window hide/minimize/restore events, and Windows UI.
 - **Next milestone:** **M6 — Security review and test hardening (P0)** per `ROADMAP.md`, to start in a new session (Plan mode first).
+
+---
+
+# M6 Final Report (AGENT_RULES §11)
+
+Date: 2026-12-20. Branch: `milestone/m6-security-hardening` (from `main` at tag `m5-done`, `30b5bb2`). Not merged to `main`; not tagged. **STOPPED** for owner verification and independent review.
+
+## 1. Features and labels
+- Threat model for the P0 application (`docs/THREAT_MODEL.md`: components/trust boundaries, assets, threats T1–T16, controls, accepted residual risks, out-of-scope/NOT VERIFIED): **IMPLEMENTED AND VERIFIED** (review document; referenced by audit, risks and architecture docs).
+- IPC main-frame identity check (`event.senderFrame === trusted.mainFrame`) and busy gates for `backups:delete` (owner Q1), `files:save`, `files:delete` (`busy` error code + i18n): **IMPLEMENTED AND VERIFIED** on Linux (unit `ipc` 38/38, integration `backup-concurrency` 1/1, full E2E 21/21 with real main-frame IPC); Windows **NOT VERIFIED**.
+- Backup source/config/archive reads via `open(O_RDONLY | O_NOFOLLOW)` + `fstat` regular-file checks and bounded reads (`archive.ts`, `tar.ts`, `backup-service.ts`): **IMPLEMENTED AND VERIFIED** on Linux (unit `backup-archive` 8/8, integration `backup-service` 6/6, backups E2E); Windows `O_NOFOLLOW` fallback **NOT VERIFIED**.
+- `server.jar` regular non-symlink check via `lstat` before start/restart (`lifecycle.ts`): **IMPLEMENTED AND VERIFIED** on Linux (unit `lifecycle` 9/9, lifecycle integration and E2E); Windows **NOT VERIFIED**.
+- Download `.part` opened with `O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW` (0600), symlink/non-regular refused, stale regular removed, `write` + `sync`, handle closed before rename (`download.ts`): **IMPLEMENTED AND VERIFIED** on Linux (integration `download` 8/8, real official 26.4.1 server E2E); Windows **NOT VERIFIED**.
+- Console output line bound (16,384 chars with `[truncated]` marker and overflow flush for newline-less output; 100-line tail; 2000-line main ring buffer): **IMPLEMENTED AND VERIFIED** on Linux (unit `lifecycle` 9/9, E2E 21/21); Windows **NOT VERIFIED**.
+- Dependency vulnerability audit (`npm audit --omit=dev --json` and `npm audit --json`, 2026-12-20): **IMPLEMENTED AND VERIFIED** — both exit 0 with 0 vulnerabilities; `package.json`/`package-lock.json` unchanged; no `npm audit fix` (owner Q5).
+- License audit and `THIRD-PARTY-NOTICES` draft (no extension; Sections A runtime/redistributed incl. Electron and B dev/build-only; exact versions/licenses; MIT and Electron texts; Electron `LICENSES.chromium.html` must ship with M7 packages; MPL-2.0 `lightningcss` kept build-only per Q2; installed-vs-lock count explanation): **IMPLEMENTED AND VERIFIED** for the inventory (script-checked against `package-lock.json`); packaged notices/Chromium file **NOT VERIFIED** (M7/M10).
+- Documentation sync (`docs/ARCHITECTURE.md` console export `writeFile` wording per Q4 and M6 notes/limitations; `RISKS.md` R-003/R-004/R-007/R-012/R-016/R-018/R-020/R-021 + residual risks; `COMPATIBILITY.md` M6 table; `DECISIONS.md` M6 notes; `docs/SECURITY_AUDIT_M6.md` findings/triage): **IMPLEMENTED AND VERIFIED** (diff-checked).
+- Test hardening (regression tests for every fixed finding): **IMPLEMENTED AND VERIFIED** (unit 22 files 220/220, integration 12 files 58/58, E2E 21/21).
+- Triage result: 0 High/critical open; F-01..F-07 fixed; F-08 fixed in docs; accepted residual risks documented (SHA-1 per Q6, metadata body read, `userData` reads, install target `stat`, `java:validate`, dev CSP, console export); Electron/Chromium notices packaging and unsigned installer carried to M7/M10.
+
+## 2. Files created or modified and commit hashes
+Created: `docs/THREAT_MODEL.md`, `docs/SECURITY_AUDIT_M6.md`, `THIRD-PARTY-NOTICES`.
+Modified: `src/main/ipc.ts`, `src/shared/file-manager.ts`, `src/renderer/src/i18n/en.json`, `src/modules/backups/{archive,tar,backup-service}.ts`, `src/modules/server-management/{lifecycle,download}.ts`; tests `tests/unit/{ipc,backup-archive,lifecycle}.test.ts`, `tests/integration/{backup-concurrency,backup-service,download}.test.ts`; docs `docs/ARCHITECTURE.md`, `RISKS.md`, `COMPATIBILITY.md`, `DECISIONS.md`, `STATUS.md`. No new dependencies; no new skills; `.agents/skills/playwright-best-practices` and `skills-lock.json` unchanged.
+Commits on `milestone/m6-security-hardening`:
+- `f8bd34a` docs(m6): record approved plan, owner answers and ADR-022 (Step 1)
+- `ca0e0cb` docs(m6): add P0 threat model (Step 2)
+- `c328f44` fix(m6): harden IPC sender check and busy gates (Step 3)
+- `6351160` fix(m6): harden backup source and archive reads (Step 4)
+- `0a81c9e` fix(m6): harden server start, output bounds and download part file (Steps 5–6)
+- `ec1dce0` docs(m6): add third-party notices draft, security audit and status (Steps 7–11 + docs sync)
+- `368b3c2` docs(m6): record full verification and documentation sync (Steps 12–13)
+- final commit: tick Steps 14–15 and add this M6 final report.
+
+## 3. Exact test commands and results; environment
+Environment: Zorin OS 18.2 (Ubuntu noble) x64, headless under Xvfb; project-local Node v24.24.0 / npm 11.21.3 (PATH prefix `/home/enea/progetti/cubidock/.tooling/node/bin`); Electron 45.7.0; Playwright 1.66; OpenJDK 25.0.5.1 and 21. E2E runs use isolated temporary `XDG_CONFIG_HOME`/`APPDATA` and `chromiumSandbox: true`.
+- `npm run lint` → exit 0.
+- `npm run typecheck` → exit 0.
+- `npm test` → exit 0, **22 files, 220/220 tests passed** (`backup-archive` 8, `ipc` 38, `lifecycle` 9, `monitoring` 12, `activity-log` 4, `preload-contract` 3, plus M1–M4 suites).
+- `npm run test:integration` → exit 0, **12 files, 58/58 tests passed** (`download` 8, `backup-service` 6, `backup-concurrency` 1, `file-service` 12, `lifecycle` 5, plus M1–M5 suites).
+- `npm run build` → exit 0 (48 modules).
+- `xvfb-run -a npm run test:e2e` → exit 0, **21/21 passed in 1.2m** (`real-java-server` 40.5s).
+- `npm audit --omit=dev --json` → exit 0, **0 vulnerabilities** (0 info/low/moderate/high/critical).
+- `npm audit --json` → exit 0, **0 vulnerabilities** (0 info/low/moderate/high/critical).
+- Preload `require(` check: `src/preload/index.ts` → only comment line 3; `dist/preload/index.js` → only comment line 5 and `const electron_1 = require("electron");` line 6.
+- `grep -rn "shell: true" src` → no matches (exit 1).
+- IPC count: `ipcMain.handle` 29 = `isTrustedSender(event)` 29.
+- Leftover Java check after the suite: no test Java processes. `pgrep -af java` shows only a pre-existing user process (PID 1671, Fabric server in `/home/enea/Minecraft/Server`, started 2026-12-19 15:16), which was not started by the tests and was not touched.
+- `git diff --check` → exit 0; `git diff main..HEAD -- package.json package-lock.json` → empty; working tree clean after final commit.
+
+## 4. Known bugs and limitations; features not implemented
+- Known bugs: no known critical defects; 0 open High findings.
+- **NOT VERIFIED:** Windows-specific behavior (paths, `O_NOFOLLOW` fallback, symlink/device/UNC rules, `taskkill` tree kill, Java vendor folders, process metrics, visibility events, dialogs, screens) on this Linux host; Windows installer packaging and code signing (M7); automated native Save/Open dialog clicks; packaging of `THIRD-PARTY-NOTICES` together with Electron's `LICENSES.chromium.html` (M7/M10).
+- Accepted residual risks (documented in `docs/THREAT_MODEL.md` and `RISKS.md`): Mojang SHA-1 verification (owner Q6; HTTPS + exact host allowlist + `redirect: 'error'` + size checks), metadata body read with `arrayBuffer()` after Content-Length check/cap, `userData` files read with `readFile` then strictly validated, install target directory `stat` follows a user-selected directory symlink, `java:validate` runs the user-chosen executable with `-version` (M3 Q3), dev-only CSP `'unsafe-inline'` + Vite loopback WebSocket, console export uses `writeFile` with overwrite confirmation by the native Save dialog (owner Q4).
+- `lightningcss` MPL-2.0 kept as dev/build-only dependency (owner Q2); license inventory is a technical record, not legal advice. Full license texts for all packages and final redistribution notices are M7/M10 work.
+- Features not implemented in M6 (by design): no new user-facing features, no dependency or version changes, no new skills, no P1 features (Bedrock M8, Networking/update check M9), no installer/CI (M7).
+
+## 5. Questions for owner; proposed next milestone and risks
+- No blocking product questions. Owner verification and independent review are requested for `milestone/m6-security-hardening`. Do not merge to `main` and do not tag `m6-done` until both pass.
+- Suggested owner check: review `docs/SECURITY_AUDIT_M6.md`, `docs/THREAT_MODEL.md`, `THIRD-PARTY-NOTICES`, `RISKS.md` and the diff; confirm Q1–Q6 are reflected (busy gate for `backups:delete`, MPL-2.0 `lightningcss` note, notices format/Chromium file requirement, console export `writeFile` wording, no package changes, SHA-1 residual risk). No UI changes were made in M6, so no visual re-check is expected; an optional smoke test on Linux can confirm normal create/start/backup/restore flows (E2E already covers them).
+- Proposed next milestone after acceptance: **M7 — Windows installer and CI (P0)** per `ROADMAP.md`. Main risks: Windows-specific behavior is still not verified anywhere (needs a real Windows host or explicit NOT VERIFIED marking); unsigned installer (R-008); packaging `THIRD-PARTY-NOTICES` and Electron's `LICENSES.chromium.html` must be verified in the artifact; adding `electron-builder` requires owner-approved dependency/license audit and no `npm audit fix`; CI must not add unpinned dependencies or secrets.
