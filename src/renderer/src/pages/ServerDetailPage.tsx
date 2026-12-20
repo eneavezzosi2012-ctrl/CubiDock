@@ -5,6 +5,7 @@ import { ServerBackupsPanel } from '../components/ServerBackupsPanel';
 import { ServerConfigTab } from '../components/ServerConfigTab';
 import { ServerConsole } from '../components/ServerConsole';
 import { ServerFilesTab } from '../components/ServerFilesTab';
+import { ServerMetricTiles } from '../components/ServerMetricTiles';
 import { formatBytes, formatDuration, formatPlayers } from '../format';
 import { t } from '../i18n';
 import { useMonitoring } from '../useMonitoring';
@@ -114,12 +115,13 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
     state.statuses[server.id] ?? stoppedSnapshot(server.id);
   const serverMetrics = monitoring?.servers.find((item) => item.serverId === server.id);
   const isRunning = snapshot.status === 'running';
-  const memoryText = formatBytes(isRunning ? (serverMetrics?.processMemoryBytes ?? null) : null);
-  const uptimeText = formatDuration(isRunning ? (serverMetrics?.uptimeSeconds ?? null) : null);
-  const playersText = formatPlayers(
-    isRunning ? (serverMetrics?.playersOnline ?? null) : null,
-    isRunning ? (serverMetrics?.playersMax ?? null) : null,
-  );
+  const memoryValue = isRunning ? (serverMetrics?.processMemoryBytes ?? null) : null;
+  const uptimeValue = isRunning ? (serverMetrics?.uptimeSeconds ?? null) : null;
+  const playersOnline = isRunning ? (serverMetrics?.playersOnline ?? null) : null;
+  const playersMax = isRunning ? (serverMetrics?.playersMax ?? null) : null;
+  const memoryText = formatBytes(memoryValue);
+  const uptimeText = formatDuration(uptimeValue);
+  const playersText = formatPlayers(playersOnline, playersMax);
   const canDelete = snapshot.status === 'stopped' || snapshot.status === 'crashed';
   const canStart = !pending && (snapshot.status === 'stopped' || snapshot.status === 'crashed');
   const canStop = !pending && (snapshot.status === 'running' || snapshot.status === 'starting');
@@ -140,24 +142,26 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
         </span>
       </div>
       <p className="help-text detail-summary">
-        {t('servers.editionJava')} · {t('servers.version', { version: server.versionId })} ·{' '}
+        {t('servers.editionJava')} · {t('servers.version', { version: server.versionId })}
+      </p>
+      <p className="help-text detail-summary">
         {t('servers.localAddress', { port: server.port })}
       </p>
       <p className="help-text detail-summary">{t('servers.directory', { path: server.directory })}</p>
-      <div className="monitor-metrics" data-testid="server-monitoring">
-        <span className="monitor-metric">
-          {t('monitoring.server.memory')}:{' '}
-          <strong data-testid="server-detail-memory">{memoryText}</strong>
-        </span>
-        <span className="monitor-metric">
-          {t('monitoring.server.uptime')}:{' '}
-          <strong data-testid="server-detail-uptime">{uptimeText}</strong>
-        </span>
-        <span className="monitor-metric">
-          {t('monitoring.server.players')}:{' '}
-          <strong data-testid="server-detail-players">{playersText}</strong>
-        </span>
-      </div>
+      <ServerMetricTiles
+        memoryText={memoryText}
+        uptimeText={uptimeText}
+        playersText={playersText}
+        memoryUnavailable={memoryValue === null}
+        uptimeUnavailable={uptimeValue === null}
+        playersUnavailable={playersOnline === null || playersMax === null}
+        testIds={{
+          memory: 'server-detail-memory',
+          uptime: 'server-detail-uptime',
+          players: 'server-detail-players',
+        }}
+        containerTestId="server-monitoring"
+      />
       {snapshot.status === 'crashed' && snapshot.lastError !== null && (
         <p className="field-error" role="alert">
           {snapshot.lastError}

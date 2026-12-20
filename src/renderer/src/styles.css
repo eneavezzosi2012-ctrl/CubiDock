@@ -886,19 +886,49 @@ button:disabled {
   font-weight: 600;
 }
 
-.monitor-metrics {
+.metric-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin: 0.65rem 0 0.35rem;
+  max-width: 460px;
+}
+
+.metric-tile {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 1.5rem;
-  margin: 0.5rem 0;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  padding: 0.4rem 0.55rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 
-.monitor-metric {
-  font-size: 0.9rem;
+.metric-tile-label {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.monitor-line {
-  margin-top: 0.2rem;
+.metric-tile-value {
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.metric-tile-value.is-unavailable {
+  color: var(--text-muted);
+  font-weight: 500;
 }
 
 .backups-panel {

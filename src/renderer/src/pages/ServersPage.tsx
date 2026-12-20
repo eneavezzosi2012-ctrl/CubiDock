@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ServerRuntimeSnapshot } from '../../../shared/server-runtime';
+import { ServerMetricTiles } from '../components/ServerMetricTiles';
 import { formatBytes, formatDuration, formatPlayers } from '../format';
 import { t } from '../i18n';
 import { useMonitoring } from '../useMonitoring';
@@ -91,16 +92,13 @@ export function ServersPage() {
                 const canRestart = !isPending && snapshot.status === 'running';
                 const metrics = monitoring?.servers.find((item) => item.serverId === server.id);
                 const isRunning = snapshot.status === 'running';
-                const memoryText = formatBytes(
-                  isRunning ? (metrics?.processMemoryBytes ?? null) : null,
-                );
-                const uptimeText = formatDuration(
-                  isRunning ? (metrics?.uptimeSeconds ?? null) : null,
-                );
-                const playersText = formatPlayers(
-                  isRunning ? (metrics?.playersOnline ?? null) : null,
-                  isRunning ? (metrics?.playersMax ?? null) : null,
-                );
+                const memoryValue = isRunning ? (metrics?.processMemoryBytes ?? null) : null;
+                const uptimeValue = isRunning ? (metrics?.uptimeSeconds ?? null) : null;
+                const playersOnline = isRunning ? (metrics?.playersOnline ?? null) : null;
+                const playersMax = isRunning ? (metrics?.playersMax ?? null) : null;
+                const memoryText = formatBytes(memoryValue);
+                const uptimeText = formatDuration(uptimeValue);
+                const playersText = formatPlayers(playersOnline, playersMax);
                 return (
                   <article className="server-card" key={server.id} aria-labelledby={`server-${server.id}`}>
                     <div className="server-card-header">
@@ -117,14 +115,19 @@ export function ServersPage() {
                     </p>
                     <p className="help-text">{t('servers.localAddress', { port: server.port })}</p>
                     <p className="help-text">{t('servers.directory', { path: server.directory })}</p>
-                    <p className="help-text monitor-line">
-                      {t('monitoring.server.memory')}:{' '}
-                      <span data-testid={`server-memory-${server.id}`}>{memoryText}</span> ·{' '}
-                      {t('monitoring.server.uptime')}:{' '}
-                      <span data-testid={`server-uptime-${server.id}`}>{uptimeText}</span> ·{' '}
-                      {t('monitoring.server.players')}:{' '}
-                      <span data-testid={`server-players-${server.id}`}>{playersText}</span>
-                    </p>
+                    <ServerMetricTiles
+                      memoryText={memoryText}
+                      uptimeText={uptimeText}
+                      playersText={playersText}
+                      memoryUnavailable={memoryValue === null}
+                      uptimeUnavailable={uptimeValue === null}
+                      playersUnavailable={playersOnline === null || playersMax === null}
+                      testIds={{
+                        memory: `server-memory-${server.id}`,
+                        uptime: `server-uptime-${server.id}`,
+                        players: `server-players-${server.id}`,
+                      }}
+                    />
                     {snapshot.status === 'crashed' && snapshot.lastError !== null && (
                       <p className="field-error" role="alert">
                         {snapshot.lastError}
