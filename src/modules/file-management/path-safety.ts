@@ -93,6 +93,32 @@ export function isPathInside(root: string, candidate: string): boolean {
   return candidate.startsWith(prefix);
 }
 
+/**
+ * Checks every path component without following links. Windows realpath()
+ * expands 8.3 short names (for example RUNNER~1) as well as symlinks, so a
+ * plain string comparison would reject valid short-path directories.
+ */
+export async function hasSymlinkPathComponent(target: string): Promise<boolean> {
+  const resolved = path.resolve(target);
+  const root = path.parse(resolved).root;
+  if (resolved === root) {
+    return false;
+  }
+  const segments = resolved
+    .slice(root.length)
+    .split(path.sep)
+    .filter((segment) => segment.length > 0);
+  let current = root;
+  for (const segment of segments) {
+    current = path.join(current, segment);
+    const info = await lstat(current);
+    if (info.isSymbolicLink()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export interface ResolveSafePathOptions {
   allowRoot?: boolean;
   platform: PathPlatform;
@@ -125,7 +151,18 @@ export async function resolveSafePath(
   } catch {
     return { ok: false, error: { code: 'io' } };
   }
-  if (!samePath(rootReal, path.resolve(root), options.platform)) {
+  if (options.platform === 'win32') {
+    let hasSymlink: boolean;
+    try {
+      hasSymlink = await hasSymlinkPathComponent(root);
+    } catch {
+      return { ok: false, error: { code: 'io' } };
+    }
+    if (hasSymlink) {
+      // A symlink in an ancestor path must not redirect access outside the registered directory.
+      return { ok: false, error: { code: 'symlink' } };
+    }
+  } else if (!samePath(rootReal, path.resolve(root), options.platform)) {
     // A symlink in an ancestor path must not redirect access outside the registered directory.
     return { ok: false, error: { code: 'symlink' } };
   }

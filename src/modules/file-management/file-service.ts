@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { constants } from 'node:fs';
 import { lstat, open, readdir, rename, rmdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -20,6 +19,7 @@ import {
 } from '../../shared/file-manager';
 import type { PathPlatform } from '../../shared/settings';
 import { resolveSafePath } from './path-safety';
+import { openRegularFileNoFollow } from './regular-file';
 
 export interface FileServiceOptions {
   platform: PathPlatform;
@@ -170,22 +170,22 @@ export async function readTextFile(
   if (precheck !== null) {
     return fail(precheck);
   }
-  let handle;
-  try {
-    // O_NOFOLLOW closes the race where the target is swapped for a symlink.
-    const noFollow = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
-    handle = await open(resolved.absolute, constants.O_RDONLY | noFollow);
-  } catch (error) {
-    if (isErrnoCode(error, 'ELOOP')) {
+  const opened = await openRegularFileNoFollow(resolved.absolute);
+  if (!opened.ok) {
+    if (opened.reason === 'symlink') {
       return fail('symlink');
     }
-    if (isErrnoCode(error, 'ENOENT')) {
+    if (opened.reason === 'not_regular') {
+      return fail('not_file');
+    }
+    if (opened.reason === 'not_found') {
       return fail('not_found');
     }
     return fail('io');
   }
+  const handle = opened.handle;
   try {
-    const info = await handle.stat();
+    const info = opened.stat;
     const postcheck = checkReadableFile(resolved.absolute, info);
     if (postcheck !== null) {
       return fail(postcheck);

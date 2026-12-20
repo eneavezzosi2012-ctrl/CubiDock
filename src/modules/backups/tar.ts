@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { constants, createWriteStream } from 'node:fs';
-import { open, rename, unlink } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { rename, unlink } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
@@ -14,6 +14,7 @@ import {
 } from '../../shared/backups';
 import type { PathPlatform } from '../../shared/settings';
 import { validateRelativePath } from '../file-management/path-safety';
+import { openRegularFileNoFollow } from '../file-management/regular-file';
 
 const TAR_BLOCK_SIZE = 512;
 const MAX_PAX_BYTES = 65_536;
@@ -248,31 +249,18 @@ async function* tarChunks(entries: ArchiveSourceEntry[]): AsyncGenerator<Buffer>
     if (entry.sourcePath === undefined) {
       throw new ArchiveError('io', 'missing source file path');
     }
-    const noFollow = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
-    let sourceHandle;
-    try {
-      // O_NOFOLLOW closes the race where a source path is swapped for a symlink.
-      sourceHandle = await open(entry.sourcePath, constants.O_RDONLY | noFollow);
-    } catch (error) {
-      const code =
-        typeof error === 'object' && error !== null && 'code' in error
-          ? String((error as { code?: unknown }).code)
-          : '';
-      if (code === 'ELOOP') {
+    const opened = await openRegularFileNoFollow(entry.sourcePath);
+    if (!opened.ok) {
+      if (opened.reason === 'symlink') {
         throw new ArchiveError('unsupported_entry', 'symbolic links cannot be archived');
+      }
+      if (opened.reason === 'not_regular') {
+        throw new ArchiveError('unsupported_entry', 'only regular files can be archived');
       }
       throw new ArchiveError('io', 'source file could not be opened');
     }
+    const sourceHandle = opened.handle;
     try {
-      let info;
-      try {
-        info = await sourceHandle.stat();
-      } catch {
-        throw new ArchiveError('io', 'source file could not be read');
-      }
-      if (!info.isFile()) {
-        throw new ArchiveError('unsupported_entry', 'only regular files can be archived');
-      }
       let written = 0;
       const buffer = Buffer.allocUnsafe(64 * 1024);
       for (;;) {
@@ -589,14 +577,11 @@ export async function readTarGzArchive(
   visitor: TarVisitor,
   options: ReadTarOptions = {},
 ): Promise<void> {
-  const noFollow = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
-  let archiveHandle;
-  try {
-    // O_NOFOLLOW closes the race where the archive path is swapped for a symlink.
-    archiveHandle = await open(archivePath, constants.O_RDONLY | noFollow);
-  } catch {
+  const opened = await openRegularFileNoFollow(archivePath);
+  if (!opened.ok) {
     throw new ArchiveError('io', 'archive could not be opened');
   }
+  const archiveHandle = opened.handle;
   const fileStream = archiveHandle.createReadStream({ autoClose: true });
   const gunzip = createGunzip();
   fileStream.on('error', (error: Error) => {

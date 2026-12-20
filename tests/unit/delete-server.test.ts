@@ -7,9 +7,15 @@ import type { ServerRuntime } from '../../src/modules/server-management/lifecycl
 import { createServerStore } from '../../src/modules/server-management/server-store';
 import type { ServerRecordV1 } from '../../src/shared/server-registry';
 import type { ServerStatus } from '../../src/shared/server-runtime';
+import type { PathPlatform } from '../../src/shared/settings';
 
 const SERVER_ID = '123e4567-e89b-12d3-a456-426614174000';
 const OTHER_ID = '223e4567-e89b-12d3-a456-426614174000';
+const PLATFORM: PathPlatform = process.platform === 'win32' ? 'win32' : 'posix';
+const TEST_JAVA_PATH =
+  PLATFORM === 'win32' ? 'C:\\Program Files\\Java\\bin\\java.exe' : '/usr/bin/java';
+const UNUSED_SERVER_DIR = path.join(os.tmpdir(), 'cubidock-unused', 'server');
+const UNUSED_OTHER_DIR = path.join(os.tmpdir(), 'cubidock-unused', 'other');
 const tempDirs: string[] = [];
 
 async function makeTempDir(prefix: string): Promise<string> {
@@ -25,8 +31,8 @@ function makeRecord(overrides: Partial<ServerRecordV1> = {}): ServerRecordV1 {
     edition: 'java',
     versionId: '26.4.1',
     versionType: 'release',
-    directory: '/tmp/cubidock-unused/server',
-    javaExecutablePath: '/usr/bin/java',
+    directory: UNUSED_SERVER_DIR,
+    javaExecutablePath: TEST_JAVA_PATH,
     ramMinMb: 256,
     ramMaxMb: 256,
     maxPlayers: 20,
@@ -82,7 +88,7 @@ afterEach(async () => {
 describe('server store remove', () => {
   it('removes a record persistently, reports not_found and allows re-adding', async () => {
     const dir = await makeTempDir('cubidock-store-remove-');
-    const store = createServerStore({ directory: dir, platform: 'posix' });
+    const store = createServerStore({ directory: dir, platform: PLATFORM });
     const added = await store.add(makeRecord());
     expect(added.ok).toBe(true);
     const removed = await store.remove(SERVER_ID);
@@ -92,20 +98,20 @@ describe('server store remove', () => {
       ok: false,
       error: { code: 'not_found' },
     });
-    const reopened = createServerStore({ directory: dir, platform: 'posix' });
+    const reopened = createServerStore({ directory: dir, platform: PLATFORM });
     expect(await reopened.list()).toEqual([]);
     expect((await reopened.add(makeRecord())).ok).toBe(true);
   });
 
   it('does not remove other servers', async () => {
     const dir = await makeTempDir('cubidock-store-remove-other-');
-    const store = createServerStore({ directory: dir, platform: 'posix' });
+    const store = createServerStore({ directory: dir, platform: PLATFORM });
     await store.add(makeRecord());
     await store.add(
       makeRecord({
         id: OTHER_ID,
         name: 'Other',
-        directory: '/tmp/cubidock-unused/other',
+        directory: UNUSED_OTHER_DIR,
         port: 25566,
       }),
     );
@@ -118,13 +124,13 @@ describe('deleteServer validation and gates', () => {
   it('requires a valid uuid, valid mode and confirmed=true', async () => {
     const configDir = await makeTempDir('cubidock-del-config-');
     const serverDir = await makeTempDir('cubidock-del-server-');
-    const store = createServerStore({ directory: configDir, platform: 'posix' });
+    const store = createServerStore({ directory: configDir, platform: PLATFORM });
     await store.add(makeRecord({ directory: serverDir }));
     const runtime = makeFakeRuntime();
     const base = {
       serverStore: store,
       runtime,
-      platform: 'posix' as const,
+      platform: PLATFORM,
       homeDir: await makeTempDir('cubidock-del-home-'),
     };
 
@@ -147,7 +153,7 @@ describe('deleteServer validation and gates', () => {
 
   it('returns not_found for an unknown or malformed-id server', async () => {
     const configDir = await makeTempDir('cubidock-del-config-');
-    const store = createServerStore({ directory: configDir, platform: 'posix' });
+    const store = createServerStore({ directory: configDir, platform: PLATFORM });
     const runtime = makeFakeRuntime();
     expect(
       await deleteServer({
@@ -156,7 +162,7 @@ describe('deleteServer validation and gates', () => {
         confirmed: true,
         serverStore: store,
         runtime,
-        platform: 'posix',
+        platform: PLATFORM,
       }),
     ).toEqual({ ok: false, error: { code: 'not_found' } });
   });
@@ -165,7 +171,7 @@ describe('deleteServer validation and gates', () => {
     const configDir = await makeTempDir('cubidock-del-config-');
     const serverDir = await makeTempDir('cubidock-del-server-');
     await writeFile(path.join(serverDir, 'notes.txt'), 'keep me', 'utf8');
-    const store = createServerStore({ directory: configDir, platform: 'posix' });
+    const store = createServerStore({ directory: configDir, platform: PLATFORM });
     await store.add(makeRecord({ directory: serverDir }));
     const runtime = makeFakeRuntime();
     const base = {
@@ -174,7 +180,7 @@ describe('deleteServer validation and gates', () => {
       confirmed: true,
       serverStore: store,
       runtime,
-      platform: 'posix' as const,
+      platform: PLATFORM,
       homeDir: await makeTempDir('cubidock-del-home-'),
     };
     for (const confirmName of [undefined, '', 'my server', 'My Server ', 'Wrong']) {
@@ -191,7 +197,7 @@ describe('deleteServer validation and gates', () => {
   it('blocks deletion while the server is starting, running or stopping', async () => {
     const configDir = await makeTempDir('cubidock-del-config-');
     const serverDir = await makeTempDir('cubidock-del-server-');
-    const store = createServerStore({ directory: configDir, platform: 'posix' });
+    const store = createServerStore({ directory: configDir, platform: PLATFORM });
     await store.add(makeRecord({ directory: serverDir }));
     const runtime = makeFakeRuntime();
     const homeDir = await makeTempDir('cubidock-del-home-');
@@ -205,7 +211,7 @@ describe('deleteServer validation and gates', () => {
           confirmName: 'My Server',
           serverStore: store,
           runtime,
-          platform: 'posix',
+          platform: PLATFORM,
           homeDir,
         });
         expect(result, `${status}:${mode}`).toEqual({
@@ -222,7 +228,7 @@ describe('deleteServer validation and gates', () => {
     const configDir = await makeTempDir('cubidock-del-config-');
     const serverDir = await makeTempDir('cubidock-del-server-');
     await writeFile(path.join(serverDir, 'notes.txt'), 'keep me', 'utf8');
-    const store = createServerStore({ directory: configDir, platform: 'posix' });
+    const store = createServerStore({ directory: configDir, platform: PLATFORM });
     await store.add(makeRecord({ directory: serverDir }));
     const runtime = makeFakeRuntime();
     const result = await deleteServer({
@@ -231,7 +237,7 @@ describe('deleteServer validation and gates', () => {
       confirmed: true,
       serverStore: store,
       runtime,
-      platform: 'posix',
+      platform: PLATFORM,
     });
     expect(result).toEqual({
       ok: true,
@@ -250,7 +256,7 @@ describe('deleteServer validation and gates', () => {
     await mkdir(path.join(serverDir, 'world'));
     await writeFile(path.join(serverDir, 'server.jar'), 'jar', 'utf8');
     await writeFile(path.join(serverDir, 'world', 'level.dat'), 'data', 'utf8');
-    const store = createServerStore({ directory: configDir, platform: 'posix' });
+    const store = createServerStore({ directory: configDir, platform: PLATFORM });
     await store.add(makeRecord({ directory: serverDir }));
     const runtime = makeFakeRuntime();
     const result = await deleteServer({
@@ -260,7 +266,7 @@ describe('deleteServer validation and gates', () => {
       confirmName: 'My Server',
       serverStore: store,
       runtime,
-      platform: 'posix',
+      platform: PLATFORM,
       homeDir: await makeTempDir('cubidock-del-home-'),
     });
     expect(result).toEqual({
@@ -284,7 +290,7 @@ describe('deleteServer validation and gates', () => {
     const configDir = await makeTempDir('cubidock-del-config-');
     const parent = await makeTempDir('cubidock-del-parent-');
     const missingDir = path.join(parent, 'gone');
-    const store = createServerStore({ directory: configDir, platform: 'posix' });
+    const store = createServerStore({ directory: configDir, platform: PLATFORM });
     await store.add(makeRecord({ directory: missingDir }));
     const runtime = makeFakeRuntime();
     const result = await deleteServer({
@@ -294,7 +300,7 @@ describe('deleteServer validation and gates', () => {
       confirmName: 'My Server',
       serverStore: store,
       runtime,
-      platform: 'posix',
+      platform: PLATFORM,
       homeDir: await makeTempDir('cubidock-del-home-'),
     });
     expect(result).toEqual({
@@ -313,7 +319,7 @@ describe('deleteServer validation and gates', () => {
     const serverDir = path.join(protectedRoot, 'servers', 'my-server');
     await mkdir(serverDir, { recursive: true });
     await writeFile(path.join(serverDir, 'notes.txt'), 'keep me', 'utf8');
-    const store = createServerStore({ directory: configDir, platform: 'posix' });
+    const store = createServerStore({ directory: configDir, platform: PLATFORM });
     const runtime = makeFakeRuntime();
 
     await store.add(makeRecord({ directory: homeDir }));
@@ -325,7 +331,7 @@ describe('deleteServer validation and gates', () => {
         confirmName: 'My Server',
         serverStore: store,
         runtime,
-        platform: 'posix',
+        platform: PLATFORM,
         homeDir,
         protectedDirectories: [configDir, protectedRoot],
       }),
@@ -342,7 +348,7 @@ describe('deleteServer validation and gates', () => {
         confirmName: 'Other',
         serverStore: store,
         runtime,
-        platform: 'posix',
+        platform: PLATFORM,
         homeDir,
         protectedDirectories: [configDir, protectedRoot],
       }),

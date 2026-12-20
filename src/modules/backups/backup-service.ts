@@ -1,5 +1,4 @@
-import { constants } from 'node:fs';
-import { mkdir, mkdtemp, lstat, open, readdir, rename, rm, stat, unlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, lstat, readdir, rename, rm, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import {
   BACKUP_CONFIG_FILE_NAMES,
@@ -22,6 +21,7 @@ import { parseServerProperties } from '../../shared/server-properties';
 import { validateWorldName } from '../../shared/servers';
 import type { PathPlatform, ValidationIssue } from '../../shared/settings';
 import { validateRelativePath } from '../file-management/path-safety';
+import { openRegularFileNoFollow } from '../file-management/regular-file';
 import {
   ArchiveError,
   extractBackupArchive,
@@ -125,39 +125,20 @@ async function resolveBackupsDirectory(serverDir: string, create: boolean): Prom
 
 async function readWorldDirectoryName(serverDir: string): Promise<string> {
   const propertiesPath = path.join(serverDir, 'server.properties');
-  let info;
-  try {
-    info = await lstat(propertiesPath);
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') {
+  const opened = await openRegularFileNoFollow(propertiesPath);
+  if (!opened.ok) {
+    if (opened.reason === 'not_found') {
       return 'world';
     }
-    throw new BackupFailure('io');
-  }
-  if (info.isSymbolicLink() || !info.isFile()) {
-    throw new BackupFailure('unsupported_file');
-  }
-  if (info.size > 1024 * 1024) {
-    throw new BackupFailure('unsupported_file');
-  }
-  const noFollow = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
-  let handle;
-  try {
-    // O_NOFOLLOW closes the race where server.properties is swapped for a symlink.
-    handle = await open(propertiesPath, constants.O_RDONLY | noFollow);
-  } catch (error) {
-    if (errorCode(error) === 'ELOOP') {
+    if (opened.reason === 'symlink' || opened.reason === 'not_regular') {
       throw new BackupFailure('unsupported_file');
     }
-    if (errorCode(error) === 'ENOENT') {
-      return 'world';
-    }
     throw new BackupFailure('io');
   }
+  const handle = opened.handle;
   let text: string;
   try {
-    const opened = await handle.stat();
-    if (!opened.isFile() || opened.size > 1024 * 1024) {
+    if (opened.stat.size > 1024 * 1024) {
       throw new BackupFailure('unsupported_file');
     }
     const buffer = await handle.readFile();

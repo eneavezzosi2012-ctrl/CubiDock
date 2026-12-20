@@ -27,11 +27,31 @@ import type {
   ServerRuntimeSnapshot,
 } from '../../src/shared/server-runtime';
 import type { JavaValidationResult } from '../../src/modules/java-runtime/detection';
+import type { PathPlatform } from '../../src/shared/settings';
 
-const DIR_DEFAULTS = {
-  defaultServerDirectory: '/home/user/Documents/CubiDock/servers',
-  downloadDirectory: '/home/user/Downloads/CubiDock',
-};
+const PLATFORM: PathPlatform = process.platform === 'win32' ? 'win32' : 'posix';
+const TEST_JAVA_PATH =
+  PLATFORM === 'win32'
+    ? 'C:\\Program Files\\Eclipse Adoptium\\jdk-25\\bin\\java.exe'
+    : '/usr/lib/jvm/java-25-openjdk-amd64/bin/java';
+const TEST_JAVA_21_PATH =
+  PLATFORM === 'win32'
+    ? 'C:\\Program Files\\Eclipse Adoptium\\jdk-21\\bin\\java.exe'
+    : '/usr/lib/jvm/java-21-openjdk-amd64/bin/java';
+const TEST_NON_JAVA_PATH =
+  PLATFORM === 'win32' ? 'C:\\Program Files\\nodejs\\node.exe' : '/usr/bin/node';
+const TEST_SELECTED_DIR =
+  PLATFORM === 'win32' ? 'C:\\Users\\user\\CubiDock' : '/tmp/selected-dir';
+const DIR_DEFAULTS =
+  PLATFORM === 'win32'
+    ? {
+        defaultServerDirectory: 'C:\\Users\\user\\Documents\\CubiDock\\servers',
+        downloadDirectory: 'C:\\Users\\user\\Downloads\\CubiDock',
+      }
+    : {
+        defaultServerDirectory: '/home/user/Documents/CubiDock/servers',
+        downloadDirectory: '/home/user/Downloads/CubiDock',
+      };
 const ALLOWED_URL = 'file:///opt/cubidock/dist/renderer/index.html';
 const SERVER_ID = '123e4567-e89b-12d3-a456-426614174000';
 const OTHER_SERVER_ID = '223e4567-e89b-12d3-a456-426614174000';
@@ -69,8 +89,8 @@ const RECORD: ServerRecordV1 = {
   edition: 'java',
   versionId: '26.4.1',
   versionType: 'release',
-  directory: '/home/user/Documents/CubiDock/servers/my-server',
-  javaExecutablePath: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+  directory: path.join(DIR_DEFAULTS.defaultServerDirectory, 'my-server'),
+  javaExecutablePath: TEST_JAVA_PATH,
   ramMinMb: 512,
   ramMaxMb: 2048,
   maxPlayers: 20,
@@ -213,11 +233,11 @@ async function makeHarness(): Promise<TestHarness> {
   let manifestResult: MetadataResult<VersionManifest> = MANIFEST_RESULT;
   let detailsResult: MetadataResult<MinecraftVersionDetails> = DETAILS_RESULT;
   let javaDetectResult: Awaited<ReturnType<JavaDetectionLike['detectJavaRuntimes']>> = [
-    { path: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java', versionString: '25.0.5.1', major: 25 },
+    { path: TEST_JAVA_PATH, versionString: '25.0.5.1', major: 25 },
   ];
   let javaValidateResult: JavaValidationResult = {
     ok: true,
-    runtime: { path: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java', versionString: '25.0.5.1', major: 25 },
+    runtime: { path: TEST_JAVA_PATH, versionString: '25.0.5.1', major: 25 },
   };
   let installResult: InstallServerResult = { ok: true, server: RECORD };
   let runtimeResult: Awaited<ReturnType<ServerRuntime['start']>> = {
@@ -282,9 +302,9 @@ async function makeHarness(): Promise<TestHarness> {
   const settingsStore = createSettingsStore({
     directory: dir,
     defaults: DIR_DEFAULTS,
-    platform: 'posix',
+    platform: PLATFORM,
   });
-  const serverStore = createServerStore({ directory: dir, platform: 'posix' });
+  const serverStore = createServerStore({ directory: dir, platform: PLATFORM });
 
   const runtime: ServerRuntime = {
     list: async () => statuses,
@@ -372,7 +392,7 @@ async function makeHarness(): Promise<TestHarness> {
     getTrustedWebContents: () => trustedSender,
     getWindow: () => null as unknown as BrowserWindow | null,
     isAllowedFrameUrl: (url) => url === ALLOWED_URL || url.startsWith(`${ALLOWED_URL}#`),
-    platform: 'posix',
+    platform: PLATFORM,
     metadataClient,
     javaDetection,
     installServerFn: async (options) => {
@@ -622,13 +642,13 @@ describe('settings:update handler', () => {
 describe('dialog:select-directory handler', () => {
   it('opens the picker for a valid purpose and returns the selected path', async () => {
     const harness = await makeHarness();
-    harness.setDialogResult({ canceled: false, filePaths: ['/tmp/selected-dir'] });
+    harness.setDialogResult({ canceled: false, filePaths: [TEST_SELECTED_DIR] });
     const result = await harness.invoke(
       IPC_CHANNELS.dialogSelectDirectory,
       harness.makeEvent(),
       'server' satisfies DirectoryPurpose,
     );
-    expect(result).toEqual({ ok: true, canceled: false, path: '/tmp/selected-dir' });
+    expect(result).toEqual({ ok: true, canceled: false, path: TEST_SELECTED_DIR });
     expect(harness.dialogCalls).toHaveLength(1);
     expect(harness.dialogCalls[0]?.options).toEqual(
       expect.objectContaining({
@@ -695,13 +715,13 @@ describe('dialog:select-directory handler', () => {
 describe('dialog:select-file handler', () => {
   it('opens a file picker for the java purpose and validates the path', async () => {
     const harness = await makeHarness();
-    harness.setDialogResult({ canceled: false, filePaths: ['/usr/lib/jvm/java-25/bin/java'] });
+    harness.setDialogResult({ canceled: false, filePaths: [TEST_JAVA_PATH] });
     const result = await harness.invoke(
       IPC_CHANNELS.dialogSelectFile,
       harness.makeEvent(),
       'java' satisfies FilePurpose,
     );
-    expect(result).toEqual({ ok: true, canceled: false, path: '/usr/lib/jvm/java-25/bin/java' });
+    expect(result).toEqual({ ok: true, canceled: false, path: TEST_JAVA_PATH });
     expect(harness.dialogCalls[0]?.options).toEqual(
       expect.objectContaining({ title: 'Select Java executable', properties: ['openFile'] }),
     );
@@ -783,21 +803,21 @@ describe('java handlers', () => {
     expect(await harness.invoke(IPC_CHANNELS.javaDetect, harness.makeEvent())).toEqual({
       ok: true,
       runtimes: [
-        { path: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java', versionString: '25.0.5.1', major: 25 },
+        { path: TEST_JAVA_PATH, versionString: '25.0.5.1', major: 25 },
       ],
     });
     expect(
-      await harness.invoke(IPC_CHANNELS.javaValidate, harness.makeEvent(), '/usr/bin/java'),
+      await harness.invoke(IPC_CHANNELS.javaValidate, harness.makeEvent(), TEST_JAVA_PATH),
     ).toEqual({
       ok: true,
-      runtime: { path: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java', versionString: '25.0.5.1', major: 25 },
+      runtime: { path: TEST_JAVA_PATH, versionString: '25.0.5.1', major: 25 },
     });
 
     harness.setJavaValidateResult({ ok: false, error: { code: 'not_java' } });
     expect(
-      await harness.invoke(IPC_CHANNELS.javaValidate, harness.makeEvent(), '/usr/bin/node'),
+      await harness.invoke(IPC_CHANNELS.javaValidate, harness.makeEvent(), TEST_NON_JAVA_PATH),
     ).toEqual({ ok: false, error: { code: 'not_java' } });
-    for (const bad of [null, 42, {}, ['/usr/bin/java']]) {
+    for (const bad of [null, 42, {}, [TEST_JAVA_PATH]]) {
       expect(
         await harness.invoke(IPC_CHANNELS.javaValidate, harness.makeEvent(), bad),
       ).toEqual({ ok: false, error: { code: 'validation' } });
@@ -835,7 +855,7 @@ describe('servers handlers', () => {
     const validRequest = {
       config: { name: 'My Server' },
       versionId: '26.4.1',
-      javaExecutablePath: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+      javaExecutablePath: TEST_JAVA_PATH,
       eulaAccepted: true,
     };
     for (const eulaAccepted of [false, 'true', 1, null, undefined]) {
@@ -869,7 +889,7 @@ describe('servers handlers', () => {
     const result = await harness.invoke(IPC_CHANNELS.serversInstall, harness.makeEvent(), {
       config: { name: 'My Server' },
       versionId: '26.4.1',
-      javaExecutablePath: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+      javaExecutablePath: TEST_JAVA_PATH,
       eulaAccepted: true,
     });
     expect(result).toEqual({ ok: true, server: RECORD });
@@ -877,9 +897,9 @@ describe('servers handlers', () => {
     expect(harness.installCalls[0]).toMatchObject({
       config: { name: 'My Server' },
       versionId: '26.4.1',
-      javaExecutablePath: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+      javaExecutablePath: TEST_JAVA_PATH,
       eulaAccepted: true,
-      platform: 'posix',
+      platform: PLATFORM,
     });
     expect(harness.sentEvents).toEqual([
       { channel: IPC_CHANNELS.serversInstallProgress, payload: { phase: 'metadata' } },
@@ -902,7 +922,7 @@ describe('servers handlers', () => {
       await harness.invoke(IPC_CHANNELS.serversInstall, harness.makeEvent(), {
         config: { name: 'My Server' },
         versionId: '26.4.1',
-        javaExecutablePath: '/usr/lib/jvm/java-21-openjdk-amd64/bin/java',
+        javaExecutablePath: TEST_JAVA_21_PATH,
         eulaAccepted: true,
       }),
     ).toEqual({ ok: false, error: { code: 'java_incompatible' } });
@@ -1679,7 +1699,7 @@ describe('monitoring and activity handlers', () => {
     await harness.invoke(IPC_CHANNELS.serversInstall, harness.makeEvent(), {
       config: { name: 'My Server' },
       versionId: '26.4.1',
-      javaExecutablePath: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+      javaExecutablePath: TEST_JAVA_PATH,
       eulaAccepted: true,
     });
     const serverDir = await addRealServer(harness);
