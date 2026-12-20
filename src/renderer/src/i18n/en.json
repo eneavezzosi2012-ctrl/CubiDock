@@ -315,7 +315,10 @@
     "editionJava": "Minecraft Java Edition",
     "version": "Version {version}",
     "localAddress": "Local address: localhost:{port} (Port {port})",
+    "localAddressLabel": "Local address",
+    "localAddressValue": "localhost:{port} (Port {port})",
     "directory": "Directory: {path}",
+    "directoryLabel": "Directory",
     "status": {
       "stopped": "Stopped",
       "starting": "Starting",

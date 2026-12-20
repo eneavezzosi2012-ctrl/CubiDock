@@ -545,10 +545,97 @@ button:disabled {
   color: var(--danger);
 }
 
+.server-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  margin-top: 0.35rem;
+}
+
+.server-meta-detail {
+  margin: 0.65rem 0 0.25rem;
+}
+
+.meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.meta-details {
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0.55rem 0.65rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.meta-row {
+  display: grid;
+  grid-template-columns: 6.25rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.meta-row dt {
+  color: var(--text-muted);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.meta-row dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.meta-details-card .meta-value-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta-details-detail .meta-row dd {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .server-actions {
   display: flex;
   gap: 0.5rem;
   margin-top: 0.75rem;
+}
+
+.server-actions .button-link {
+  margin-left: auto;
 }
 
 @media (max-width: 720px) {
@@ -581,16 +668,12 @@ button:disabled {
   align-items: center;
   gap: 0.75rem;
   flex-wrap: wrap;
+  max-width: 560px;
   margin: 0.75rem 0 0.25rem;
 }
 
 .detail-header .page-title {
   margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.detail-summary {
-  margin-bottom: 0.35rem;
   overflow-wrap: anywhere;
 }
 
@@ -890,8 +973,8 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.45rem;
-  margin: 0.65rem 0 0.35rem;
-  max-width: 460px;
+  width: 100%;
+  margin: 0;
 }
 
 .metric-tile {

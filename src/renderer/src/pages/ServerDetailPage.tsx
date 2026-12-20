@@ -5,6 +5,7 @@ import { ServerBackupsPanel } from '../components/ServerBackupsPanel';
 import { ServerConfigTab } from '../components/ServerConfigTab';
 import { ServerConsole } from '../components/ServerConsole';
 import { ServerFilesTab } from '../components/ServerFilesTab';
+import { ServerMetaDetails } from '../components/ServerMetaDetails';
 import { ServerMetricTiles } from '../components/ServerMetricTiles';
 import { formatBytes, formatDuration, formatPlayers } from '../format';
 import { t } from '../i18n';
@@ -141,27 +142,28 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
           {t(`servers.status.${snapshot.status}`)}
         </span>
       </div>
-      <p className="help-text detail-summary">
-        {t('servers.editionJava')} · {t('servers.version', { version: server.versionId })}
-      </p>
-      <p className="help-text detail-summary">
-        {t('servers.localAddress', { port: server.port })}
-      </p>
-      <p className="help-text detail-summary">{t('servers.directory', { path: server.directory })}</p>
-      <ServerMetricTiles
-        memoryText={memoryText}
-        uptimeText={uptimeText}
-        playersText={playersText}
-        memoryUnavailable={memoryValue === null}
-        uptimeUnavailable={uptimeValue === null}
-        playersUnavailable={playersOnline === null || playersMax === null}
-        testIds={{
-          memory: 'server-detail-memory',
-          uptime: 'server-detail-uptime',
-          players: 'server-detail-players',
-        }}
-        containerTestId="server-monitoring"
-      />
+      <div className="server-meta server-meta-detail">
+        <ServerMetaDetails
+          versionId={server.versionId}
+          port={server.port}
+          directory={server.directory}
+          variant="detail"
+        />
+        <ServerMetricTiles
+          memoryText={memoryText}
+          uptimeText={uptimeText}
+          playersText={playersText}
+          memoryUnavailable={memoryValue === null}
+          uptimeUnavailable={uptimeValue === null}
+          playersUnavailable={playersOnline === null || playersMax === null}
+          testIds={{
+            memory: 'server-detail-memory',
+            uptime: 'server-detail-uptime',
+            players: 'server-detail-players',
+          }}
+          containerTestId="server-monitoring"
+        />
+      </div>
       {snapshot.status === 'crashed' && snapshot.lastError !== null && (
         <p className="field-error" role="alert">
           {snapshot.lastError}

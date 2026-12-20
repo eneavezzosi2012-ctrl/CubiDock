@@ -268,8 +268,11 @@ test('installs, starts, stops gracefully and quits cleanly with a real official 
     const statusBadge = window.getByTestId(`server-status-${server.id}`);
     await expect(statusBadge).toHaveText('Running');
     await expect(
-      window.getByText(`Local address: localhost:${String(port)} (Port ${String(port)})`),
+      window.getByText(`localhost:${String(port)} (Port ${String(port)})`, { exact: true }),
     ).toBeVisible();
+    const cardDirectory = window.getByTestId('server-meta-directory');
+    await expect(cardDirectory).toHaveText(serverDir);
+    await expect(cardDirectory).toHaveAttribute('title', serverDir);
     await window.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(statusBadge).toHaveText('Stopped', { timeout: 60_000 });
     expect(isAlive(firstPid)).toBe(false);

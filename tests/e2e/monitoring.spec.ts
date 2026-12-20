@@ -264,6 +264,13 @@ test('Monitoring shows real system data, unavailable-vs-zero server metrics, rea
     await expect(window.getByTestId('server-detail-memory')).toHaveText(/\d/);
     await expect(window.getByTestId('server-detail-uptime')).toHaveText(/\d+s/);
     await expect(window.getByTestId('server-detail-players')).toHaveText('3 / 20');
+    await expect(window.getByText('Minecraft Java Edition', { exact: true })).toBeVisible();
+    await expect(
+      window.getByText(`localhost:${String(port)} (Port ${String(port)})`, { exact: true }),
+    ).toBeVisible();
+    const detailDirectory = window.getByTestId('server-meta-directory');
+    await expect(detailDirectory).toHaveText(serverDir);
+    await expect(detailDirectory).toHaveAttribute('title', serverDir);
     await expect(window.getByRole('tab', { name: 'Backups', exact: true })).toBeVisible();
 
     // Dashboard activity records the real start event.
