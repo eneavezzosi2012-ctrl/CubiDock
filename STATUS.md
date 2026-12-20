@@ -1,13 +1,41 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M5 — Backups and monitoring (P0). **CLOSED (2026-12-20)** on branch `milestone/m5-backups-monitoring` (branched from `main`). Owner functional and visual verification passed on Zorin OS 18.2 x64; independent review (Prompt C) passed. Ready for merge into `main` and tag `m5-done` (not merged or tagged yet). Approved plan (15 steps) with owner answers Q1–Q9.
-- **Current step:** Steps 1–15 complete; independent-review fixes (backup lock, archive hardening, `io` errors, monitoring cleanup), owner UI metric-tile polish and server metadata header polish applied and verified; owner functional and visual verification passed; independent review (Prompt C) passed. M5 closure recorded below. **STOPPED** for merge/tag and next milestone.
-- **Next step:** Merge `milestone/m5-backups-monitoring` into `main` with `git merge --no-ff` and tag `m5-done` on `main`. Then start **M6 — Security review and test hardening (P0)** per `ROADMAP.md` in a new session (Plan mode first).
+- **Current milestone:** M6 — Security review and test hardening (P0). **IN PROGRESS** on branch `milestone/m6-security-hardening` (branched from `main` at tag `m5-done`, `30b5bb2`). Approved plan (15 steps) with owner answers Q1–Q6 (2026-12-20).
+- **Current step:** Step 1 complete (branch, owner answers, ADR-022). Next: Step 2 (threat model) and Steps 3–7 audits/fixes.
+- **Next step:** Continue M6 Steps 2–15; do NOT merge or tag until owner verification and independent review pass.
+- **M5:** CLOSED on `main` (tag `m5-done`, `30b5bb2`, owner verified + independent review passed). Branch `milestone/m5-backups-monitoring` merged into `main` with `git merge --no-ff` and tagged `m5-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Owner manual verification on 2026-12-18 and owner visual re-check on 2026-12-19 passed on Zorin OS 18.2 x64; independent review passed after review fixes `fda2c7b`; owner verification polish in `ae5d4e1`. Merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
+
+## M6 approved plan — owner answers applied (2026-12-20)
+- Q1: Confirmed — block `backups:delete` with error code `busy` while `runtime.isServerBusy(serverId)` is true (same as `config:save`, create, restore), with the existing busy message in UI and tests.
+- Q2: Accepted — keep `lightningcss` / `lightningcss-linux-x64-gnu` (MPL-2.0, dev/build-only via Vite, not bundled into the distributed app) and document clearly in `THIRD-PARTY-NOTICES`.
+- Q3: File name `THIRD-PARTY-NOTICES` (no extension). Separate production/runtime dependencies from dev/build-only dependencies. List exact versions and licenses. Document Electron's bundled `LICENSES.chromium.html` requirement (reference it; it must ship with M7 packages).
+- Q4: Keep current console export behavior (`writeFile`; overwrite confirmation is handled by the native Save dialog) and update `docs/ARCHITECTURE.md` so it matches the real implementation and `RISKS.md` R-018.
+- Q5: Never run `npm audit fix`; never upgrade/change any package version without explicit owner approval. Stop and ask if any advisory appears.
+- Q6: Accepted — keep Mojang SHA-1 verification and document it as a residual risk in `docs/THREAT_MODEL.md` and `RISKS.md` R-012 (HTTPS, strict host allowlist, `redirect: 'error'`, size checks as compensating controls).
+- Skills: do NOT install any new skill in M6. Keep only `.agents/skills/playwright-best-practices` (ADR-009).
+- Verification additions: run the `require(` check on BOTH `src/preload/index.ts` and compiled `dist/preload/index.js` (only comment + `require("electron")`). In the Step 9 license audit, explain count differences between installed Linux `node_modules` and total packages in `package-lock.json` (optional platform-specific binaries).
+
+## M6 progress (approved plan, 15 steps)
+- [x] Step 1: Branch `milestone/m6-security-hardening` from `main` at `m5-done`; owner answers Q1–Q6 recorded; ADR-022 added; plan and progress recorded.
+- [ ] Step 2: Short threat model (`docs/THREAT_MODEL.md`).
+- [ ] Step 3: IPC/preload/navigation/CSP/sender-frame audit + `backups:delete` busy gate.
+- [ ] Step 4: Filesystem/path-safety audit + `O_NOFOLLOW` backup source reads.
+- [ ] Step 5: Process execution review.
+- [ ] Step 6: Download verification review + SHA-1 documentation.
+- [ ] Step 7: Logging and error review.
+- [ ] Step 8: Dependency vulnerability audit.
+- [ ] Step 9: License audit + `THIRD-PARTY-NOTICES` draft + `RISKS.md` update.
+- [ ] Step 10: Fix critical findings; triage medium/low.
+- [ ] Step 11: Unit/integration/E2E test hardening.
+- [ ] Step 12: Full automated P0 suite run and report.
+- [ ] Step 13: Documentation synchronization.
+- [ ] Step 14: M6 final report and commit on milestone branch.
+- [ ] Step 15: Stop for owner verification and independent review (no merge, no tag).
 
 ## M5 approved plan — owner answers applied
 - Q1: `.tar.gz` with Node built-ins only; SHA-256 per-file manifest; archive integrity verified before reporting success and before restoring; strict extraction path-safety (no `..`, absolute paths, symlinks/hardlinks/special files, archive bombs).
