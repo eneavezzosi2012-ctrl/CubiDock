@@ -293,7 +293,9 @@ export function ServerFilesTab({ serverId }: { serverId: string }) {
                             <p className="help-text">
                               {entry.name === 'server.properties'
                                 ? t('serverDetail.files.protectedConfigHint')
-                                : t('serverDetail.files.protectedFileHint')}
+                                : entry.name.toLowerCase() === 'backups'
+                                  ? t('serverDetail.files.protectedBackupsHint')
+                                  : t('serverDetail.files.protectedFileHint')}
                             </p>
                           )}
                           {entry.kind === 'symlink' && (

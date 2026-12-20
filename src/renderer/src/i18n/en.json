@@ -44,6 +44,104 @@
       "disclaimer": "CubiDock is an independent project. It is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft."
     }
   },
+  "monitoring": {
+    "unavailable": "Unavailable",
+    "percentValue": "{value}%",
+    "usageValue": "{used} / {total}",
+    "playersValue": "{online} / {max}",
+    "units": {
+      "b": "B",
+      "kb": "KB",
+      "mb": "MB",
+      "gb": "GB",
+      "tb": "TB"
+    },
+    "duration": {
+      "seconds": "{seconds}s",
+      "minutes": "{minutes}m {seconds}s",
+      "hours": "{hours}h {minutes}m",
+      "days": "{days}d {hours}h"
+    },
+    "system": {
+      "title": "System monitoring",
+      "cpu": "CPU",
+      "memory": "Memory",
+      "disk": "Disk",
+      "uptime": "System uptime"
+    },
+    "server": {
+      "memory": "Memory",
+      "cpu": "CPU",
+      "uptime": "Uptime",
+      "players": "Players"
+    }
+  },
+  "activity": {
+    "title": "Recent activity",
+    "loading": "Loading recent activity...",
+    "empty": "No recent activity yet.",
+    "events": {
+      "server_created": "Server created: {server}",
+      "server_started": "Server started: {server}",
+      "server_stopped": "Server stopped: {server}",
+      "server_crashed": "Server crashed: {server}",
+      "server_deleted": "Server deleted: {server}",
+      "backup_created": "Backup created for {server}: {detail}",
+      "backup_restored": "Backup restored for {server}: {detail}",
+      "backup_deleted": "Backup deleted for {server}: {detail}",
+      "config_saved": "server.properties saved: {server}"
+    }
+  },
+  "backups": {
+    "title": "Backups",
+    "serverLabel": "Server",
+    "loading": "Loading backups...",
+    "loadError": "Could not load backups.",
+    "retry": "Retry",
+    "empty": "No backups yet.",
+    "noServers": "No servers yet. Create a server before you can create backups.",
+    "createServer": "Create a server",
+    "panelTitle": "Local backups",
+    "create": "Create backup",
+    "creating": "Creating backup...",
+    "created": "Backup created: {fileName}",
+    "restore": "Restore",
+    "delete": "Delete",
+    "runningHint": "Stop the server before creating or restoring backups.",
+    "damaged": "Damaged backup file",
+    "createdAt": "Created {date}",
+    "size": "Size {size}",
+    "fileName": "File: {fileName}",
+    "restoreTitle": "Restore backup?",
+    "restoreText": "Restoring {fileName} replaces the world folder and the backed-up configuration files. CubiDock creates and verifies a safety backup first. server.jar, logs and backups stay untouched.",
+    "restoreCancel": "Cancel",
+    "restoreConfirm": "Restore backup",
+    "restoring": "Restoring...",
+    "restored": "Backup restored. Safety backup created: {fileName}",
+    "deleteTitle": "Delete backup?",
+    "deleteText": "This deletes {fileName} from the backups folder. This cannot be undone.",
+    "deleteCancel": "Cancel",
+    "deleteConfirm": "Delete backup",
+    "deleting": "Deleting...",
+    "deleted": "Backup deleted: {fileName}",
+    "errors": {
+      "server_active": "Stop the server before creating or restoring backups.",
+      "world_missing": "The world folder was not found. Start the server once or check level-name in server.properties.",
+      "unsupported_file": "The server folder contains a symbolic link or special file that cannot be backed up safely.",
+      "invalid_world_name": "The level-name in server.properties is not safe to back up.",
+      "invalid_directory": "The server directory was not found.",
+      "backups_directory_invalid": "The backups folder is not valid.",
+      "corrupt_archive": "The backup archive is damaged or not valid and cannot be restored.",
+      "safety_backup_failed": "The automatic safety backup failed. The restore was cancelled.",
+      "restore_failed": "The restore failed. Existing files were kept.",
+      "limit_exceeded": "The server folder is too large to back up.",
+      "not_found": "The backup was not found.",
+      "validation": "The request was not valid.",
+      "forbidden": "This action is not allowed.",
+      "io": "The backup operation failed.",
+      "generic": "The backup operation failed."
+    }
+  },
   "createServer": {
     "title": "Create Server",
     "steps": {
@@ -378,7 +476,8 @@
     "tabs": {
       "console": "Console",
       "files": "Files",
-      "configuration": "Configuration"
+      "configuration": "Configuration",
+      "backups": "Backups"
     },
     "console": {
       "title": "Console",
@@ -425,6 +524,7 @@
       "protected": "Protected",
       "protectedConfigHint": "Edit server.properties in the Configuration tab.",
       "protectedFileHint": "Protected file. It cannot be edited or deleted here.",
+      "protectedBackupsHint": "The backups folder is protected. Manage backups from the Backups tab.",
       "symlinkHint": "Symbolic links cannot be opened or deleted here.",
       "truncated": "Showing only the first 2000 entries.",
       "editing": "Editing {path}",
@@ -448,6 +548,7 @@
         "not_directory": "This item is not a folder.",
         "not_editable": "This file type cannot be edited here. Only approved text files can be edited.",
         "protected_file": "This file is protected and cannot be changed or deleted here.",
+        "protected_directory": "The backups folder is protected. Manage backups from the Backups tab.",
         "too_large": "This file is larger than the 256 KiB limit.",
         "not_empty": "Only empty folders can be deleted. This folder is not empty.",
         "validation": "The request was not valid.",

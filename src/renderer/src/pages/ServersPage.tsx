@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { ServerRuntimeSnapshot } from '../../../shared/server-runtime';
+import { formatBytes, formatDuration, formatPlayers } from '../format';
 import { t } from '../i18n';
+import { useMonitoring } from '../useMonitoring';
 import { stoppedSnapshot, useServers } from '../useServers';
 
 type LifecycleAction = 'start' | 'stop' | 'restart';
@@ -13,6 +15,7 @@ function actionErrorMessage(code: string): string {
 
 export function ServersPage() {
   const { state, reload, applySnapshot } = useServers();
+  const monitoring = useMonitoring();
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
 
@@ -86,6 +89,18 @@ export function ServersPage() {
                 const canStop =
                   !isPending && (snapshot.status === 'running' || snapshot.status === 'starting');
                 const canRestart = !isPending && snapshot.status === 'running';
+                const metrics = monitoring?.servers.find((item) => item.serverId === server.id);
+                const isRunning = snapshot.status === 'running';
+                const memoryText = formatBytes(
+                  isRunning ? (metrics?.processMemoryBytes ?? null) : null,
+                );
+                const uptimeText = formatDuration(
+                  isRunning ? (metrics?.uptimeSeconds ?? null) : null,
+                );
+                const playersText = formatPlayers(
+                  isRunning ? (metrics?.playersOnline ?? null) : null,
+                  isRunning ? (metrics?.playersMax ?? null) : null,
+                );
                 return (
                   <article className="server-card" key={server.id} aria-labelledby={`server-${server.id}`}>
                     <div className="server-card-header">
@@ -102,6 +117,14 @@ export function ServersPage() {
                     </p>
                     <p className="help-text">{t('servers.localAddress', { port: server.port })}</p>
                     <p className="help-text">{t('servers.directory', { path: server.directory })}</p>
+                    <p className="help-text monitor-line">
+                      {t('monitoring.server.memory')}:{' '}
+                      <span data-testid={`server-memory-${server.id}`}>{memoryText}</span> ·{' '}
+                      {t('monitoring.server.uptime')}:{' '}
+                      <span data-testid={`server-uptime-${server.id}`}>{uptimeText}</span> ·{' '}
+                      {t('monitoring.server.players')}:{' '}
+                      <span data-testid={`server-players-${server.id}`}>{playersText}</span>
+                    </p>
                     {snapshot.status === 'crashed' && snapshot.lastError !== null && (
                       <p className="field-error" role="alert">
                         {snapshot.lastError}
