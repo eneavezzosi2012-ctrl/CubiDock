@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { access } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { validateConsoleCommand } from '../../shared/server-console';
 import type { ServerRecordV1 } from '../../shared/server-registry';
@@ -22,6 +22,7 @@ export type {
 export const DEFAULT_STOP_TIMEOUT_MS = 30_000;
 export const DEFAULT_TERMINATE_GRACE_MS = 2_000;
 const MAX_OUTPUT_TAIL_LINES = 100;
+const MAX_OUTPUT_LINE_CHARS = 16_384;
 
 export type SpawnFn = typeof spawn;
 export type TerminateTreeFn = (pid: number, platform: PathPlatform) => Promise<void>;
@@ -191,19 +192,33 @@ export function createServerProcess(
     }
   }
 
+  function emitOutputLine(line: string, stream: 'stdout' | 'stderr'): void {
+    if (line.length === 0) {
+      return;
+    }
+    const bounded =
+      line.length > MAX_OUTPUT_LINE_CHARS
+        ? `${line.slice(0, MAX_OUTPUT_LINE_CHARS)} [truncated]`
+        : line;
+    outputTail.push(bounded);
+    if (outputTail.length > MAX_OUTPUT_TAIL_LINES) {
+      outputTail = outputTail.slice(outputTail.length - MAX_OUTPUT_TAIL_LINES);
+    }
+    options.onOutput?.(bounded, stream);
+  }
+
   function handleOutput(chunk: Buffer, stream: 'stdout' | 'stderr'): void {
     lineBuffer += chunk.toString('utf8');
     const lines = lineBuffer.split(/\r?\n/);
     lineBuffer = lines.pop() ?? '';
     for (const line of lines) {
-      if (line.length === 0) {
-        continue;
-      }
-      outputTail.push(line);
-      if (outputTail.length > MAX_OUTPUT_TAIL_LINES) {
-        outputTail = outputTail.slice(outputTail.length - MAX_OUTPUT_TAIL_LINES);
-      }
-      options.onOutput?.(line, stream);
+      emitOutputLine(line, stream);
+    }
+    if (lineBuffer.length > MAX_OUTPUT_LINE_CHARS) {
+      // Bound memory for server output that never emits a newline.
+      const overflow = lineBuffer;
+      lineBuffer = '';
+      emitOutputLine(overflow.slice(0, MAX_OUTPUT_LINE_CHARS), stream);
     }
   }
 
@@ -261,9 +276,13 @@ export function createServerProcess(
     if (status === 'stopping') {
       return { ok: false, error: { code: 'busy' } };
     }
+    let jarInfo;
     try {
-      await access(path.join(record.directory, 'server.jar'));
+      jarInfo = await lstat(path.join(record.directory, 'server.jar'));
     } catch {
+      jarInfo = null;
+    }
+    if (jarInfo === null || jarInfo.isSymbolicLink() || !jarInfo.isFile()) {
       lastError = 'server.jar is missing from the server directory.';
       setStatus('stopped');
       return { ok: false, error: { code: 'missing_jar' } };

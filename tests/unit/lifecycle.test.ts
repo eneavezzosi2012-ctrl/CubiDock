@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -177,6 +177,19 @@ describe('createServerProcess', () => {
     expect(await missing.start()).toEqual({ ok: false, error: { code: 'missing_jar' } });
     expect(harness.calls).toHaveLength(0);
 
+    // A symlinked server.jar is refused instead of executed.
+    const linkDir = await makeTempDir();
+    const outsideDir = await makeTempDir();
+    const outsideJar = path.join(outsideDir, 'outside.jar');
+    await writeFile(outsideJar, 'jar', 'utf8');
+    await symlink(outsideJar, path.join(linkDir, 'server.jar'));
+    const symlinked = createServerProcess(makeRecord(linkDir), {
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+    });
+    expect(await symlinked.start()).toEqual({ ok: false, error: { code: 'missing_jar' } });
+    expect(harness.calls).toHaveLength(0);
+
     await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
     const failing = createServerProcess(makeRecord(dir), {
       platform: 'posix',
@@ -307,6 +320,15 @@ describe('createServerProcess', () => {
     child.stderr.emit('data', Buffer.from(' rest\n'));
     expect(lines).toEqual(['line one', 'line two', 'partial rest']);
     expect(processHandle.getOutputTail()).toEqual(['line one', 'line two', 'partial rest']);
+
+    const longLine = 'x'.repeat(20_000);
+    child.stdout.emit('data', Buffer.from(`${longLine}\n`));
+    expect(lines.at(-1)?.endsWith(' [truncated]')).toBe(true);
+    expect(lines.at(-1)?.length).toBeLessThan(longLine.length);
+
+    // Output without a newline is bounded too.
+    child.stdout.emit('data', Buffer.from('y'.repeat(20_000)));
+    expect(lines.at(-1)?.length).toBeLessThanOrEqual(16_384);
   });
 });
 

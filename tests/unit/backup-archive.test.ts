@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { mkdir, mkdtemp, readFile, readdir, readlink, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   ArchiveError,
   extractBackupArchive,
+  hashFileSha256,
   readBackupManifest,
   readTarGzArchive,
+  scanBackupSourceFile,
   validateArchivePath,
   verifyBackupArchive,
   writeTarGzArchive,
@@ -359,6 +361,25 @@ describe('backup archive engine', () => {
       ok: false,
       error: { code: 'corrupt_archive' },
     });
+  });
+
+  it('refuses symlink sources for hashing and tar writing (O_NOFOLLOW)', async () => {
+    const dir = await makeTempDir();
+    const outside = path.join(dir, 'outside.txt');
+    await writeFile(outside, 'secret', 'utf8');
+    const link = path.join(dir, 'link.txt');
+    await symlink(outside, link);
+    await expect(hashFileSha256(link)).rejects.toMatchObject({ code: 'unsupported_entry' });
+    await expect(
+      scanBackupSourceFile(link, 'world/link.txt', { count: 0, bytes: 0 }),
+    ).rejects.toMatchObject({ code: 'unsupported_entry' });
+    const archivePath = path.join(dir, 'bad.tar.gz');
+    await expect(
+      writeTarGzArchive(archivePath, [
+        { path: 'world/link.txt', type: 'file', sourcePath: link, size: 6 },
+      ]),
+    ).rejects.toMatchObject({ code: 'unsupported_entry' });
+    expect(await readdir(dir)).not.toContain('bad.tar.gz');
   });
 
   it('returns io for filesystem failures and closes file handles on stream errors', async () => {

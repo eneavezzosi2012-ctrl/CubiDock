@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
-import { access, rename, unlink } from 'node:fs/promises';
-import { once } from 'node:events';
+import { constants } from 'node:fs';
+import { access, lstat, open, rename, unlink, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import type { DownloadErrorCode } from '../../shared/server-runtime';
 import { isAllowedDownloadUrl } from './mojang-metadata';
@@ -49,8 +48,21 @@ export type DownloadResult =
   | { ok: true; bytes: number; sha1: string }
   | { ok: false; error: { code: DownloadErrorCode; message: string } };
 
+type OpenPartResult =
+  | { ok: true; handle: FileHandle }
+  | { ok: false; error: { code: 'io'; message: string } };
+
 function defaultFetch(url: string, init: { signal: AbortSignal; redirect: 'error' }): Promise<DownloadResponseLike> {
   return fetch(url, init) as unknown as Promise<DownloadResponseLike>;
+}
+
+function isErrnoCode(error: unknown, code: string): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    String((error as { code?: unknown }).code) === code
+  );
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -59,6 +71,36 @@ async function fileExists(filePath: string): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+async function openPartFile(partPath: string): Promise<OpenPartResult> {
+  const noFollow = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow;
+  try {
+    // Exclusive create and O_NOFOLLOW prevent writing through a pre-existing
+    // symlink or another process's file at the predictable .part path.
+    return { ok: true, handle: await open(partPath, flags, 0o600) };
+  } catch (error) {
+    if (!isErrnoCode(error, 'EEXIST')) {
+      return { ok: false, error: { code: 'io', message: 'Could not create the partial download file.' } };
+    }
+  }
+  let info;
+  try {
+    info = await lstat(partPath);
+  } catch {
+    return { ok: false, error: { code: 'io', message: 'Could not inspect the partial download file.' } };
+  }
+  if (info.isSymbolicLink() || !info.isFile()) {
+    return { ok: false, error: { code: 'io', message: 'The partial download file is not a regular file.' } };
+  }
+  try {
+    // A regular stale .part file from a crashed run is removed so retries work.
+    await unlink(partPath);
+    return { ok: true, handle: await open(partPath, flags, 0o600) };
+  } catch {
+    return { ok: false, error: { code: 'io', message: 'Could not create the partial download file.' } };
   }
 }
 
@@ -81,11 +123,26 @@ export async function downloadServerJar(options: DownloadServerJarOptions): Prom
   }
 
   const partPath = `${options.destinationPath}.part`;
+  const opened = await openPartFile(partPath);
+  if (!opened.ok) {
+    return { ok: false, error: opened.error };
+  }
+  const fileHandle = opened.handle;
+  let handleOpen = true;
+  const closeHandle = async (): Promise<void> => {
+    if (!handleOpen) {
+      return;
+    }
+    handleOpen = false;
+    await fileHandle.close().catch(() => undefined);
+  };
+
   const fetchFn = options.fetchFn ?? defaultFetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const controller = new AbortController();
   let abortReason: 'timeout' | 'cancelled' | null = null;
   let timer: NodeJS.Timeout | undefined;
+  let writeFailed = false;
 
   const resetTimer = (): void => {
     if (timer !== undefined) {
@@ -102,18 +159,12 @@ export async function downloadServerJar(options: DownloadServerJarOptions): Prom
   };
   options.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
-  const fileStream = createWriteStream(partPath, { flags: 'w' });
-  let streamError: Error | null = null;
-  fileStream.on('error', (error: Error) => {
-    streamError = error;
-  });
-
   const cleanup = async (): Promise<void> => {
     if (timer !== undefined) {
       clearTimeout(timer);
     }
     options.signal?.removeEventListener('abort', onExternalAbort);
-    fileStream.destroy();
+    await closeHandle();
     await unlink(partPath).catch(() => undefined);
   };
 
@@ -187,22 +238,25 @@ export async function downloadServerJar(options: DownloadServerJarOptions): Prom
           error: { code: 'size_mismatch', message: 'The download is larger than the manifest size.' },
         };
       }
-      if (streamError !== null) {
-        throw streamError;
-      }
       hash.update(buffer);
-      if (!fileStream.write(buffer)) {
-        await once(fileStream, 'drain');
+      try {
+        const { bytesWritten } = await fileHandle.write(buffer);
+        if (bytesWritten !== buffer.length) {
+          writeFailed = true;
+          throw new Error('short write');
+        }
+      } catch {
+        writeFailed = true;
+        throw new Error('write failed');
       }
       report(false);
     }
 
-    await new Promise<void>((resolve, reject) => {
-      fileStream.end(() => resolve());
-      fileStream.once('error', reject);
-    });
-    if (streamError !== null) {
-      throw streamError;
+    try {
+      await fileHandle.sync();
+    } catch {
+      writeFailed = true;
+      throw new Error('sync failed');
     }
     report(true);
 
@@ -228,6 +282,7 @@ export async function downloadServerJar(options: DownloadServerJarOptions): Prom
         error: { code: 'exists', message: 'The destination file already exists.' },
       };
     }
+    await closeHandle();
     await rename(partPath, options.destinationPath);
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -242,7 +297,7 @@ export async function downloadServerJar(options: DownloadServerJarOptions): Prom
     if (abortReason === 'timeout') {
       return { ok: false, error: { code: 'timeout', message: 'The download timed out.' } };
     }
-    if (streamError !== null) {
+    if (writeFailed) {
       return { ok: false, error: { code: 'io', message: 'Could not write the downloaded file.' } };
     }
     return { ok: false, error: { code: 'network', message: 'The download failed.' } };

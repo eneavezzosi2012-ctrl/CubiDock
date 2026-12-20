@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, lstat, readFile, readdir, rename, rm, stat, unlink } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { mkdir, mkdtemp, lstat, open, readdir, rename, rm, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import {
   BACKUP_CONFIG_FILE_NAMES,
@@ -139,11 +140,38 @@ async function readWorldDirectoryName(serverDir: string): Promise<string> {
   if (info.size > 1024 * 1024) {
     throw new BackupFailure('unsupported_file');
   }
+  const noFollow = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
+  let handle;
+  try {
+    // O_NOFOLLOW closes the race where server.properties is swapped for a symlink.
+    handle = await open(propertiesPath, constants.O_RDONLY | noFollow);
+  } catch (error) {
+    if (errorCode(error) === 'ELOOP') {
+      throw new BackupFailure('unsupported_file');
+    }
+    if (errorCode(error) === 'ENOENT') {
+      return 'world';
+    }
+    throw new BackupFailure('io');
+  }
   let text: string;
   try {
-    text = await readFile(propertiesPath, 'utf8');
-  } catch {
+    const opened = await handle.stat();
+    if (!opened.isFile() || opened.size > 1024 * 1024) {
+      throw new BackupFailure('unsupported_file');
+    }
+    const buffer = await handle.readFile();
+    if (buffer.length > 1024 * 1024) {
+      throw new BackupFailure('unsupported_file');
+    }
+    text = buffer.toString('utf8');
+  } catch (error) {
+    if (error instanceof BackupFailure) {
+      throw error;
+    }
     throw new BackupFailure('io');
+  } finally {
+    await handle.close().catch(() => undefined);
   }
   const parsed = parseServerProperties(text);
   const rawWorld = parsed.rawValues['level-name'];

@@ -114,6 +114,7 @@ describe('backup concurrency lock integration', () => {
     const serverDir = path.join(root, 'server');
     await mkdir(path.join(serverDir, 'world'), { recursive: true });
     await writeFile(path.join(serverDir, 'server.properties'), VALID_PROPERTIES, 'utf8');
+    await writeFile(path.join(serverDir, 'notes.txt'), 'initial', 'utf8');
     await writeFile(path.join(serverDir, 'world', 'level.dat'), 'world-v1', 'utf8');
 
     const serverStore = createServerStore({ directory: configDir, platform: 'posix' });
@@ -133,14 +134,16 @@ describe('backup concurrency lock integration', () => {
         handlers.set(channel, listener);
       },
     } as unknown as Pick<IpcMain, 'handle'>;
+    const trustedFrame = { url: ALLOWED_URL, isDestroyed: () => false };
     const trustedSender = {
       id: 1,
+      mainFrame: trustedFrame,
       send: () => undefined,
       isDestroyed: () => false,
     } as unknown as WebContents;
     const event = {
       sender: trustedSender,
-      senderFrame: { url: ALLOWED_URL, isDestroyed: () => false },
+      senderFrame: trustedFrame,
     } as unknown as IpcMainInvokeEvent;
     const invoke = (channel: string, ...args: unknown[]): Promise<unknown> => {
       const handler = handlers.get(channel);
@@ -226,6 +229,19 @@ describe('backup concurrency lock integration', () => {
           fileName: 'backup-20261220-120000.tar.gz',
           confirmed: true,
         }),
+      ).toEqual({ ok: false, error: { code: 'busy' } });
+      expect(
+        await invoke(IPC_CHANNELS.backupsDelete, {
+          serverId: SERVER_ID,
+          fileName: 'backup-20261220-120000.tar.gz',
+          confirmed: true,
+        }),
+      ).toEqual({ ok: false, error: { code: 'busy' } });
+      expect(
+        await invoke(IPC_CHANNELS.filesSave, SERVER_ID, 'notes.txt', 'changed'),
+      ).toEqual({ ok: false, error: { code: 'busy' } });
+      expect(
+        await invoke(IPC_CHANNELS.filesDelete, SERVER_ID, 'notes.txt', true),
       ).toEqual({ ok: false, error: { code: 'busy' } });
     };
     const expectUnlocked = async (): Promise<void> => {

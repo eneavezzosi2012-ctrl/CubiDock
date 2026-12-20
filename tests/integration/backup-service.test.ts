@@ -183,6 +183,16 @@ describe('backup service integration', () => {
     expect(
       await createBackup({ server: makeRecord(symlinkDir), status: 'stopped', platform: 'posix' }),
     ).toEqual({ ok: false, error: { code: 'unsupported_file' } });
+
+    // Symlinked server.properties is refused before reading (O_NOFOLLOW path).
+    const propsLinkDir = await setupServer();
+    const externalProps = path.join(await makeTempDir(), 'external.properties');
+    await writeFile(externalProps, 'level-name=customworld\n', 'utf8');
+    await unlink(path.join(propsLinkDir, 'server.properties'));
+    await symlink(externalProps, path.join(propsLinkDir, 'server.properties'));
+    expect(
+      await createBackup({ server: makeRecord(propsLinkDir), status: 'stopped', platform: 'posix' }),
+    ).toEqual({ ok: false, error: { code: 'unsupported_file' } });
   });
 
   it('restores the world and config files cleanly with an automatic safety backup', async () => {

@@ -555,6 +555,7 @@
         "protected_directory": "The backups folder is protected. Manage backups from the Backups tab.",
         "too_large": "This file is larger than the 256 KiB limit.",
         "not_empty": "Only empty folders can be deleted. This folder is not empty.",
+        "busy": "The server is busy with a backup or restore. Try again when it finishes.",
         "validation": "The request was not valid.",
         "forbidden": "This action is not allowed.",
         "io": "The file operation failed.",

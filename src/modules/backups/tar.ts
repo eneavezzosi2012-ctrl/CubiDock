@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { rename, unlink } from 'node:fs/promises';
+import { constants, createWriteStream } from 'node:fs';
+import { open, rename, unlink } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
@@ -248,19 +248,56 @@ async function* tarChunks(entries: ArchiveSourceEntry[]): AsyncGenerator<Buffer>
     if (entry.sourcePath === undefined) {
       throw new ArchiveError('io', 'missing source file path');
     }
-    let written = 0;
-    for await (const chunk of createReadStream(entry.sourcePath)) {
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
-      written += buffer.length;
-      if (written > size) {
+    const noFollow = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
+    let sourceHandle;
+    try {
+      // O_NOFOLLOW closes the race where a source path is swapped for a symlink.
+      sourceHandle = await open(entry.sourcePath, constants.O_RDONLY | noFollow);
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      if (code === 'ELOOP') {
+        throw new ArchiveError('unsupported_entry', 'symbolic links cannot be archived');
+      }
+      throw new ArchiveError('io', 'source file could not be opened');
+    }
+    try {
+      let info;
+      try {
+        info = await sourceHandle.stat();
+      } catch {
+        throw new ArchiveError('io', 'source file could not be read');
+      }
+      if (!info.isFile()) {
+        throw new ArchiveError('unsupported_entry', 'only regular files can be archived');
+      }
+      let written = 0;
+      const buffer = Buffer.allocUnsafe(64 * 1024);
+      for (;;) {
+        const { bytesRead } = await sourceHandle.read(buffer, 0, buffer.length, null);
+        if (bytesRead === 0) {
+          break;
+        }
+        written += bytesRead;
+        if (written > size) {
+          throw new ArchiveError('io', 'source file changed while archiving');
+        }
+        if (bytesRead > 0) {
+          yield Buffer.from(buffer.subarray(0, bytesRead));
+        }
+      }
+      if (written !== size) {
         throw new ArchiveError('io', 'source file changed while archiving');
       }
-      if (buffer.length > 0) {
-        yield buffer;
+    } catch (error) {
+      if (error instanceof ArchiveError) {
+        throw error;
       }
-    }
-    if (written !== size) {
-      throw new ArchiveError('io', 'source file changed while archiving');
+      throw new ArchiveError('io', 'source file could not be read');
+    } finally {
+      await sourceHandle.close().catch(() => undefined);
     }
     const pad = paddingFor(size);
     if (pad > 0) {
@@ -552,7 +589,15 @@ export async function readTarGzArchive(
   visitor: TarVisitor,
   options: ReadTarOptions = {},
 ): Promise<void> {
-  const fileStream = createReadStream(archivePath);
+  const noFollow = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
+  let archiveHandle;
+  try {
+    // O_NOFOLLOW closes the race where the archive path is swapped for a symlink.
+    archiveHandle = await open(archivePath, constants.O_RDONLY | noFollow);
+  } catch {
+    throw new ArchiveError('io', 'archive could not be opened');
+  }
+  const fileStream = archiveHandle.createReadStream({ autoClose: true });
   const gunzip = createGunzip();
   fileStream.on('error', (error: Error) => {
     gunzip.destroy(error);
