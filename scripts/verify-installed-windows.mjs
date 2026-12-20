@@ -59,16 +59,22 @@ async function waitFor(predicate, timeoutMs, label) {
 }
 
 function getAuthenticodeStatus(filePath) {
+  const env = { ...process.env, CUBIDOCK_SIGNATURE_PATH: filePath };
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === 'psmodulepath') {
+      delete env[key];
+    }
+  }
   const result = spawnSync(
     'powershell.exe',
     [
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      '(Get-AuthenticodeSignature -LiteralPath $env:CUBIDOCK_SIGNATURE_PATH).Status',
+      'try { Import-Module Microsoft.PowerShell.Security -ErrorAction Stop; (Get-AuthenticodeSignature -LiteralPath $env:CUBIDOCK_SIGNATURE_PATH).Status } catch { Write-Error $_; exit 1 }',
     ],
     {
-      env: { ...process.env, CUBIDOCK_SIGNATURE_PATH: filePath },
+      env,
       encoding: 'utf8',
       timeout: 60_000,
       windowsHide: true,
