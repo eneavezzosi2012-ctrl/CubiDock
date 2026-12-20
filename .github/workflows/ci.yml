@@ -77,6 +77,8 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Materialize Electron distribution (Chromium notices for packaging)
+        run: node -e "require('electron')"
       - name: Packaging preflight (config, icon, notices)
         run: node scripts/package-windows.mjs --check
       - name: Build unsigned Windows x64 NSIS installer

@@ -227,8 +227,8 @@ function runBuilder(builderPkg) {
   });
 }
 
-const pkg = await preflight();
 if (checkOnly) {
+  await preflight();
   console.log('[cubidock] --check did not run a Windows NSIS build.');
   if (process.platform !== 'win32') {
     console.log(
@@ -243,11 +243,13 @@ if (process.platform !== 'win32') {
   );
 }
 // Electron downloads its binary lazily on first require('electron'); this
-// materializes node_modules/electron/dist/LICENSES.chromium.html before packaging.
+// materializes node_modules/electron/dist/LICENSES.chromium.html before preflight
+// and packaging, because a clean runner may not have the dist files yet.
 require('electron');
 if (!(await exists(path.join(rootDir, 'node_modules/electron/dist/LICENSES.chromium.html')))) {
   fail('Electron Chromium notices are still missing after materializing Electron');
 }
+const pkg = await preflight();
 const builderPkg = await validateConfig(pkg);
 const exitCode = await runBuilder(builderPkg);
 if (exitCode !== 0) {

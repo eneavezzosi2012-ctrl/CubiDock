@@ -139,6 +139,9 @@ async function main() {
   const installDir = path.join(tempRoot, 'CubiDock');
   check(!installDir.includes(' '), 'temporary install directory must not contain spaces');
   const exePath = path.join(installDir, 'CubiDock.exe');
+  // Launching the installed app uses the real %APPDATA%\CubiDock profile.
+  // This smoke test is intended for clean, ephemeral CI runners; avoid running
+  // it blindly on a personal Windows profile.
   const appDataDir = path.join(
     process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming'),
     'CubiDock',
@@ -185,10 +188,10 @@ async function main() {
   );
   console.log('[cubidock] Installed CubiDock.exe Authenticode status: NotSigned (expected)');
 
-  const { _electron: electron } = require('playwright-core');
+  const { _electron: electron } = require('@playwright/test');
   check(
     typeof electron?.launch === 'function',
-    'playwright-core does not expose _electron.launch',
+    '@playwright/test does not expose _electron.launch',
   );
   console.log('[cubidock] Launching installed CubiDock.exe ...');
   electronApp = await electron.launch({
