@@ -211,7 +211,7 @@ test('Backups page creates, restores and deletes real backups, detects damage an
     const nav = window.getByRole('navigation', { name: 'Main navigation' });
     await nav.getByRole('link', { name: 'Backups', exact: true }).click();
     await expect(window.getByRole('heading', { level: 1, name: 'Backups' })).toBeVisible();
-    await expect(window.getByLabel('Server')).toHaveValue(SERVER_ID);
+    await expect(window.locator('#backups-server-select')).toHaveValue(SERVER_ID);
     await expect(window.getByTestId('backups-panel')).toBeVisible();
     await expect(window.getByText('No backups yet.')).toBeVisible();
 

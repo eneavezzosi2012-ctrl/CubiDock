@@ -3,6 +3,7 @@ import { createServer as createNetServer, connect } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { verifyBackupArchive } from '../../src/modules/backups/archive';
 import { closeApp, configDirFor, launchCubidock, makeConfigRoot, removeDir } from './helpers';
 
 const tempDirs: string[] = [];
@@ -331,6 +332,55 @@ test('installs, starts, stops gracefully and quits cleanly with a real official 
     await window.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(window.getByRole('dialog')).toBeHidden();
 
+    // M5: create a real verified backup of the official server while stopped.
+    await nav.getByRole('link', { name: 'Backups', exact: true }).click();
+    await expect.poll(() => window.url()).toContain('#/backups');
+    await expect(window.getByRole('heading', { level: 1, name: 'Backups' })).toBeVisible();
+    await expect(window.locator('#backups-server-select')).toHaveValue(server.id);
+    await window.getByTestId('backup-create').click();
+    await expect(window.getByTestId('backup-notice')).toContainText('Backup created: backup-');
+    const createdText = (await window.getByTestId('backup-notice').textContent()) ?? '';
+    const backupName = /Backup created: (backup-\d{8}-\d{6}(?:-\d+)?\.tar\.gz)/.exec(createdText)?.[1];
+    expect(backupName).toBeDefined();
+    if (backupName === undefined) {
+      return;
+    }
+    const verifiedBackup = await verifyBackupArchive(
+      path.join(serverDir, 'backups', backupName),
+      'posix',
+    );
+    expect(verifiedBackup.ok).toBe(true);
+    if (verifiedBackup.ok) {
+      const paths = verifiedBackup.manifest.files.map((file) => file.path);
+      expect(paths).toEqual(
+        expect.arrayContaining(['server.properties', 'eula.txt', 'world/level.dat']),
+      );
+      expect(paths).not.toContain('server.jar');
+      expect(paths.some((item) => item.startsWith('logs/'))).toBe(false);
+    }
+
+    // Change the config after the backup, then restore the backup from the Backups page.
+    await nav.getByRole('link', { name: 'My Servers', exact: true }).click();
+    await window.getByRole('link', { name: 'Console', exact: true }).click();
+    await expect.poll(() => window.url()).toContain(`#/servers/${server.id}`);
+    await window.getByRole('tab', { name: 'Configuration', exact: true }).click();
+    await window.getByLabel('Message of the day (MOTD)').fill('Changed after backup');
+    await window.getByTestId('config-save').click();
+    await expect(window.getByText('Saved.', { exact: true })).toBeVisible();
+    await nav.getByRole('link', { name: 'Backups', exact: true }).click();
+    await window.getByTestId(`backup-restore-${backupName}`).click();
+    await window.getByTestId('restore-confirm').click();
+    await expect(window.getByRole('dialog')).toBeHidden();
+    await expect(window.getByTestId('backup-notice')).toContainText(
+      'Backup restored. Safety backup created: backup-',
+    );
+    const restoredProperties = await readFile(path.join(serverDir, 'server.properties'), 'utf8');
+    expect(restoredProperties).toContain('motd=Updated by E2E');
+    expect(restoredProperties).not.toContain('Changed after backup');
+    expect(await readdir(path.join(serverDir, 'backups'))).toHaveLength(2);
+    expect((await stat(path.join(serverDir, 'server.jar'))).size).toBeGreaterThan(1_000_000);
+    expect((await stat(path.join(serverDir, 'world', 'level.dat'))).size).toBeGreaterThan(0);
+
     // Dashboard shows real counts.
     await nav.getByRole('link', { name: 'Dashboard', exact: true }).click();
     await expect(window.getByTestId('dashboard-total')).toHaveText('1');
@@ -348,6 +398,18 @@ test('installs, starts, stops gracefully and quits cleanly with a real official 
     const secondPid = secondStatus?.pid ?? 0;
     expect(secondPid).toBeGreaterThan(0);
     expect(isAlive(secondPid)).toBe(true);
+
+    // M5: real monitoring against the official server: process memory/uptime and real ping.
+    await expect(window.getByTestId(`server-memory-${server.id}`)).toHaveText(
+      /\d+(\.\d+)? (B|KB|MB|GB|TB)/,
+      { timeout: 15_000 },
+    );
+    await expect(window.getByTestId(`server-uptime-${server.id}`)).toHaveText(/\d+s/, {
+      timeout: 15_000,
+    });
+    await expect(window.getByTestId(`server-players-${server.id}`)).toHaveText('0 / 20', {
+      timeout: 15_000,
+    });
 
     // M4: while running, the console accepts a real command and config saving is blocked.
     await window.getByRole('link', { name: 'Console', exact: true }).click();
