@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M5 — Backups and monitoring (P0). **IN PROGRESS** on branch `milestone/m5-backups-monitoring` (branched from `main`). Approved plan (15 steps) with owner answers Q1–Q9.
-- **Current step:** Step 7 complete — backup engine/service, monitoring collectors/poller, activity log implemented and tested. Next: Step 8 (IPC + preload).
-- **Next step:** Step 8 — M5 IPC handlers and preload bridge (`src/shared/ipc.ts`, `src/main/{ipc,index}.ts`, `src/preload/index.ts`).
+- **Current step:** Steps 8–11 complete — IPC/preload, Backups UI, monitoring UI, Dashboard recent activity and new E2E pass. Next: Step 12 (real official-server E2E extension).
+- **Next step:** Step 12 — extend real official-server E2E (`tests/e2e/real-java-server.spec.ts`) with backup/restore and live monitoring checks.
 - **M4:** CLOSED (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Owner manual verification on 2026-12-18 and owner visual re-check on 2026-12-19 passed on Zorin OS 18.2 x64; independent review passed after review fixes `fda2c7b`; owner verification polish in `ae5d4e1`. Merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
@@ -28,10 +28,10 @@
 - [x] Step 5: Monitoring collectors and ping parser (`src/modules/system-monitoring/{system-metrics,process-metrics,server-ping,monitoring-collector}.ts`; unit 11/11 in monitoring.test.ts, integration 5/5 passed incl. real local TCP ping, real `/proc` sample of test process, unavailable-vs-zero collector behavior).
 - [x] Step 6: Monitoring poller with hidden pause (`src/modules/system-monitoring/monitoring-poller.ts`; 3 s interval, pause on hide/minimize/closed, resume on show/restore, no blur pause; unit tests passed).
 - [x] Step 7: Activity log store (`src/modules/logging/activity-log.ts`; unit 4/4 passed: persistence, newest first, 50-event cap, corrupt-file recovery, serialized concurrent appends, validation).
-- [ ] Step 8: M5 IPC handlers and preload bridge + tests.
-- [ ] Step 9: Backups UI (Backups page + server detail tab) + E2E.
-- [ ] Step 10: Monitoring UI (Dashboard, cards, detail) + E2E.
-- [ ] Step 11: Dashboard recent activity + E2E.
+- [x] Step 8: M5 IPC handlers and preload bridge (`src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/{ipc,index}.ts`; activity recording wired for install/delete/config/runtime/backup events; monitoring poller wired to window visibility in main; preload requires only `electron`; unit ipc 36/36 + preload 3/3 passed; typecheck/build passed).
+- [x] Step 9: Backups UI (`src/renderer/src/components/ServerBackupsPanel.tsx`, `pages/BackupsPage.tsx`, Backups tab in `ServerDetailPage.tsx`, Files tab protection hint, i18n, styles; E2E `backups.spec.ts` 2/2 passed: create/list/restore with confirmation + safety backup, stale files removed, delete with confirmation, damaged-archive error, forged IPC rejection, Files tab protection, running-server gate, activity events and persistence across restart).
+- [x] Step 10: Monitoring UI (`src/renderer/src/format.ts`, `useMonitoring.ts`, Dashboard system cards, per-server memory/uptime/players on My Servers cards and ServerDetailPage, i18n, styles; E2E `monitoring.spec.ts` 1/1 passed: real system data, stopped = Unavailable never 0, real fixture process memory/uptime, real local Server List Ping `3 / 20`, back to Unavailable after stop; Dashboard activity start/stop).
+- [x] Step 11: Dashboard recent activity (`useActivity.ts`, Dashboard activity list, i18n; E2E `backups.spec.ts` 2/2 + `monitoring.spec.ts` 1/1 passed; updated `app-shell.spec.ts` 1/1 passed (Backups real empty state, new preload namespaces, Networking placeholder unchanged); lint/typecheck/build passed).
 - [ ] Step 12: Real official-server E2E extension.
 - [ ] Step 13: Documentation (ARCHITECTURE, RISKS, COMPATIBILITY, DECISIONS implementation notes).
 - [ ] Step 14: Full verification.
