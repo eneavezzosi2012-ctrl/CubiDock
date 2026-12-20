@@ -1,0 +1,164 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks and tests (Ubuntu, Node 24.24.0, Java 25)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 24.24.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.24.0'
+          cache: npm
+      - name: Set up Java 25 (Temurin)
+        uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install dependencies
+        run: npm ci
+      - name: Ensure Xvfb
+        run: command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Integration tests (real Mojang network and Java)
+        run: npm run test:integration
+      - name: Build
+        run: npm run build
+      - name: Electron E2E tests (Xvfb, real official server, Java 25)
+        run: xvfb-run -a npm run test:e2e
+      - name: Verify source packaging inputs and no Minecraft server files
+        run: node scripts/verify-package.mjs --source
+
+  windows-package:
+    name: Windows x64 unsigned NSIS build and smoke test
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 24.24.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.24.0'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Packaging preflight (config, icon, notices)
+        run: node scripts/package-windows.mjs --check
+      - name: Build unsigned Windows x64 NSIS installer
+        run: node scripts/package-windows.mjs
+      - name: Verify packaged app, notices and no Minecraft server files
+        run: node scripts/verify-package.mjs --win-unpacked release/win-unpacked
+      - name: Generate and verify SHA-256 checksums
+        run: node scripts/generate-checksums.mjs
+      - name: Generate unsigned release notes
+        run: node scripts/generate-release-notes.mjs
+      - name: Check installer Authenticode status is NotSigned
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -LiteralPath release -Filter 'CubiDock-*-windows-x64-unsigned-setup.exe' | Select-Object -First 1
+          if (-not $installer) {
+            throw 'Unsigned installer was not found in release/'
+          }
+          $status = (Get-AuthenticodeSignature -LiteralPath $installer.FullName).Status
+          Write-Host "Installer: $($installer.Name)"
+          Write-Host "Authenticode status: $status"
+          if ($status -ne 'NotSigned') {
+            throw "Expected Authenticode status NotSigned, got $status"
+          }
+      - name: Silent install, launch, uninstall and app-data smoke test
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -LiteralPath release -Filter 'CubiDock-*-windows-x64-unsigned-setup.exe' | Select-Object -First 1
+          if (-not $installer) {
+            throw 'Unsigned installer was not found in release/'
+          }
+          node scripts/verify-installed-windows.mjs --installer $installer.FullName
+      - name: Upload unsigned build artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cubidock-windows-x64-unsigned
+          path: |
+            release/CubiDock-*-windows-x64-unsigned-setup.exe
+            release/SHA256SUMS.txt
+            release/CubiDock-*-UNSIGNED-RELEASE-NOTES.md
+          if-no-files-found: error
+          retention-days: 14
+
+  draft-release:
+    name: Draft GitHub Release (v* tags only, UNSIGNED BUILD)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - checks
+      - windows-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - name: Download unsigned build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cubidock-windows-x64-unsigned
+          path: release
+      - name: Create draft release with gh CLI (never auto-publish)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          tag="${GITHUB_REF_NAME}"
+          if [ "$tag" != "v$version" ]; then
+            echo "Tag $tag does not match package.json version v$version" >&2
+            exit 1
+          fi
+          installer="release/CubiDock-${version}-windows-x64-unsigned-setup.exe"
+          checksums="release/SHA256SUMS.txt"
+          notes="release/CubiDock-${version}-UNSIGNED-RELEASE-NOTES.md"
+          for file in "$installer" "$checksums" "$notes"; do
+            test -f "$file"
+          done
+          gh release create "$tag" "$installer" "$checksums" "$notes" \
+            --draft \
+            --title "CubiDock ${version} — UNSIGNED BUILD" \
+            --notes-file "$notes"
+          echo "Draft release created for $tag (UNSIGNED BUILD, not published)."
