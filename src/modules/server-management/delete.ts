@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ServerDeleteMode, ServerDeleteResult } from '../../shared/server-delete';
 import type { PathPlatform } from '../../shared/settings';
+import { hasSymlinkPathComponent } from '../file-management/path-safety';
 import { checkDeletableDirectory } from './delete-path-safety';
 import type { ServerRuntime } from './lifecycle';
 import type { ServerStore } from './server-store';
@@ -138,7 +139,18 @@ export async function deleteServer(options: DeleteServerOptions): Promise<Server
     } catch {
       return { ok: false, error: { code: 'io' } };
     }
-    if (!samePath(canonical, pathCheck.normalized, options.platform)) {
+    if (options.platform === 'win32') {
+      let hasSymlink: boolean;
+      try {
+        hasSymlink = await hasSymlinkPathComponent(pathCheck.normalized);
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+      if (hasSymlink) {
+        // Refuse when any path component is a symlink/reparse point; allow 8.3 short-path expansion.
+        return { ok: false, error: { code: 'unsafe_path' } };
+      }
+    } else if (!samePath(canonical, pathCheck.normalized, options.platform)) {
       // Refuse when any path component is a symlink that changes the real target.
       return { ok: false, error: { code: 'unsafe_path' } };
     }
