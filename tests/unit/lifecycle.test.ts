@@ -10,6 +10,7 @@ import {
 } from '../../src/modules/server-management/lifecycle';
 import { createServerStore } from '../../src/modules/server-management/server-store';
 import type { ServerRecordV1 } from '../../src/shared/server-registry';
+import type { PathPlatform } from '../../src/shared/settings';
 
 class FakeStdin extends EventEmitter {
   writable = true;
@@ -46,6 +47,11 @@ class FakeChild extends EventEmitter {
   }
 }
 
+const PLATFORM: PathPlatform = process.platform === 'win32' ? 'win32' : 'posix';
+const TEST_JAVA_PATH =
+  PLATFORM === 'win32'
+    ? 'C:\\Program Files\\Eclipse Adoptium\\jdk-25\\bin\\java.exe'
+    : '/usr/lib/jvm/java-25-openjdk-amd64/bin/java';
 const tempDirs: string[] = [];
 
 async function makeTempDir(): Promise<string> {
@@ -62,7 +68,7 @@ function makeRecord(directory: string, overrides: Partial<ServerRecordV1> = {}):
     versionId: '26.4.1',
     versionType: 'release',
     directory,
-    javaExecutablePath: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+    javaExecutablePath: TEST_JAVA_PATH,
     ramMinMb: 512,
     ramMaxMb: 2048,
     maxPlayers: 20,
@@ -135,7 +141,7 @@ describe('createServerProcess', () => {
     const harness = makeFakeSpawn();
     const statuses: string[] = [];
     const processHandle = createServerProcess(makeRecord(dir), {
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
       onStatusChange: (snapshot) => statuses.push(snapshot.status),
     });
@@ -153,12 +159,12 @@ describe('createServerProcess', () => {
     });
     expect(statuses).toEqual(['starting', 'running']);
     expect(harness.calls[0]).toMatchObject({
-      command: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+      command: TEST_JAVA_PATH,
       args: ['-Xms512M', '-Xmx2048M', '-jar', 'server.jar', 'nogui'],
       options: {
         cwd: dir,
         shell: false,
-        detached: true,
+        detached: PLATFORM !== 'win32',
         windowsHide: true,
       },
     });
@@ -171,7 +177,7 @@ describe('createServerProcess', () => {
     const dir = await makeTempDir();
     const harness = makeFakeSpawn();
     const missing = createServerProcess(makeRecord(dir), {
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
     });
     expect(await missing.start()).toEqual({ ok: false, error: { code: 'missing_jar' } });
@@ -184,7 +190,7 @@ describe('createServerProcess', () => {
     await writeFile(outsideJar, 'jar', 'utf8');
     await symlink(outsideJar, path.join(linkDir, 'server.jar'));
     const symlinked = createServerProcess(makeRecord(linkDir), {
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
     });
     expect(await symlinked.start()).toEqual({ ok: false, error: { code: 'missing_jar' } });
@@ -192,7 +198,7 @@ describe('createServerProcess', () => {
 
     await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
     const failing = createServerProcess(makeRecord(dir), {
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
     });
     const pending = failing.start();
@@ -209,7 +215,7 @@ describe('createServerProcess', () => {
     await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
     const harness = makeFakeSpawn();
     const processHandle = createServerProcess(makeRecord(dir), {
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
       stopTimeoutMs: 500,
     });
@@ -234,7 +240,7 @@ describe('createServerProcess', () => {
     const harness = makeFakeSpawn();
     const terminated: number[] = [];
     const processHandle = createServerProcess(makeRecord(dir), {
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
       stopTimeoutMs: 20,
       terminateGraceMs: 20,
@@ -260,7 +266,7 @@ describe('createServerProcess', () => {
     const harness = makeFakeSpawn();
     const statuses: string[] = [];
     const processHandle = createServerProcess(makeRecord(dir), {
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
       onStatusChange: (snapshot) => statuses.push(snapshot.status),
     });
@@ -284,7 +290,7 @@ describe('createServerProcess', () => {
     await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
     const harness = makeFakeSpawn();
     const processHandle = createServerProcess(makeRecord(dir), {
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
       stopTimeoutMs: 500,
     });
@@ -308,7 +314,7 @@ describe('createServerProcess', () => {
     const harness = makeFakeSpawn();
     const lines: string[] = [];
     const processHandle = createServerProcess(makeRecord(dir), {
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
       onOutput: (line) => lines.push(line),
     });
@@ -338,13 +344,13 @@ describe('createServerRuntime', () => {
     const serverDir = path.join(root, 'server');
     await mkdir(serverDir, { recursive: true });
     await writeFile(path.join(serverDir, 'server.jar'), 'jar', 'utf8');
-    const store = createServerStore({ directory: path.join(root, 'config'), platform: 'posix' });
+    const store = createServerStore({ directory: path.join(root, 'config'), platform: PLATFORM });
     const record = makeRecord(serverDir);
     await store.add(record);
     const harness = makeFakeSpawn();
     const runtime = createServerRuntime({
       serverStore: store,
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
       stopTimeoutMs: 500,
     });
@@ -384,13 +390,13 @@ describe('createServerRuntime', () => {
     const serverDir = path.join(root, 'server');
     await mkdir(serverDir, { recursive: true });
     await writeFile(path.join(serverDir, 'server.jar'), 'jar', 'utf8');
-    const store = createServerStore({ directory: path.join(root, 'config'), platform: 'posix' });
+    const store = createServerStore({ directory: path.join(root, 'config'), platform: PLATFORM });
     const record = makeRecord(serverDir);
     await store.add(record);
     const harness = makeFakeSpawn();
     const runtime = createServerRuntime({
       serverStore: store,
-      platform: 'posix',
+      platform: PLATFORM,
       spawnFn: harness.spawnFn,
       stopTimeoutMs: 500,
     });

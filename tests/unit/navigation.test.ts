@@ -52,13 +52,15 @@ describe('isAllowedNavigation in production', () => {
   });
 
   it('compares Windows paths case-insensitively only on win32', () => {
-    const lower = 'file:///opt/app/dist/renderer/INDEX.HTML';
-    const options = { rendererIndexPath: '/opt/app/dist/renderer/index.html' };
+    const rendererIndexPath = path.resolve('/opt/app/dist/renderer/index.html');
+    const upperUrl = new URL(pathToFileURL(rendererIndexPath).href);
+    upperUrl.pathname = upperUrl.pathname.replace(/index\.html$/, 'INDEX.HTML');
+    const options = { rendererIndexPath };
     expect(
-      isAllowedNavigation(lower, { ...options, isDev: false, platform: 'win32' }),
+      isAllowedNavigation(upperUrl.href, { ...options, isDev: false, platform: 'win32' }),
     ).toBe(true);
     expect(
-      isAllowedNavigation(lower, { ...options, isDev: false, platform: 'posix' }),
+      isAllowedNavigation(upperUrl.href, { ...options, isDev: false, platform: 'posix' }),
     ).toBe(false);
   });
 });
