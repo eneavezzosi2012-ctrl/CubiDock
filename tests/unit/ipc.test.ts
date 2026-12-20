@@ -193,8 +193,10 @@ async function makeHarness(): Promise<TestHarness> {
     now: () => new Date(2026, 11, 18, 9, 5, 7),
     onLine: (line) => sentEvents.push({ channel: IPC_CHANNELS.serversConsoleLine, payload: line }),
   });
+  const trustedFrame = { url: ALLOWED_URL, isDestroyed: () => false };
   const trustedSender = {
     id: 1,
+    mainFrame: trustedFrame,
     send: (channel: string, payload: unknown) => sentEvents.push({ channel, payload }),
     isDestroyed: () => false,
   } as unknown as WebContents;
@@ -385,12 +387,18 @@ async function makeHarness(): Promise<TestHarness> {
   const makeEvent: TestHarness['makeEvent'] = (options = {}) => {
     const sender = options.sender ?? trustedSender;
     const frameUrl = 'frameUrl' in options ? options.frameUrl : ALLOWED_URL;
+    const destroyed = options.destroyed ?? false;
+    let senderFrame: unknown;
+    if (frameUrl === null) {
+      senderFrame = null;
+    } else if (sender === trustedSender && frameUrl === ALLOWED_URL && !destroyed) {
+      senderFrame = trustedFrame;
+    } else {
+      senderFrame = { url: frameUrl, isDestroyed: () => destroyed };
+    }
     return {
       sender,
-      senderFrame:
-        frameUrl === null
-          ? null
-          : { url: frameUrl, isDestroyed: () => options.destroyed ?? false },
+      senderFrame,
     } as unknown as IpcMainInvokeEvent;
   };
 
@@ -527,6 +535,18 @@ describe('settings:get handler', () => {
         error: { code: 'forbidden' },
       });
     }
+  });
+
+  it('rejects events from a frame that is not the trusted main frame', async () => {
+    const harness = await makeHarness();
+    const event = {
+      sender: harness.trustedSender,
+      senderFrame: { url: ALLOWED_URL, isDestroyed: () => false },
+    } as unknown as IpcMainInvokeEvent;
+    expect(await harness.invoke(IPC_CHANNELS.settingsGet, event)).toEqual({
+      ok: false,
+      error: { code: 'forbidden' },
+    });
   });
 });
 
@@ -1525,8 +1545,22 @@ describe('backups handlers', () => {
     const harness = await makeHarness();
     const serverDir = await addRealServer(harness);
     await writeFile(path.join(serverDir, 'server.properties'), VALID_PROPERTIES, 'utf8');
+    await writeFile(path.join(serverDir, 'notes.txt'), 'initial', 'utf8');
 
     harness.setBackupLockHeld(true);
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsDelete, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        fileName: 'backup-20261220-101530.tar.gz',
+        confirmed: true,
+      }),
+    ).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesSave, harness.makeEvent(), SERVER_ID, 'notes.txt', 'changed'),
+    ).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesDelete, harness.makeEvent(), SERVER_ID, 'notes.txt', true),
+    ).toEqual({ ok: false, error: { code: 'busy' } });
     expect(
       await harness.invoke(IPC_CHANNELS.serversStart, harness.makeEvent(), SERVER_ID),
     ).toEqual({ ok: false, error: { code: 'busy' } });

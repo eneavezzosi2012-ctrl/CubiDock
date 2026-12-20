@@ -234,6 +234,16 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     if (trusted === null || event.sender !== trusted) {
       return false;
     }
+    let mainFrame: unknown;
+    try {
+      mainFrame = trusted.mainFrame;
+    } catch {
+      return false;
+    }
+    // Only the main frame of the trusted window may call privileged IPC handlers.
+    if (mainFrame === undefined || event.senderFrame !== mainFrame) {
+      return false;
+    }
     const frameUrl = getSenderFrameUrl(event);
     if (frameUrl === null) {
       return false;
@@ -837,6 +847,9 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (!target.ok) {
         return { ok: false, error: { code: target.error.code } };
       }
+      if (deps.runtime.isServerBusy(target.record.id)) {
+        return { ok: false, error: { code: 'busy' } };
+      }
       return saveTextFile(target.directory, args[1], args[2], { platform: deps.platform });
     },
   );
@@ -853,6 +866,9 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       const target = await resolveServerDirectory(args[0]);
       if (!target.ok) {
         return { ok: false, error: { code: target.error.code } };
+      }
+      if (deps.runtime.isServerBusy(target.record.id)) {
+        return { ok: false, error: { code: 'busy' } };
       }
       return deleteEntry(target.directory, args[1], args[2], { platform: deps.platform });
     },
@@ -1045,6 +1061,9 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       const target = await resolveServer(request.serverId);
       if (!target.ok) {
         return { ok: false, error: { code: target.error.code } };
+      }
+      if (deps.runtime.isServerBusy(target.record.id)) {
+        return { ok: false, error: { code: 'busy' } };
       }
       const result = await deleteBackup({
         serverDir: target.record.directory,

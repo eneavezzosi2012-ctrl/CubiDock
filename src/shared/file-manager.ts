@@ -32,6 +32,7 @@ export type FileManagerErrorCode =
   | 'protected_directory'
   | 'too_large'
   | 'not_empty'
+  | 'busy'
   | 'io';
 
 export type FileEntryKind = 'file' | 'directory' | 'symlink' | 'other';
