@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M6 — Security review and test hardening (P0). **IN PROGRESS** on branch `milestone/m6-security-hardening` (branched from `main` at tag `m5-done`, `30b5bb2`). Approved plan (15 steps) with owner answers Q1–Q6 (2026-12-20).
-- **Current step:** Step 1 complete (branch, owner answers, ADR-022). Next: Step 2 (threat model) and Steps 3–7 audits/fixes.
-- **Next step:** Continue M6 Steps 2–15; do NOT merge or tag until owner verification and independent review pass.
+- **Current step:** M6 Steps 1–11 complete (threat model, audits, hardening code and regression tests; see progress below). Next: Step 12 full automated P0 verification suite, then Steps 13–15.
+- **Next step:** Run the full M6 verification suite, write the M6 final report, commit on the milestone branch, and STOP for owner verification and independent review (no merge, no `m6-done` tag).
 - **M5:** CLOSED on `main` (tag `m5-done`, `30b5bb2`, owner verified + independent review passed). Branch `milestone/m5-backups-monitoring` merged into `main` with `git merge --no-ff` and tagged `m5-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Owner manual verification on 2026-12-18 and owner visual re-check on 2026-12-19 passed on Zorin OS 18.2 x64; independent review passed after review fixes `fda2c7b`; owner verification polish in `ae5d4e1`. Merged into `main` with `git merge --no-ff` and tagged `m4-done`.
@@ -22,16 +22,16 @@
 
 ## M6 progress (approved plan, 15 steps)
 - [x] Step 1: Branch `milestone/m6-security-hardening` from `main` at `m5-done`; owner answers Q1–Q6 recorded; ADR-022 added; plan and progress recorded.
-- [ ] Step 2: Short threat model (`docs/THREAT_MODEL.md`).
-- [ ] Step 3: IPC/preload/navigation/CSP/sender-frame audit + `backups:delete` busy gate.
-- [ ] Step 4: Filesystem/path-safety audit + `O_NOFOLLOW` backup source reads.
-- [ ] Step 5: Process execution review.
-- [ ] Step 6: Download verification review + SHA-1 documentation.
-- [ ] Step 7: Logging and error review.
-- [ ] Step 8: Dependency vulnerability audit.
-- [ ] Step 9: License audit + `THIRD-PARTY-NOTICES` draft + `RISKS.md` update.
-- [ ] Step 10: Fix critical findings; triage medium/low.
-- [ ] Step 11: Unit/integration/E2E test hardening.
+- [x] Step 2: Threat model written to `docs/THREAT_MODEL.md` (components/trust boundaries, assets, threats T1–T16 and controls, accepted residual risks, out-of-scope/NOT VERIFIED).
+- [x] Step 3: IPC/preload/navigation/CSP audit + fixes: 29/29 handlers check sender and now main-frame identity (`event.senderFrame === trusted.mainFrame`, F-03); `backups:delete` busy gate (F-01, owner Q1); `files:save`/`files:delete` busy gate (F-04, `busy` error code + i18n). Preload `src/preload/index.ts` has only comment + `electron` import; no dangerous renderer sinks; production CSP strict, dev CSP adds `'unsafe-inline'` + Vite loopback WebSocket only. Tests: `tests/unit/ipc.test.ts` (non-main-frame rejection, busy assertions), `tests/integration/backup-concurrency.test.ts` (real lock busy assertions).
+- [x] Step 4: Filesystem/path-safety audit + fixes: `open(O_RDONLY | O_NOFOLLOW)` + `fstat` regular-file checks and bounded reads in `src/modules/backups/{archive,tar,backup-service}.ts` (F-02); `lstat` regular non-symlink `server.jar` before start in `lifecycle.ts` (F-05); download `.part` opened with `O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW` (0600), symlink refused, stale regular removed, `write`+`sync`, handle closed before rename in `download.ts` (F-06); console output line capped at 16,384 chars with `[truncated]` marker and overflow flush in `lifecycle.ts` (F-07). Tests: symlink cases in `tests/unit/backup-archive.test.ts`, `tests/integration/backup-service.test.ts`, `tests/integration/download.test.ts`, `tests/unit/lifecycle.test.ts`. (`O_NOFOLLOW` fallback 0 where absent; Windows NOT VERIFIED.)
+- [x] Step 5: Process execution review: all spawns use argument arrays and no `shell: true` (`lifecycle.ts`, `detection.ts`); fixed Java args, `cwd` server directory, POSIX process group; single-line console commands to stdin only; `server.jar` `lstat` check before spawn; no secrets in args/env. Windows `taskkill` NOT VERIFIED.
+- [x] Step 6: Download verification review: HTTPS only, exact host allowlist (`piston-meta.mojang.com`, `piston-data.mojang.com`, `launcher.mojang.com`), `redirect: 'error'`, no credentials/custom ports, manifest size/field caps, version JSON + `server.jar` SHA-1/size verified before copy/rename, `.part` cleanup on failure, exclusive-create/`O_NOFOLLOW` `.part` (F-06). SHA-1 kept (owner Q6) and documented as accepted residual risk in `docs/THREAT_MODEL.md` and `RISKS.md` R-012.
+- [x] Step 7: Logging and error review: no secrets/tokens/credentials in P0; main startup-only `console.*`; console export only user-visible server lines; IPC errors return safe codes without stack traces; no findings.
+- [x] Step 8: Dependency vulnerability audit: `npm audit --omit=dev --json` exit 0 with 0 vulnerabilities; `npm audit --json` exit 0 with 0 vulnerabilities (2026-12-20); no advisory, no `npm audit fix`; `package.json`/`package-lock.json` unchanged.
+- [x] Step 9: License audit + `THIRD-PARTY-NOTICES` draft + `RISKS.md` update: 175 lock entries (3 runtime + 172 dev), 148 installed Linux paths (143 top-level + 5 nested duplicates), 27 optional platform-specific locked entries not installed; license counts MIT 128 total (3 runtime + Electron + 124 dev), Apache-2.0 19, BlueOak-1.0.0 3, BSD-2-Clause 5, BSD-3-Clause 2, ISC 6, MPL-2.0 12; no GPL/AGPL/LGPL/proprietary; Sections A (runtime incl. Electron) and B (dev/build-only), MIT/Electron texts, Chromium `LICENSES.chromium.html` must ship in M7, MPL-2.0 `lightningcss` note (Q2), script-checked against `package-lock.json` (fixed `esutils@2.0.3`). `RISKS.md` updated (R-003, R-004, R-007, R-012, R-016, R-018, R-020, R-021, residual risks).
+- [x] Step 10: Findings triaged in `docs/SECURITY_AUDIT_M6.md`: F-01..F-07 fixed (all Medium), F-08 docs fixed (Low, owner Q4), 0 High/critical open; accepted residual risks R-A..R-F documented; R-G carried to M7/M10 (Electron `LICENSES.chromium.html` packaging, unsigned installer).
+- [x] Step 11: Unit/integration/E2E test hardening: added non-main-frame rejection and busy-gate tests (`tests/unit/ipc.test.ts`, `tests/integration/backup-concurrency.test.ts`), symlink/`O_NOFOLLOW` tests (`tests/unit/backup-archive.test.ts`, `tests/integration/backup-service.test.ts`, `tests/integration/download.test.ts`), `server.jar` symlink refusal and output-bound tests (`tests/unit/lifecycle.test.ts`); existing E2E suite covers real main-frame IPC, backup/download lifecycle and official-server flow.
 - [ ] Step 12: Full automated P0 suite run and report.
 - [ ] Step 13: Documentation synchronization.
 - [ ] Step 14: M6 final report and commit on milestone branch.

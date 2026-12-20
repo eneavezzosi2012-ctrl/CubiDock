@@ -1,6 +1,6 @@
 # CubiDock — Compatibility Matrix
 
-Updated: 2026-12-20 (M5 local backups, monitoring and activity log). Every entry records a source and date. External Minecraft/Bedrock/Java compatibility facts are verified against official primary sources with URLs; no URLs or versions are invented here.
+Updated: 2026-12-20 (M5 local backups, monitoring and activity log; M6 security review and test hardening). Every entry records a source and date. External Minecraft/Bedrock/Java compatibility facts are verified against official primary sources with URLs; no URLs or versions are invented here.
 
 ## Scope separation
 This file separates **OS supported by CubiDock** (the desktop app release target) from **OS supported by the server runtime** (Minecraft Java server / Bedrock Dedicated Server). An OS can run the server runtime without being a CubiDock release target, and vice versa.
@@ -47,6 +47,17 @@ Checked with read-only HTTPS requests from the development host on 2026-12-18.
 Windows-specific items: Windows Java vendor folder discovery, Windows process-tree termination (`taskkill /pid <pid> /T /F`), Windows paths and native file picker are implemented as platform logic but **NOT VERIFIED** on this Linux host.
 | Bedrock Dedicated Server | P1 (M8; Windows only in scope; Ubuntu mentioned in ROADMAP) | To verify official support and terms in M8 | [BRIEF.md §2](BRIEF.md), [ROADMAP.md M8](ROADMAP.md), 2026-12-16 | NOT IMPLEMENTED |
 | Bedrock on Ubuntu | P2 | To verify in P2 | [BRIEF.md §2](BRIEF.md), 2026-12-16 | NOT IMPLEMENTED |
+
+## M6 security review compatibility (2026-12-20)
+
+| Area | Behavior / controls | Linux status (Zorin OS 18.2 x64) | Windows status |
+| --- | --- | --- | --- |
+| IPC sender and busy gates | 29/29 handlers check sender, frame URL and main-frame identity (`event.senderFrame === trusted.mainFrame`); `backups:delete`, `files:save`, `files:delete` return `busy` while the per-server backup/restore lock is held | IMPLEMENTED AND VERIFIED (unit `ipc` + integration `backup-concurrency` + E2E suite under Xvfb) | NOT VERIFIED |
+| Backup source/config/archive reads | `O_RDONLY | O_NOFOLLOW` + `fstat` regular-file check, bounded reads, size consistency; symlinked source/`server.properties`/archive refused | IMPLEMENTED AND VERIFIED (unit `backup-archive`, integration `backup-service`, backup E2E) | NOT VERIFIED (`O_NOFOLLOW` fallback where Node does not expose it) |
+| Server jar and process output | Start/restart refuses missing, symlinked or non-regular `server.jar` (`lstat`); console lines capped at 16,384 chars with `[truncated]` marker and overflow flush, 100-line tail | IMPLEMENTED AND VERIFIED (unit `lifecycle`, lifecycle integration/E2E) | NOT VERIFIED |
+| Download partial file | `.part` opened with `O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW` (0600), symlink/non-regular refused, stale regular removed, `sync`, handle closed before rename | IMPLEMENTED AND VERIFIED (integration `download` 8/8, real official 26.4.1 download E2E) | NOT VERIFIED |
+| Download integrity / SHA-1 | HTTPS, exact host allowlist, `redirect: 'error'`, manifest size/field caps, version JSON + `server.jar` SHA-1/size verified before rename; SHA-1 kept as accepted residual risk (owner Q6) | IMPLEMENTED AND VERIFIED (M3/M5 real official-server E2E; unit/integration hash mismatch/truncation) | NOT VERIFIED |
+| Dependency and license audit | `npm audit --omit=dev` and `npm audit --json` exit 0 with 0 vulnerabilities (2026-12-20); 175 lock entries (3 runtime + 172 dev), 148 installed paths + 27 optional platform entries; `THIRD-PARTY-NOTICES` draft; Electron `LICENSES.chromium.html` must ship in M7 | COMPLETED (audit evidence in `docs/SECURITY_AUDIT_M6.md`) | Packaging NOT VERIFIED (M7) |
 
 ## M4 feature compatibility (2026-12-18)
 
