@@ -1,6 +1,6 @@
 # CubiDock — Compatibility Matrix
 
-Updated: 2026-12-20 (M5 local backups, monitoring and activity log; M6 security review and test hardening). Every entry records a source and date. External Minecraft/Bedrock/Java compatibility facts are verified against official primary sources with URLs; no URLs or versions are invented here.
+Updated: 2026-12-20 (M5 local backups, monitoring and activity log; M6 security review and test hardening; M7 Windows installer packaging configuration and CI drafts, local preflight only). Every entry records a source and date. External Minecraft/Bedrock/Java compatibility facts are verified against official primary sources with URLs; no URLs or versions are invented here.
 
 ## Scope separation
 This file separates **OS supported by CubiDock** (the desktop app release target) from **OS supported by the server runtime** (Minecraft Java server / Bedrock Dedicated Server). An OS can run the server runtime without being a CubiDock release target, and vice versa.
@@ -9,10 +9,10 @@ This file separates **OS supported by CubiDock** (the desktop app release target
 
 | Item | CubiDock support | Source | Date | Build status | Test status |
 | --- | --- | --- | --- | --- | --- |
-| Windows 10/11 x64 | P0 release target | [BRIEF.md §2](BRIEF.md), [ROADMAP.md M7](ROADMAP.md) | 2026-12-16 | NOT BUILT (installer is M7) | NOT VERIFIED on Windows |
+| Windows 10/11 x64 | P0 release target | [BRIEF.md §2](BRIEF.md), [ROADMAP.md M7](ROADMAP.md) | 2026-12-20 | M7 NSIS x64 packaging config, icon, notices resources, scripts and CI added; **installer NOT BUILT** (no remote/CI, Linux host without Wine) | **NOT VERIFIED** on Windows (no clean Windows run; manual checklist in `docs/WINDOWS_MANUAL_VERIFICATION.md`) |
 | macOS | P2 future | [BRIEF.md §2](BRIEF.md) | 2026-12-16 | NOT BUILT | NOT VERIFIED |
 | Linux desktop release | P2 future | [BRIEF.md §2](BRIEF.md) | 2026-12-16 | NOT BUILT | NOT VERIFIED |
-| Zorin OS 18.2 (Ubuntu noble) x64 — development machine only | Not a release target; dev/test host | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), [BRIEF.md §2](BRIEF.md) | 2026-12-20 | Source builds (`npm run build`); M5 backups/monitoring/activity working | Unit, integration and Electron E2E passed under Xvfb (M5 counts in `STATUS.md`); `npm run dev` window ready |
+| Zorin OS 18.2 (Ubuntu noble) x64 — development machine only | Not a release target; dev/test host | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), [BRIEF.md §2](BRIEF.md) | 2026-12-20 | Source builds (`npm run build`); M7 packaging preflight and source verification pass; no Wine/NSIS build | Unit, integration and Electron E2E passed under Xvfb (latest counts in `STATUS.md`); `npm run dev` window ready |
 
 ## Minecraft Java Edition server metadata (verified 2026-12-18)
 
@@ -59,6 +59,19 @@ Windows-specific items: Windows Java vendor folder discovery, Windows process-tr
 | Download integrity / SHA-1 | HTTPS, exact host allowlist, `redirect: 'error'`, manifest size/field caps, version JSON + `server.jar` SHA-1/size verified before rename; SHA-1 kept as accepted residual risk (owner Q6) | IMPLEMENTED AND VERIFIED (M3/M5 real official-server E2E; unit/integration hash mismatch/truncation) | NOT VERIFIED |
 | Dependency and license audit | `npm audit --omit=dev` and `npm audit --json` exit 0 with 0 vulnerabilities (2026-12-20); 175 lock entries (3 runtime + 172 dev), 148 installed paths + 27 optional platform entries; `THIRD-PARTY-NOTICES` draft; Electron `LICENSES.chromium.html` must ship in M7 | COMPLETED (audit evidence in `docs/SECURITY_AUDIT_M6.md`) | Packaging NOT VERIFIED (M7) |
 
+## M7 installer and CI compatibility (2026-12-20)
+
+| Area | Configuration / behavior | Linux local status (Zorin OS 18.2 x64) | Windows / GitHub Actions status |
+| --- | --- | --- | --- |
+| NSIS packaging config | `electron-builder@26.18.1` devDependency only; `appId: com.cubidock.app`; `productName: CubiDock`; Windows x64 NSIS; `artifactName: CubiDock-${version}-windows-x64-unsigned-setup.${ext}`; assisted `oneClick:false`; per-user `perMachine:false`, `allowElevation:false`; selectable directory; Start Menu + Desktop shortcuts; `runAfterFinish:false`; `deleteAppDataOnUninstall:false`; `requestedExecutionLevel: asInvoker`; `asar:true`; `extraResources` LICENSE, THIRD-PARTY-NOTICES, Electron `LICENSES.chromium.html` | Config validated by `node scripts/package-windows.mjs --check` (exit 0); no NSIS build attempted | **NOT VERIFIED** — no git remote configured; GitHub Actions not executed; Linux host without Wine |
+| Original icon | Node built-ins only (`scripts/generate-icon.mjs`), original geometric cube + dock tile, multi-size 16/24/32/48/64/128/256 ICO, no Minecraft assets | Generated and structurally validated (`file`: 7 icons, 32 bpp, 256 PNG) | **NOT VERIFIED** as Windows installer/app/shortcut icon (packaged artifacts not built) |
+| Packaged notices / no server files | `scripts/verify-package.mjs --source` and `--win-unpacked` check required notices, Chromium file byte equality/SHA-256, ASAR contents and forbidden Minecraft server files/JARs | `--source` PASS (238 repo files, no server files/JARs); `--win-unpacked` not runnable | **NOT VERIFIED** — packaged output and Authenticode not available locally |
+| Checksums and unsigned release notes | `scripts/generate-checksums.mjs` writes/verifies `SHA256SUMS.txt`; `scripts/generate-release-notes.mjs` writes `CubiDock-<version>-UNSIGNED-RELEASE-NOTES.md` with prominent `UNSIGNED BUILD` | Temp-file checksum + release notes checks PASS (fake installer only) | **NOT VERIFIED** against real NSIS artifact |
+| GitHub Actions CI | `.github/workflows/ci.yml`: Ubuntu full suite Node 24.24.0 + Java 25 Temurin (real Mojang network, real official-server E2E); Windows x64 lint/typecheck/unit/build/NSIS package/verify/SHA-256/notes/`NotSigned`/silent install-launch-uninstall smoke; draft release on `v*` using `gh release create --draft`; all 5 actions pinned to verified 40-char SHAs; top-level `permissions: contents: read` | YAML parsed; all `uses:` pinned (0 unpinned) | **NOT VERIFIED** — no git remote configured; GitHub Actions not executed |
+| Windows install / signature / uninstall | `scripts/verify-installed-windows.mjs` checks installer and installed exe `NotSigned`, silent per-user install, launches installed app with Playwright, silent uninstall, app-data marker preserved | Script linted; exits 1 on Linux with NOT VERIFIED reason | **NOT VERIFIED** — Linux host without Wine; clean Windows checklist in `docs/WINDOWS_MANUAL_VERIFICATION.md` |
+| Code signing docs / P2 drafts | `docs/CODE_SIGNING.md` covers Windows signing options/costs and future macOS notarization; inactive P2 drafts `docs/p2-workflow-drafts/{macos,linux}.yml.draft` start with `P2 — UNTESTED — NOT A RELEASE TARGET` | Docs/drafts written; P2 drafts never executed and not in `.github/workflows/` | **NOT IMPLEMENTED / NOT VERIFIED** — no certificates, secrets, Apple account or P2 builds |
+| Dev/build-only advisory status | `npm audit --omit=dev --json` 0 runtime vulnerabilities; full `npm audit --json` 13 dev/build-only findings (1 High `tar@7.5.24`, 12 Moderate via `minimatch`/`glob`/`semver`/build tools) accepted by owner Q1 | Audits run 2026-12-20; no `npm audit fix`, no overrides | Same lockfile expected in CI; advisories are build-tool only, not bundled |
+
 ## M4 feature compatibility (2026-12-18)
 
 | Feature | Behavior / limits | Linux status (Zorin OS 18.2 x64) | Windows status |
@@ -88,7 +101,7 @@ Windows-specific items: Windows Java vendor folder discovery, Windows process-tr
 | Node (project-local `.tooling/node`) | v24.24.0, npm 11.21.3; archive SHA-256 verified from nodejs.org | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), `DECISIONS.md` ADR-002 | 2026-12-16 | Used for all M1/M2 checks |
 | Java runtimes installed | OpenJDK 25.0.5.1 (default, `/usr/lib/jvm/java-25-openjdk-amd64`) and JDK 21 (`/usr/lib/jvm/java-21-openjdk-amd64`); `javac` 25.0.5.1; `JAVA_HOME` unset; no Java 8 or 17 installed | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), checked 2026-12-18 | 2026-12-18 | Used for M3 detection and real server run (latest release 26.4.1 requires Java 25); Java 8/17 compatibility paths unit-tested only |
 | Electron | 45.7.0 | `package.json`, `package-lock.json` | 2026-12-16 | Linux build runs M2 shell and settings; Windows NOT VERIFIED |
-| Windows installer (NSIS / electron-builder) | Planned for M7; not installed in M1/M2 | [ROADMAP.md M7](ROADMAP.md) | 2026-12-16 | NOT IMPLEMENTED, NOT VERIFIED |
+| Windows installer (NSIS / electron-builder) | `electron-builder@26.18.1` exact devDependency (MIT); NSIS x64 config, icon, scripts and CI workflow present | `package.json`, `package-lock.json`, [ROADMAP.md M7](ROADMAP.md) | 2026-12-20 | NOT VERIFIED (no remote/CI, Linux without Wine; installer not built) |
 
 ## Networking / tunnel providers
 | Provider | CubiDock support | Source | Date | Status |
