@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { lstat, mkdir, open, readdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, mkdir, open, readdir, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import {
   BACKUP_CONFIG_FILE_NAMES,
@@ -432,12 +432,50 @@ function resolveInside(root: string, relativePath: string): string {
   return candidate;
 }
 
-export async function hashFileSha256(filePath: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(filePath)) {
-    hash.update(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+function noFollowFlag(): number {
+  return typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
+}
+
+async function openSourceFileNoFollow(filePath: string): Promise<FileHandle> {
+  try {
+    // O_NOFOLLOW closes the race where a source path is swapped for a symlink.
+    return await open(filePath, constants.O_RDONLY | noFollowFlag());
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    if (code === 'ELOOP') {
+      throw new ArchiveError('unsupported_entry', 'symbolic links cannot be backed up');
+    }
+    throw new ArchiveError('io', 'source file could not be opened');
   }
-  return hash.digest('hex');
+}
+
+export async function hashFileSha256(filePath: string): Promise<string> {
+  const handle = await openSourceFileNoFollow(filePath);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) {
+      throw new ArchiveError('unsupported_entry', 'only regular files can be backed up');
+    }
+    const hash = createHash('sha256');
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    try {
+      for (;;) {
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+        if (bytesRead === 0) {
+          break;
+        }
+        hash.update(buffer.subarray(0, bytesRead));
+      }
+    } catch {
+      throw new ArchiveError('io', 'source file could not be read');
+    }
+    return hash.digest('hex');
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
 }
 
 export interface CollectedBackupSource {
@@ -450,35 +488,78 @@ export async function scanBackupSourceFile(
   archivePath: string,
   totals: { count: number; bytes: number },
 ): Promise<{ entry: ArchiveSourceEntry; manifest: BackupFileManifestEntry }> {
-  const info = await lstat(absolutePath);
-  if (info.isSymbolicLink()) {
+  let linkInfo;
+  try {
+    linkInfo = await lstat(absolutePath);
+  } catch {
+    throw new ArchiveError('io', 'source file could not be read');
+  }
+  if (linkInfo.isSymbolicLink()) {
     throw new ArchiveError('unsupported_entry', 'symbolic links cannot be backed up');
   }
-  if (!info.isFile()) {
+  if (!linkInfo.isFile()) {
     throw new ArchiveError('unsupported_entry', 'only regular files can be backed up');
   }
-  totals.count += 1;
-  if (totals.count > MAX_BACKUP_ENTRIES) {
-    throw new ArchiveError('limit_exceeded', 'too many files');
+  const handle = await openSourceFileNoFollow(absolutePath);
+  try {
+    let info;
+    try {
+      info = await handle.stat();
+    } catch {
+      throw new ArchiveError('io', 'source file could not be read');
+    }
+    if (!info.isFile()) {
+      throw new ArchiveError('unsupported_entry', 'only regular files can be backed up');
+    }
+    totals.count += 1;
+    if (totals.count > MAX_BACKUP_ENTRIES) {
+      throw new ArchiveError('limit_exceeded', 'too many files');
+    }
+    if (info.size > MAX_BACKUP_FILE_BYTES) {
+      throw new ArchiveError('limit_exceeded', 'file too large');
+    }
+    totals.bytes += info.size;
+    if (totals.bytes > MAX_BACKUP_TOTAL_BYTES) {
+      throw new ArchiveError('limit_exceeded', 'backup too large');
+    }
+    const hash = createHash('sha256');
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    let readBytes = 0;
+    try {
+      for (;;) {
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+        if (bytesRead === 0) {
+          break;
+        }
+        readBytes += bytesRead;
+        if (readBytes > info.size) {
+          throw new ArchiveError('io', 'source file changed while archiving');
+        }
+        hash.update(buffer.subarray(0, bytesRead));
+      }
+    } catch (error) {
+      if (error instanceof ArchiveError) {
+        throw error;
+      }
+      throw new ArchiveError('io', 'source file could not be read');
+    }
+    if (readBytes !== info.size) {
+      throw new ArchiveError('io', 'source file changed while archiving');
+    }
+    const sha256 = hash.digest('hex');
+    return {
+      entry: {
+        path: archivePath,
+        type: 'file',
+        sourcePath: absolutePath,
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+      },
+      manifest: { path: archivePath, size: info.size, sha256 },
+    };
+  } finally {
+    await handle.close().catch(() => undefined);
   }
-  if (info.size > MAX_BACKUP_FILE_BYTES) {
-    throw new ArchiveError('limit_exceeded', 'file too large');
-  }
-  totals.bytes += info.size;
-  if (totals.bytes > MAX_BACKUP_TOTAL_BYTES) {
-    throw new ArchiveError('limit_exceeded', 'backup too large');
-  }
-  const sha256 = await hashFileSha256(absolutePath);
-  return {
-    entry: {
-      path: archivePath,
-      type: 'file',
-      sourcePath: absolutePath,
-      size: info.size,
-      mtimeMs: info.mtimeMs,
-    },
-    manifest: { path: archivePath, size: info.size, sha256 },
-  };
 }
 
 export async function listDirectoryEntryNames(directory: string): Promise<string[]> {
