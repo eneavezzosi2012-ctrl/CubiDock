@@ -1,12 +1,41 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M4 — Console, file manager, configuration (P0), including the owner-approved safe server deletion extension (ADR-015). **CLOSED** (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
-- **Current step:** M4 closed; no open M4 work.
-- **Next step:** Start **M5 — Backups and monitoring (P0)** in a new session (plan mode first per `PROMPTS.md`).
+- **Current milestone:** M5 — Backups and monitoring (P0). **IN PROGRESS** on branch `milestone/m5-backups-monitoring` (branched from `main`). Approved plan (15 steps) with owner answers Q1–Q9.
+- **Current step:** Step 1 — branch created; ADR-018..021 added; owner answers recorded. Next: Step 2 (shared types/validators).
+- **Next step:** Step 2 — shared backup, monitoring and activity types and validators (`src/shared/{backups,monitoring,activity}.ts`).
+- **M4:** CLOSED (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Owner manual verification on 2026-12-18 and owner visual re-check on 2026-12-19 passed on Zorin OS 18.2 x64; independent review passed after review fixes `fda2c7b`; owner verification polish in `ae5d4e1`. Merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
+
+## M5 approved plan — owner answers applied
+- Q1: `.tar.gz` with Node built-ins only; SHA-256 per-file manifest; archive integrity verified before reporting success and before restoring; strict extraction path-safety (no `..`, absolute paths, symlinks/hardlinks/special files, archive bombs).
+- Q2: backups stored in `<serverDirectory>/backups/`; `backups/` excluded from archive contents; `backups/` protected from editing/deletion in M4 `file-service`; `backups/` intact during restore.
+- Q3: creating and restoring backups require status `stopped` or `crashed` (main-enforced, clear UI message).
+- Q4: archive contains world directory (`level-name`, fallback `world`) + `server.properties` + `eula.txt` + present `whitelist.json`, `ops.json`, `banned-players.json`, `banned-ips.json`; excludes `server.jar`, `logs/`, `libraries/`, `crash-reports/`, `backups/`; missing world refuses backup creation; restore needs explicit confirmation dialog, verifies integrity, creates/verifies automatic pre-restore safety backup, stages safely, cleanly replaces world and backed-up config files without touching `server.jar`, `logs/`, `backups/`.
+- Q5: poll every 3000 ms; pause on window `hide`/`minimize`/`closed`; resume immediately on `show`/`restore`; do not pause on blur.
+- Q6: no new dependencies; Node built-ins `os`/`fs.statfs` for system metrics; Linux `/proc/<pid>` for server process memory/CPU (Windows process metrics NOT VERIFIED until M7); always `unavailable` (never `0`) when unverified.
+- Q7: Java Server List Ping TCP to `127.0.0.1:<port>` only when `running`, short timeout, strict JSON validation; `unavailable` when not running/unreachable/booting/malformed (never `0` when unavailable).
+- Q8: up to 50 recent real events in `userData/activity.json` (atomic writes, corrupt-file recovery): server created/started/stopped/crashed/deleted, backup created/restored/deleted, `server.properties` saved; persists across restarts.
+- Q9: full Backups UI on Backups page and Backups tab in ServerDetailPage; system monitoring + Recent Activity on Dashboard; per-server process memory, uptime and player count on My Servers cards and ServerDetailPage (`Unavailable` when not running/missing).
+
+## M5 progress (approved plan, 15 steps)
+- [x] Step 1: Branch `milestone/m5-backups-monitoring` from `main`; owner answers Q1–Q9 recorded; ADR-018..021 added (backup format/restore/gate, monitoring sources/polling, activity log, UI placement + file manager protection).
+- [ ] Step 2: Shared backup, monitoring and activity types and validators.
+- [ ] Step 3: Archive engine (tar.gz writer/reader, manifest SHA-256, verification, path safety).
+- [ ] Step 4: Backup service + integration tests.
+- [ ] Step 5: Monitoring collectors and ping parser + unit/integration tests.
+- [ ] Step 6: Monitoring poller with hidden pause + tests.
+- [ ] Step 7: Activity log store + tests.
+- [ ] Step 8: M5 IPC handlers and preload bridge + tests.
+- [ ] Step 9: Backups UI (Backups page + server detail tab) + E2E.
+- [ ] Step 10: Monitoring UI (Dashboard, cards, detail) + E2E.
+- [ ] Step 11: Dashboard recent activity + E2E.
+- [ ] Step 12: Real official-server E2E extension.
+- [ ] Step 13: Documentation (ARCHITECTURE, RISKS, COMPATIBILITY, DECISIONS implementation notes).
+- [ ] Step 14: Full verification.
+- [ ] Step 15: Final report in STATUS.md, commit, stop for owner verification and independent review.
 
 ## Node PATH prefix (use for all verification commands)
 ```bash
