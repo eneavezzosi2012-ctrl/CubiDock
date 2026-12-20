@@ -6,7 +6,9 @@ import {
   MAX_EDITABLE_FILE_BYTES,
   MAX_LIST_ENTRIES,
   hasEditableExtension,
+  isBackupsFolderPath,
   isEditableFileName,
+  isProtectedDirectoryName,
   isProtectedFileName,
   type FileDeleteResult,
   type FileEntry,
@@ -74,6 +76,9 @@ export async function listDirectory(
   if (!resolved.ok) {
     return fail(resolved.error.code);
   }
+  if (resolved.relative !== '' && isBackupsFolderPath(resolved.relative)) {
+    return fail('protected_directory');
+  }
   if (resolved.stat === null) {
     return fail('not_found');
   }
@@ -104,7 +109,9 @@ export async function listDirectory(
       kind,
       size,
       editable: kind === 'file' && isEditableFileName(dirent.name),
-      protected: isProtectedFileName(dirent.name),
+      protected:
+        isProtectedFileName(dirent.name) ||
+        (resolved.relative === '' && isProtectedDirectoryName(dirent.name)),
     });
   }
   mapped.sort((left, right) => {
@@ -152,6 +159,9 @@ export async function readTextFile(
   });
   if (!resolved.ok) {
     return fail(resolved.error.code);
+  }
+  if (isBackupsFolderPath(resolved.relative)) {
+    return fail('protected_directory');
   }
   if (resolved.stat === null) {
     return fail('not_found');
@@ -224,6 +234,9 @@ export async function saveTextFile(
   if (!resolved.ok) {
     return fail(resolved.error.code);
   }
+  if (isBackupsFolderPath(resolved.relative)) {
+    return fail('protected_directory');
+  }
   if (resolved.stat === null) {
     return fail('not_found');
   }
@@ -280,6 +293,9 @@ export async function deleteEntry(
   });
   if (!resolved.ok) {
     return fail(resolved.error.code);
+  }
+  if (isBackupsFolderPath(resolved.relative)) {
+    return fail('protected_directory');
   }
   if (resolved.stat === null) {
     return fail('not_found');

@@ -1,12 +1,41 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M4 — Console, file manager, configuration (P0), including the owner-approved safe server deletion extension (ADR-015). **CLOSED** (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
-- **Current step:** M4 closed; no open M4 work.
-- **Next step:** Start **M5 — Backups and monitoring (P0)** in a new session (plan mode first per `PROMPTS.md`).
+- **Current milestone:** M5 — Backups and monitoring (P0). **CLOSED (2026-12-20)** on branch `milestone/m5-backups-monitoring` (branched from `main`). Owner functional and visual verification passed on Zorin OS 18.2 x64; independent review (Prompt C) passed. Ready for merge into `main` and tag `m5-done` (not merged or tagged yet). Approved plan (15 steps) with owner answers Q1–Q9.
+- **Current step:** Steps 1–15 complete; independent-review fixes (backup lock, archive hardening, `io` errors, monitoring cleanup), owner UI metric-tile polish and server metadata header polish applied and verified; owner functional and visual verification passed; independent review (Prompt C) passed. M5 closure recorded below. **STOPPED** for merge/tag and next milestone.
+- **Next step:** Merge `milestone/m5-backups-monitoring` into `main` with `git merge --no-ff` and tag `m5-done` on `main`. Then start **M6 — Security review and test hardening (P0)** per `ROADMAP.md` in a new session (Plan mode first).
+- **M4:** CLOSED (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Owner manual verification on 2026-12-18 and owner visual re-check on 2026-12-19 passed on Zorin OS 18.2 x64; independent review passed after review fixes `fda2c7b`; owner verification polish in `ae5d4e1`. Merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
+
+## M5 approved plan — owner answers applied
+- Q1: `.tar.gz` with Node built-ins only; SHA-256 per-file manifest; archive integrity verified before reporting success and before restoring; strict extraction path-safety (no `..`, absolute paths, symlinks/hardlinks/special files, archive bombs).
+- Q2: backups stored in `<serverDirectory>/backups/`; `backups/` excluded from archive contents; `backups/` protected from editing/deletion in M4 `file-service`; `backups/` intact during restore.
+- Q3: creating and restoring backups require status `stopped` or `crashed` (main-enforced, clear UI message).
+- Q4: archive contains world directory (`level-name`, fallback `world`) + `server.properties` + `eula.txt` + present `whitelist.json`, `ops.json`, `banned-players.json`, `banned-ips.json`; excludes `server.jar`, `logs/`, `libraries/`, `crash-reports/`, `backups/`; missing world refuses backup creation; restore needs explicit confirmation dialog, verifies integrity, creates/verifies automatic pre-restore safety backup, stages safely, cleanly replaces world and backed-up config files without touching `server.jar`, `logs/`, `backups/`.
+- Q5: poll every 3000 ms; pause on window `hide`/`minimize`/`closed`; resume immediately on `show`/`restore`; do not pause on blur.
+- Q6: no new dependencies; Node built-ins `os`/`fs.statfs` for system metrics; Linux `/proc/<pid>` for server process memory/CPU (Windows process metrics NOT VERIFIED until M7); always `unavailable` (never `0`) when unverified.
+- Q7: Java Server List Ping TCP to `127.0.0.1:<port>` only when `running`, short timeout, strict JSON validation; `unavailable` when not running/unreachable/booting/malformed (never `0` when unavailable).
+- Q8: up to 50 recent real events in `userData/activity.json` (atomic writes, corrupt-file recovery): server created/started/stopped/crashed/deleted, backup created/restored/deleted, `server.properties` saved; persists across restarts.
+- Q9: full Backups UI on Backups page and Backups tab in ServerDetailPage; system monitoring + Recent Activity on Dashboard; per-server process memory, uptime and player count on My Servers cards and ServerDetailPage (`Unavailable` when not running/missing).
+
+## M5 progress (approved plan, 15 steps)
+- [x] Step 1: Branch `milestone/m5-backups-monitoring` from `main`; owner answers Q1–Q9 recorded; ADR-018..021 added (backup format/restore/gate, monitoring sources/polling, activity log, UI placement + file manager protection).
+- [x] Step 2: Shared backup, monitoring and activity types and helpers (`src/shared/{backups,monitoring,activity}.ts`, `src/shared/file-manager.ts` protected `backups` helpers; typecheck passed).
+- [x] Step 3: Archive engine (`src/modules/backups/{tar,archive}.ts`; ustar + PAX path writer/reader, manifest SHA-256, integrity verification, safe extraction with limits; unit 4/4 passed).
+- [x] Step 4: Backup service + file-service protection (`src/modules/backups/backup-service.ts`, `src/modules/file-management/file-service.ts`; integration 6/6 passed: create/list/restore/delete, safety backup, clean world replacement, corrupt archive detection, running gate, symlink/unsafe world refusal, backups folder protected from file manager).
+- [x] Step 5: Monitoring collectors and ping parser (`src/modules/system-monitoring/{system-metrics,process-metrics,server-ping,monitoring-collector}.ts`; unit 11/11 in monitoring.test.ts, integration 5/5 passed incl. real local TCP ping, real `/proc` sample of test process, unavailable-vs-zero collector behavior).
+- [x] Step 6: Monitoring poller with hidden pause (`src/modules/system-monitoring/monitoring-poller.ts`; 3 s interval, pause on hide/minimize/closed, resume on show/restore, no blur pause; unit tests passed).
+- [x] Step 7: Activity log store (`src/modules/logging/activity-log.ts`; unit 4/4 passed: persistence, newest first, 50-event cap, corrupt-file recovery, serialized concurrent appends, validation).
+- [x] Step 8: M5 IPC handlers and preload bridge (`src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/{ipc,index}.ts`; activity recording wired for install/delete/config/runtime/backup events; monitoring poller wired to window visibility in main; preload requires only `electron`; unit ipc 36/36 + preload 3/3 passed; typecheck/build passed).
+- [x] Step 9: Backups UI (`src/renderer/src/components/ServerBackupsPanel.tsx`, `pages/BackupsPage.tsx`, Backups tab in `ServerDetailPage.tsx`, Files tab protection hint, i18n, styles; E2E `backups.spec.ts` 2/2 passed: create/list/restore with confirmation + safety backup, stale files removed, delete with confirmation, damaged-archive error, forged IPC rejection, Files tab protection, running-server gate, activity events and persistence across restart).
+- [x] Step 10: Monitoring UI (`src/renderer/src/format.ts`, `useMonitoring.ts`, Dashboard system cards, per-server memory/uptime/players on My Servers cards and ServerDetailPage, i18n, styles; E2E `monitoring.spec.ts` 1/1 passed: real system data, stopped = Unavailable never 0, real fixture process memory/uptime, real local Server List Ping `3 / 20`, back to Unavailable after stop; Dashboard activity start/stop).
+- [x] Step 11: Dashboard recent activity (`useActivity.ts`, Dashboard activity list, i18n; E2E `backups.spec.ts` 2/2 + `monitoring.spec.ts` 1/1 passed; updated `app-shell.spec.ts` 1/1 passed (Backups real empty state, new preload namespaces, Networking placeholder unchanged); lint/typecheck/build passed).
+- [x] Step 12: Real official-server E2E extended (`tests/e2e/real-java-server.spec.ts`: passes 1/1 in 43.5s — real backup created while stopped and archive verified (`world/level.dat`, `server.properties`, `eula.txt` included; `server.jar` and `logs/` excluded), config changed after backup then restored from the Backups page (motd restored, two backups present incl. safety backup, `server.jar`/`world/level.dat` intact); while running again, real monitoring shows live memory, uptime and real Java Server List Ping `0 / 20` for the official 26.4.1 server; zero leftover processes). First run failed on an ambiguous test locator (`getByLabel('Server')`) after route change; test locator fixed to `#backups-server-select` and rerun passed.
+- [x] Step 13: Documentation updated: `docs/ARCHITECTURE.md` (M5 modules, storage, archive/restore/monitoring/activity flows, IPC/security, limits), `RISKS.md` (R-020..R-022 added), `COMPATIBILITY.md` (M5 feature compatibility table, date 2026-12-20), `DECISIONS.md` (M5 implementation notes).
+- [x] Step 14: Full verification passed (`npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` 22 files 212/212; `npm run test:integration` 11 files 55/55; `npm run build` exit 0; `xvfb-run -a npm run test:e2e` 21/21 in 1.2m; preload `require(` only comment + `require("electron")`; post-suite zero leftover Java processes; `git diff --check` exit 0; `git diff main..HEAD -- package.json package-lock.json` empty).
+- [x] Step 15: M5 final report written below; committed on `milestone/m5-backups-monitoring`; **STOPPED** for owner verification and independent review (no merge, no tag `m5-done`).
 
 ## Node PATH prefix (use for all verification commands)
 ```bash
@@ -380,3 +409,139 @@ Features not implemented in M4 (by design, later milestones): monitoring, detail
 - Independent review passed on security, lifecycle, path-safety, config validation, IPC and tests; its two minor findings were fixed in `fda2c7b` and the full verification suite passed again after the polish `ae5d4e1`.
 - **M4 is CLOSED** (owner verified + independent review passed), merged into `main` with `git merge --no-ff`, and tagged `m4-done` on `main`.
 - Next step: start **M5 — Backups and monitoring (P0)** per `ROADMAP.md` in a new session (plan mode first). Main risks: monitoring/log browsing and memory bounds for large logs, player management data accuracy, Windows differences, and scope creep.
+
+
+---
+
+# M5 Final Report (AGENT_RULES §11)
+
+Date: 2026-12-20. Branch: `milestone/m5-backups-monitoring` (branched from `main` at `6026cab`). Implementation complete; full verification passed after the independent-review fixes and owner UI polish recorded below. **STOPPED for owner visual re-check and independent re-review** — not merged to `main`, not tagged `m5-done`. Windows behavior, real-window hide/minimize behavior and visual layout are **NOT VERIFIED** (see limitations).
+
+## 1. Features and labels
+- Local backups in `<serverDirectory>/backups/` (owner answers Q1–Q4): `.tar.gz` written/read with Node built-ins only (`zlib` + minimal ustar/PAX); SHA-256 per-file manifest as first archive entry (`manifest.json`, `formatVersion: 1`); archive verified before reporting success and before restoring; strict extraction path safety (rejects `..`, absolute/drive paths, symlinks/hardlinks/special entries, duplicates, and limits: 50,000 entries, 2 GiB file, 4 GiB total, 16 MiB manifest, 512-byte path); contents = world directory from `server.properties` `level-name` (fallback `world`) + `server.properties` + `eula.txt` + present `whitelist.json`, `ops.json`, `banned-players.json`, `banned-ips.json`; excludes `server.jar`, `logs/`, `libraries/`, `crash-reports/`, `backups/`; missing world refuses creation; source symlinks/special files refused: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit backup-archive 7/7; integration backup-service 6/6; E2E backups 2/2; real official-server E2E create + archive verification + restore with real `world/level.dat`, `server.jar`/`logs/` excluded; no new dependencies: `git diff main..HEAD -- package.json package-lock.json` empty). Windows path/archive behavior **NOT VERIFIED**.
+- Backup restore/delete and running gate (owner answers Q3–Q4): create/restore require status `stopped` or `crashed` in main and UI; restore requires explicit confirmation dialog, verifies archive, creates and verifies an automatic pre-restore safety backup, stage-extracts safely (hidden staging dir, removed afterwards), cleanly replaces world folder and backed-up config files without stale files and without touching `server.jar`, `logs/`, `crash-reports/`, `libraries/`, `backups/`, with rollback on failure; damaged archive rejected (`corrupt_archive`) with clear UI error and non-restorable list state; delete requires confirmation; forged IPC payloads (traversal file name, `confirmed: false`, wrong keys, unknown server, running server) rejected in main: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (integration backup-service 6/6; unit ipc 37/37 updated; E2E backups 2/2 incl. cancel/confirm restore, safety backup, stale file removal, damaged archive + live world unchanged, delete cancel/confirm, forged payloads; real official-server E2E real restore + safety backup). `crashed`-status UI branch and rollback-on-mid-restore-failure were not exercised in E2E; status predicate and rollback are covered by unit/integration tests. Windows **NOT VERIFIED**.
+- Backups folder protection (owner answer Q2): top-level `backups/` and contents are protected in M4 `file-service` (`list`/`read`/`save`/`delete` return `protected_directory`), marked protected in listing, Files tab shows hint and no delete action; managed only through Backups UI: **IMPLEMENTED AND VERIFIED** (integration file-service updated; unit ipc; E2E backups spec forged `files.delete/read/save` rejected and Files tab protection; real official-server E2E Files tab protects `backups`). Windows **NOT VERIFIED**.
+- Backups UI placement (owner answer Q9): full Backups panel on the Backups page (server selector, create, list with size/created date/file count, restore/delete actions, confirmations, notices/errors; honest empty state with link when no servers exist) and the same panel in a new Backups tab on ServerDetailPage: **IMPLEMENTED AND VERIFIED** in E2E (app-shell 1/1, backups 2/2, real official-server E2E) — **visual appearance NOT VERIFIED** (owner visual check needed; E2E checks DOM/visibility, not layout polish).
+- Monitoring (owner answers Q5–Q7): 3000 ms poller owned by main pushing `monitoring:snapshot`; system CPU/RAM/disk/uptime from Node built-ins (`os`, `fs.statfs`); per-server process memory/CPU from Linux `/proc/<pid>` only while `running`; player count from Java Server List Ping TCP `127.0.0.1:<port>` only while `running` (1500 ms timeout, strict JSON); unavailable data is always `null`/`Unavailable`, never `0`; real `0 / max` shown for a running server with zero players; poller pauses on `hide`/`minimize`/`closed`, resumes immediately on `show`/`restore`, does not pause on blur: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit monitoring 11/11 incl. poller pause/resume/3 s interval/no blur pause; integration monitoring 5/5 with real local TCP ping, real `/proc` sample and unavailable-vs-zero; E2E monitoring 1/1 real system values, stopped = Unavailable, real fixture memory/uptime, local ping `3 / 20`, back to Unavailable after stop; real official-server E2E live memory/uptime and real ping `0 / 20`). Real OS window hide/minimize/restore events on a live window were not exercised in E2E (unit-tested with fake window events); **Windows process metrics return unavailable by design and are NOT VERIFIED until M7**; real Windows **NOT VERIFIED**.
+- Monitoring UI placement (owner answer Q9): system monitoring cards + Recent Activity on Dashboard; per-server memory, uptime and player count (`Unavailable` when not running/missing, never `0`) on My Servers cards and ServerDetailPage: **IMPLEMENTED AND VERIFIED** in E2E (monitoring 1/1, servers-dashboard 2/2, real official-server E2E) — **visual appearance NOT VERIFIED** (owner visual check needed).
+- Activity log (owner answer Q8): `userData/activity.json` (`schemaVersion: 1`, newest first, max 50), atomic serialized writes with corrupt-file preservation (`activity.corrupt-<stamp>[-n].json`) and recovery; records `server_created`, `server_started`, `server_stopped`, `server_crashed`, `server_deleted`, `backup_created`, `backup_restored`, `backup_deleted`, `config_saved`; Dashboard Recent Activity list updates live via `activity:changed` and persists across restarts: **IMPLEMENTED AND VERIFIED** in E2E for start/stop/backup created/restored/deleted, restart persistence and on-disk schema (backups 2/2, monitoring 1/1, real official-server E2E); unit activity-log 4/4 covers 50-event cap, corrupt-file recovery and serialized appends; unit ipc covers server_created/config_saved/server_deleted recording. `server_crashed` event recording and corrupted-`activity.json` UI recovery were not exercised in E2E (unit/IPC tested). Windows **NOT VERIFIED**.
+- M5 IPC/preload: new channels `backups:{list,create,restore,delete}`, `monitoring:get`, `monitoring:snapshot` (event), `activity:list`, `activity:changed` (event); preload adds `backups`, `monitoring`, `activity` namespaces; strict payload validation and main-enforced gates: **IMPLEMENTED AND VERIFIED** (unit ipc 37/37, preload-contract 3/3, E2E app-shell + ipc-security 3/3; `dist/preload/index.js` only comment + `require("electron")`).
+- Backup concurrency lock and archive hardening (independent-review fixes, 2026-12-20): per-server lock blocks start/stop/restart/console commands/delete/config-save and concurrent backup/restore with error code `busy`, always released in `finally`; the archive reader requires `manifest.json` as the first non-PAX entry and caps total decompressed bytes across headers, PAX data, payloads, padding and zero drain; extraction closes file handles on all paths and returns `io` for non-archive filesystem failures: **IMPLEMENTED AND VERIFIED** on Linux/Xvfb (unit lifecycle 9/9, ipc 37/37, backup-archive 7/7, integration backup-concurrency 1/1; full E2E 21/21 re-run after the changes).
+- No new runtime or dev dependencies in M5: **VERIFIED** (`git diff main..HEAD -- package.json package-lock.json` empty).
+
+## 2. Files created or modified; commits
+Shared: new `src/shared/{backups,monitoring,activity}.ts`; modified `src/shared/{ipc,file-manager}.ts`.
+Modules: new `src/modules/backups/{tar,archive,backup-service}.ts`, `src/modules/system-monitoring/{system-metrics,process-metrics,server-ping,monitoring-poller,monitoring-collector}.ts`, `src/modules/logging/activity-log.ts`; modified `src/modules/file-management/file-service.ts`.
+Main/preload: modified `src/main/{index,ipc}.ts`, `src/preload/index.ts`.
+Renderer: new `src/renderer/src/{format.ts,useMonitoring.ts,useActivity.ts}`, `src/renderer/src/components/ServerBackupsPanel.tsx`, `src/renderer/src/pages/BackupsPage.tsx`; modified `src/renderer/src/{App.tsx,styles.css,i18n/en.json}`, `pages/{ServerDetailPage,ServersPage,DashboardPage}.tsx`, `components/ServerFilesTab.tsx`.
+Tests: new unit `tests/unit/{backup-archive,monitoring,activity-log}.test.ts`; modified `tests/unit/{ipc,preload-contract}.test.ts`; new integration `tests/integration/{backup-service,monitoring}.test.ts`; new E2E `tests/e2e/{backups,monitoring}.spec.ts`; modified `tests/e2e/{app-shell,real-java-server}.spec.ts`.
+Docs: `docs/ARCHITECTURE.md`, `RISKS.md` (R-020..R-022), `COMPATIBILITY.md` (M5 table), `DECISIONS.md` (ADR-018..021 + M5 implementation notes), `STATUS.md`.
+
+Commits on `milestone/m5-backups-monitoring` (`main..HEAD`):
+- `51dad16` docs(m5): record approved M5 plan, owner answers and ADR-018..021
+- `553368c` feat(m5): add tar.gz backup engine, manifest verification, restore service and backups folder protection
+- `ce2f2c6` feat(m5): add system, process and player monitoring collectors and poller
+- `0fc9595` feat(m5): add persistent activity log store
+- `cf74f89` docs(m5): record steps 2-7 results in status
+- `03ba15c` feat(m5): add backups, monitoring and activity IPC handlers and preload bridge
+- `6c88415` feat(m5): add backups page/tab, monitoring UI, dashboard activity and E2E tests
+- `2c7ee68` docs(m5): record steps 8-11 results in status
+- `c845fd4` test(m5): extend real official-server E2E with backup, restore and live monitoring
+- `280fa61` docs(m5): update architecture, risks, compatibility, decisions and status
+- `be15f26` fix(m5): resolve lint warnings in collector and monitoring test
+- `d7c92e2` docs(m5): add final verification report and stop for owner review
+- `e692b7d` fix(m5): harden backup archive limits, manifest order and io errors
+- `f2466c2` fix(m5): lock server operations during backups and clean monitoring state
+- `db9518c` fix(m5): show server metrics as compact stat tiles
+- final docs/status commit records the independent-review fixes, owner UI polish and re-verification results.
+
+## 3. Verification commands and results
+Environment: Zorin OS 18.2 (Ubuntu noble) x64, headless under Xvfb; project-local Node v24.24.0 / npm 11.21.3 via PATH prefix `/home/enea/progetti/cubidock/.tooling/node/bin`; Electron 45.7.0; Playwright 1.66; OpenJDK 25.0.5.1 (default) and 21; real network to Mojang; latest release at test time 26.4.1. All commands below were re-run after the independent-review fixes and owner UI polish (the final commit only adds docs/status text). E2E uses isolated temporary `XDG_CONFIG_HOME` and temp server directories.
+
+- `npm run lint` → exit 0.
+- `npm run typecheck` → exit 0.
+- `npm test` → exit 0, **22 files, 218/218 tests passed** (includes M5: backup-archive 7, monitoring 12, activity-log 4, ipc 37, preload-contract 3, lifecycle 9, plus M1–M4 suites).
+- `npm run test:integration` → exit 0, **12 files, 56/56 tests passed** (includes M5: backup-service 6, backup-concurrency 1, monitoring 5, plus M1–M4 suites).
+- `npm run build` → exit 0 (`tsc -p tsconfig.node.json` + Vite, 47 modules).
+- `xvfb-run -a npm run test:e2e` → exit 0, **21/21 tests passed in 1.3m**: app-shell 1, backups 2, config-editor 1, create-server-wizard 3, delete-server 1, file-manager 1, ipc-security 3, monitoring 1, real-java-server 1 (41.6s: official 26.4.1 install/start/stop/quit plus M4 checks and M5 backup create/verify/restore while stopped and live memory/uptime/`0 / 20` ping while running), server-console 1, servers-dashboard 2, settings-persistence 4.
+- Preload check: `grep -n "require(" dist/preload/index.js` → only comment line 5 and `const electron_1 = require("electron");` line 6.
+- Post-suite `ps -eo pid,args | grep -E "java .*server\.jar|fixture-server|FixtureServer"` → none (zero leftover Java processes).
+- `git diff --check` → exit 0.
+- `git diff main..HEAD -- package.json package-lock.json` → empty (no dependency changes).
+- `git status --short` → clean after final commit.
+
+## 4. Known bugs and limitations; features not implemented
+Known bugs: no known critical defects.
+
+Limitations:
+- Windows paths, Windows archive/backup behavior, Windows process metrics (intentionally `unavailable`), Windows hidden/minimize events and Windows UI are **NOT VERIFIED** (Linux host only). Process monitoring on Windows stays honest `Unavailable` until M7.
+- The implementation agent did not view the new Backups page/tab, Dashboard monitoring/activity sections, server detail metrics, My Servers metrics or metadata header; E2E checks presence, text and behavior only. Owner functional and visual verification on Zorin OS 18.2 x64 on 2026-12-20 passed for Light/Dark themes, metric tiles, edition/version badges, metadata `<dl>` block, path ellipsis/wrapping, Console alignment, and Dashboard/Backups/monitoring checks. Windows-specific visual checks remain **NOT VERIFIED**.
+- Poller pause/resume on window `hide`/`minimize`/`closed`/`show`/`restore` is unit-tested with fake window events; real OS window minimize/hide/restore on a live Electron window was not exercised in E2E. Blur does not pause (unit-tested).
+- System CPU percentage is unavailable on the first poll after app start (needs two samples); process CPU percentage is unavailable on the first poll after a pid appears (same reason). Linux `/proc` CPU tick parsing assumes USER_HZ 100.
+- Player count requires a reachable local Java Server List Ping while `running`; booting/unreachable/malformed responses show `Unavailable` (never `0`). A real running server with zero players shows `0 / max` (verified on official 26.4.1).
+- `crashed`-status UI branch for backup create/restore, rollback after a mid-restore failure, `server_crashed` activity recording and corrupt `activity.json` UI recovery were not exercised in E2E; status predicates, rollback and corrupt-file recovery are covered by unit/integration tests (or main code paths shared with the tested `stopped`/running paths).
+- Activity log keeps only the newest 50 events; older events are dropped. Backups have no automatic retention policy or size quota; backups accumulate in `<serverDirectory>/backups/` until deleted in the UI.
+- Restore when the live world directory is missing on disk stays refused (`safety_backup_failed`): the automatic pre-restore safety backup is mandatory (option A) and cannot be created without a world folder. Backup creation in that state also fails with `world_missing`.
+- Archive format is a CubiDock-specific manifest + tar layout; archives are not encrypted and are readable by standard gzip/tar tools only as raw file containers (manifest included as a file). No cloud/offsite backup, no scheduled backups, no progress bar for large backups/restores.
+- Only English (`en`) exists; other languages are not implemented.
+- No installer, code signing, CI, dependency audit or full license audit yet (M6–M7).
+
+Features not implemented in M5 (by design, later milestones): automatic/scheduled backups, backup import from external files, monitoring history/charts, log browser, player management (later milestones); Bedrock edition, networking/tunnel providers (M8–M9); packaging/installer (M7).
+
+## 5. Questions for owner; proposed next milestone
+- No blocking product questions.
+- Owner functional and visual verification passed on Zorin OS 18.2 x64 on 2026-12-20 (Light/Dark themes, metric tiles, edition/version badges, metadata `<dl>` block, path ellipsis/wrapping, Console alignment, and Dashboard/Backups/monitoring checks). Independent review (Prompt C) passed after review fixes `e692b7d`, `f2466c2`, `db9518c`, `d4b0091` and UI polish `011292e`, `43f5863`.
+- **M5 is CLOSED and ready for merge into `main` and tag `m5-done`** (not merged or tagged yet). Next milestone: **M6 — Security review and test hardening (P0)** per `ROADMAP.md`, to start in a new session (Plan mode first). Main risks for M6: audit scope, dependency/license findings, and scope creep.
+- Minor non-blocking note for M6 security review: `backups:delete` does not check `isServerBusy` during an active restore. If a backup is deleted concurrently during a restore, the restore fails safely with `io`.
+
+## Independent review fixes and owner UI polish (2026-12-20, M5)
+All seven requested items were applied on `milestone/m5-backups-monitoring` (not merged, not tagged). Commits: `e692b7d` (archive hardening and `io` errors), `f2466c2` (per-server backup lock, dynamic disk paths, deleted-status cleanup), `db9518c` (compact metric tiles and local address line), plus this docs/status commit.
+
+### Changes
+1. Per-server concurrency lock (**IMPLEMENTED AND VERIFIED**): `ServerRuntime.beginServerBackup`/`endServerBackup`/`isServerBusy` in `src/modules/server-management/lifecycle.ts` (same pattern as `beginServerDelete`/`endServerDelete`). While a backup or restore runs on a server, `servers:start`/`stop`/`restart`, console commands, `servers:delete`, `config:save`, `backups:create` and `backups:restore` return `busy`; the lock is always released in `finally` on success or failure. New i18n messages for `backups.errors.busy` and `serverDetail.config.saveErrors.busy`. Tests: unit `lifecycle.test.ts` (lock blocks runtime actions; running server refuses lock), `ipc.test.ts` (all handler paths blocked while locked; lock released after failed backup and failed restore), integration `tests/integration/backup-concurrency.test.ts` (real runtime + real IPC handlers + real backup/restore; start/delete/config-save/second backup blocked while a backup or restore runs and unblocked after success or failure).
+2. Anti gzip-bomb cap and manifest-first enforcement (**IMPLEMENTED AND VERIFIED**): `tar.ts` counts every decompressed byte from the gunzip stream (headers, PAX data, file payloads, padding and `drainAllZero`) against `maxDecompressedBytes` (default `MAX_ARCHIVE_DECOMPRESSED_BYTES = MAX_BACKUP_TOTAL_BYTES + 256 MiB`), rejecting with `limit_exceeded`; the first non-PAX entry must be `manifest.json` or the reader throws `invalid_archive` before calling the visitor or scanning later entries. Unit tests in `backup-archive.test.ts` cover a zero-filled gzip bomb (`limit_exceeded`), a valid archive over a small cap (`limit_exceeded`), and `manifest.json` in second position (`invalid_archive` without scanning; verify/extract return `corrupt_archive` and `readBackupManifest` returns `null`).
+3. Honest I/O error code and handle cleanup (**IMPLEMENTED AND VERIFIED**): `extractBackupArchive` tracks all open file handles and closes them in `finally` (including after a `write()` or stream error); archive failures (`ArchiveError`) return `corrupt_archive`, other filesystem failures return `io`; `restoreBackup` propagates the extraction code. Unit tests force a filesystem failure during extraction (`io`) and a truncated stream after a handle was opened (`corrupt_archive`; zero open descriptors under the staging directory on Linux).
+4. Dashboard disk metric and cleanup (**IMPLEMENTED AND VERIFIED**): `monitoring-collector.ts` accepts a dynamic disk-path resolver; `src/main/index.ts` resolves paths on every poll from `settingsStore` `defaultServerDirectory`, then `userData` and home (no hardcoded Documents path); successful `servers:delete` calls `onServerDeleted`, which removes the server from `previousStatuses`. Unit test verifies disk paths resolve per poll (unavailable first, then real disk values).
+5. Server metric tiles UI polish (**IMPLEMENTED, NOT VERIFIED visually**): new shared `ServerMetricTiles` component used by `ServersPage` and `ServerDetailPage`; three compact tiles (Memory | Uptime | Players) with i18n labels, muted styling for `Unavailable`, foreground styling for live values, no middle-dot separators; local address stays on its own line on both pages. DOM/behavior verified by E2E (21/21); layout/theme appearance at 760×520 and in Dark theme not viewed by the implementation agent (owner visual re-check needed).
+6. Documentation truthfulness (**VERIFIED**): M5 report `ipc.test.ts` count corrected to the real 37/37 (previously reported as 39/39; real pre-fix count was 36/36); section 5 now names M6 as "Security review and test hardening (P0)" per `ROADMAP.md`; the missing-world restore limitation (option A: mandatory safety backup, restore refused with `safety_backup_failed`) is documented in `STATUS.md` and `DECISIONS.md` ADR-018; ADR-018 and its implementation notes now cover manifest-first and decompression-cap enforcement.
+
+### Verification after these changes
+Environment: Zorin OS 18.2 (Ubuntu noble) x64, headless under Xvfb; Node v24.24.0 / npm 11.21.3 (PATH prefix `/home/enea/progetti/cubidock/.tooling/node/bin`); Electron 45.7.0; Playwright 1.66; OpenJDK 25.0.5.1 and 21.
+- `npm run lint` → exit 0.
+- `npm run typecheck` → exit 0.
+- `npm test` → exit 0, **22 files, 218/218 tests passed** (`backup-archive` 7, `lifecycle` 9, `ipc` 37, `monitoring` 12, `activity-log` 4, `preload-contract` 3, plus M1–M4 suites).
+- `npm run test:integration` → exit 0, **12 files, 56/56 tests passed** (`backup-service` 6, `backup-concurrency` 1, `monitoring` 5, plus M1–M4 suites).
+- `npm run build` → exit 0 (47 modules).
+- `xvfb-run -a npm run test:e2e` → exit 0, **21/21 passed in 1.3m** (`real-java-server` 41.6s).
+- Preload check: `grep -n "require(" dist/preload/index.js` → only comment line 5 and `const electron_1 = require("electron");` line 6.
+- Post-suite Java process check → none.
+- `git diff --check` → exit 0; `git diff main..HEAD -- package.json package-lock.json` → empty.
+
+**STOPPED** for owner visual re-check (tiles, local address line, Light/Dark at 760×520) and independent re-review. Not merged to `main`, no `m5-done` tag.
+
+## Server metadata header polish (2026-12-20, M5)
+Owner visual feedback on the Light-theme screenshots: the metric tiles look better, but the metadata above them still looks like raw debug text. Applied on `milestone/m5-backups-monitoring` (not merged, not tagged) in commit `011292e`; this STATUS update is a separate docs commit. No backend, IPC, or logic code changed; no new dependencies.
+
+### Changes
+1. Edition and version pills (**IMPLEMENTED, NOT VERIFIED visually**): My Servers cards and ServerDetailPage now show two subtle pill badges side by side (`Minecraft Java Edition`, `Version <v>`) with no middle-dot separator, using existing `servers.editionJava` and `servers.version` strings.
+2. Local address and directory (**IMPLEMENTED, NOT VERIFIED visually**): new shared `src/renderer/src/components/ServerMetaDetails.tsx` renders a semantic `<dl>` with uppercase muted labels on the left and monospace values on the right. New i18n keys `servers.localAddressLabel`, `servers.localAddressValue` (`localhost:{port} (Port {port})`), `servers.directoryLabel`; existing `servers.localAddress` and `servers.directory` keys are kept. The directory value has a `title` tooltip with the full path. Card paths truncate with ellipsis; detail-page paths wrap cleanly inside the row.
+3. Layout and cohesion (**IMPLEMENTED, NOT VERIFIED visually**): badges, `<dl>` and `ServerMetricTiles` sit in one `.server-meta` column (max width 560px) so the three tiles match the metadata box width on both pages; the detail header is bounded to the same width above the action toolbar; the My Servers Console button uses `margin-left: auto`; only existing CSS variables are used for Light and Dark themes.
+4. Tests (**VERIFIED**): E2E assertions were updated only for the changed markup. `servers-dashboard` asserts exact pill texts, exact `localhost:25570 (Port 25570)`, and directory text/title; `real-java-server` asserts the exact local-address value and card directory text/title; `monitoring` asserts pill text, exact local-address value and detail directory text/title.
+
+### Verification after this polish (commit `011292e`)
+- `npm run lint` → exit 0.
+- `npm run typecheck` → exit 0.
+- `npm test` → exit 0, **22 files, 218/218 tests passed**.
+- `npm run test:integration` → exit 0, **12 files, 56/56 tests passed**.
+- `npm run build` → exit 0 (48 modules; the new shared component adds one module).
+- `xvfb-run -a npm run test:e2e` → exit 0, **21/21 passed in 1.2m** (`real-java-server` 40.5s).
+- `git diff --check` → exit 0; `git diff main..HEAD -- package.json package-lock.json` → empty.
+
+**NOT VERIFIED visually**: the implementation agent did not view the new badges, key-value block, card path truncation, detail path wrapping, Console alignment, or tile alignment in Light/Dark themes at 760×520. **STOPPED** for owner visual check. Not merged to `main`, no `m5-done` tag.
+
+## M5 closure (2026-12-20, M5)
+**Milestone 5 is CLOSED.** Owner functional and visual verification passed on Zorin OS 18.2 x64, including the updated metric tiles, edition/version badges, metadata `<dl>` block, path ellipsis/wrapping, Console alignment, Light/Dark themes, and Dashboard/Backups/monitoring checks. Independent review (Prompt C) passed after review fixes `e692b7d`, `f2466c2`, `db9518c`, `d4b0091` and UI polish `011292e`, `43f5863`.
+- **Ready for merge into `main` and tag `m5-done`** (not merged or tagged in this session).
+- **Minor non-blocking note for M6 security review:** `backups:delete` does not check `isServerBusy` during an active restore. If a backup is deleted concurrently during a restore, the restore fails safely with `io`.
+- **Windows-specific behavior remains NOT VERIFIED** on this Linux host: Windows paths, archive/backup behavior, process metrics, window hide/minimize/restore events, and Windows UI.
+- **Next milestone:** **M6 — Security review and test hardening (P0)** per `ROADMAP.md`, to start in a new session (Plan mode first).

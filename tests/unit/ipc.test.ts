@@ -19,6 +19,7 @@ import type {
 import { createServerStore } from '../../src/modules/server-management/server-store';
 import { IPC_CHANNELS, type DirectoryPurpose, type FilePurpose } from '../../src/shared/ipc';
 import type { MinecraftVersionDetails } from '../../src/shared/minecraft';
+import type { MonitoringSnapshot } from '../../src/shared/monitoring';
 import type { ServerRecordV1 } from '../../src/shared/server-registry';
 import type {
   InstallServerResult,
@@ -167,6 +168,9 @@ interface TestHarness {
   setBeginDeleteResult(result: Awaited<ReturnType<ServerRuntime['beginServerDelete']>>): void;
   setRuntimeSnapshot(snapshot: ServerRuntimeSnapshot | null): void;
   setStatuses(statuses: ServerRuntimeSnapshot[]): void;
+  setMonitoringSnapshot(snapshot: MonitoringSnapshot): void;
+  setBackupLockHeld(value: boolean): void;
+  isBackupLockHeld(): boolean;
   trustedSender: WebContents;
   otherSender: WebContents;
   makeEvent(options?: { sender?: WebContents; frameUrl?: string | null; destroyed?: boolean }): IpcMainInvokeEvent;
@@ -203,6 +207,7 @@ async function makeHarness(): Promise<TestHarness> {
   let sendCommandResult: SendCommandResult = { ok: true };
   let beginDeleteResult: Awaited<ReturnType<ServerRuntime['beginServerDelete']>> = { ok: true };
   let currentSnapshot: ServerRuntimeSnapshot | null = null;
+  let backupLockHeld = false;
   let manifestResult: MetadataResult<VersionManifest> = MANIFEST_RESULT;
   let detailsResult: MetadataResult<MinecraftVersionDetails> = DETAILS_RESULT;
   let javaDetectResult: Awaited<ReturnType<JavaDetectionLike['detectJavaRuntimes']>> = [
@@ -218,6 +223,18 @@ async function makeHarness(): Promise<TestHarness> {
     snapshot: STOPPED_SNAPSHOT,
   };
   let statuses: ServerRuntimeSnapshot[] = [STOPPED_SNAPSHOT];
+  let monitoringSnapshot: MonitoringSnapshot = {
+    timestamp: '2026-12-18T09:05:07.000Z',
+    system: {
+      cpuPercent: null,
+      memoryTotalBytes: null,
+      memoryUsedBytes: null,
+      diskTotalBytes: null,
+      diskUsedBytes: null,
+      systemUptimeSeconds: null,
+    },
+    servers: [],
+  };
 
   const fakeIpcMain = {
     handle(channel: string, listener: Handler) {
@@ -272,22 +289,57 @@ async function makeHarness(): Promise<TestHarness> {
     getSnapshot: () => currentSnapshot,
     start: async (id) => {
       runtimeCalls.push({ action: 'start', id });
+      if (backupLockHeld) {
+        return { ok: false, error: { code: 'busy' } };
+      }
       return runtimeResult;
     },
     stop: async (id) => {
       runtimeCalls.push({ action: 'stop', id });
+      if (backupLockHeld) {
+        return { ok: false, error: { code: 'busy' } };
+      }
       return runtimeResult;
     },
     restart: async (id) => {
       runtimeCalls.push({ action: 'restart', id });
+      if (backupLockHeld) {
+        return { ok: false, error: { code: 'busy' } };
+      }
       return runtimeResult;
     },
     sendCommand: async (id, command) => {
       runtimeCalls.push({ action: `send:${command}`, id });
       return sendCommandResult;
     },
-    beginServerDelete: async () => beginDeleteResult,
+    beginServerDelete: async () => {
+      if (backupLockHeld) {
+        return { ok: false, error: { code: 'busy' } };
+      }
+      return beginDeleteResult;
+    },
     endServerDelete: () => undefined,
+    beginServerBackup: (id) => {
+      runtimeCalls.push({ action: 'beginBackup', id });
+      if (backupLockHeld) {
+        return { ok: false, error: { code: 'busy' } };
+      }
+      const snapshot = currentSnapshot ?? STOPPED_SNAPSHOT;
+      if (
+        snapshot.status === 'starting' ||
+        snapshot.status === 'running' ||
+        snapshot.status === 'stopping'
+      ) {
+        return { ok: false, error: { code: 'server_active' } };
+      }
+      backupLockHeld = true;
+      return { ok: true };
+    },
+    endServerBackup: (id) => {
+      runtimeCalls.push({ action: 'endBackup', id });
+      backupLockHeld = false;
+    },
+    isServerBusy: () => backupLockHeld,
     shutdownAll: async () => undefined,
     dispose: () => undefined,
   };
@@ -309,6 +361,10 @@ async function makeHarness(): Promise<TestHarness> {
     serverStore,
     runtime,
     consoleHub,
+    monitoringPoller: {
+      getLatest: () => monitoringSnapshot,
+      collectNow: async () => monitoringSnapshot,
+    },
     userDataDirectory: dir,
     now: () => new Date(2026, 11, 18, 9, 5, 7),
     getTrustedWebContents: () => trustedSender,
@@ -401,6 +457,15 @@ async function makeHarness(): Promise<TestHarness> {
     setStatuses(next) {
       statuses = next;
     },
+    setMonitoringSnapshot(next) {
+      monitoringSnapshot = next;
+    },
+    setBackupLockHeld(value) {
+      backupLockHeld = value;
+    },
+    isBackupLockHeld() {
+      return backupLockHeld;
+    },
     trustedSender,
     otherSender,
     makeEvent,
@@ -419,12 +484,14 @@ afterEach(async () => {
 });
 
 describe('IPC registration', () => {
-  it('registers exactly the M4 invoke channels', async () => {
+  it('registers exactly the M5 invoke channels', async () => {
     const harness = await makeHarness();
     const eventChannels: string[] = [
       IPC_CHANNELS.serversInstallProgress,
       IPC_CHANNELS.serversStatusChanged,
       IPC_CHANNELS.serversConsoleLine,
+      IPC_CHANNELS.monitoringSnapshot,
+      IPC_CHANNELS.activityChanged,
     ];
     const expected = Object.values(IPC_CHANNELS)
       .filter((channel) => !eventChannels.includes(channel))
@@ -797,6 +864,17 @@ describe('servers handlers', () => {
     expect(harness.sentEvents).toEqual([
       { channel: IPC_CHANNELS.serversInstallProgress, payload: { phase: 'metadata' } },
       { channel: IPC_CHANNELS.serversInstallProgress, payload: { phase: 'done' } },
+      {
+        channel: IPC_CHANNELS.activityChanged,
+        payload: [
+          expect.objectContaining({
+            type: 'server_created',
+            serverId: SERVER_ID,
+            serverName: 'My Server',
+            detail: '26.4.1',
+          }),
+        ],
+      },
     ]);
 
     harness.setInstallResult({ ok: false, error: { code: 'java_incompatible' } });
@@ -1311,5 +1389,296 @@ describe('config handlers', () => {
         VALID_PROPERTY_FIELDS,
       ),
     ).toEqual({ ok: false, error: { code: 'forbidden' } });
+  });
+});
+
+describe('backups handlers', () => {
+  it('creates, lists, restores and deletes backups with activity events', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addRealServer(harness);
+    await writeFile(path.join(serverDir, 'server.properties'), VALID_PROPERTIES, 'utf8');
+    await mkdir(path.join(serverDir, 'world'), { recursive: true });
+    await writeFile(path.join(serverDir, 'world', 'level.dat'), 'v1', 'utf8');
+    await writeFile(path.join(serverDir, 'server.jar'), 'jar', 'utf8');
+
+    expect(await harness.invoke(IPC_CHANNELS.backupsList, harness.makeEvent(), SERVER_ID)).toEqual({
+      ok: true,
+      backups: [],
+    });
+    const created = await harness.invoke(IPC_CHANNELS.backupsCreate, harness.makeEvent(), SERVER_ID);
+    expect(created).toMatchObject({
+      ok: true,
+      backup: { readable: true, worldDirectory: 'world' },
+    });
+    const backup = (created as { ok: true; backup: { fileName: string; sizeBytes: number } }).backup;
+    expect(backup.fileName).toMatch(/^backup-\d{8}-\d{6}(-\d+)?\.tar\.gz$/);
+    expect(backup.sizeBytes).toBeGreaterThan(0);
+
+    const listed = await harness.invoke(IPC_CHANNELS.backupsList, harness.makeEvent(), SERVER_ID);
+    expect(listed).toMatchObject({
+      ok: true,
+      backups: [expect.objectContaining({ fileName: backup.fileName })],
+    });
+
+    // Running server blocks create and restore in main.
+    harness.setRuntimeSnapshot({ ...STOPPED_SNAPSHOT, status: 'running' });
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsCreate, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'server_active' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsRestore, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        fileName: backup.fileName,
+        confirmed: true,
+      }),
+    ).toEqual({ ok: false, error: { code: 'server_active' } });
+    harness.setRuntimeSnapshot(null);
+
+    await writeFile(path.join(serverDir, 'world', 'level.dat'), 'v2', 'utf8');
+    const restored = await harness.invoke(IPC_CHANNELS.backupsRestore, harness.makeEvent(), {
+      serverId: SERVER_ID,
+      fileName: backup.fileName,
+      confirmed: true,
+    });
+    expect(restored).toMatchObject({
+      ok: true,
+      backup: { fileName: backup.fileName },
+      safetyBackup: { readable: true },
+    });
+    expect(await readFile(path.join(serverDir, 'world', 'level.dat'), 'utf8')).toBe('v1');
+    expect(await readFile(path.join(serverDir, 'server.jar'), 'utf8')).toBe('jar');
+
+    const safetyName = (restored as { ok: true; safetyBackup: { fileName: string } }).safetyBackup
+      .fileName;
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsDelete, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        fileName: safetyName,
+        confirmed: true,
+      }),
+    ).toEqual({ ok: true });
+
+    const activity = await harness.invoke(IPC_CHANNELS.activityList, harness.makeEvent());
+    expect(activity).toMatchObject({
+      ok: true,
+      events: [
+        expect.objectContaining({
+          type: 'backup_deleted',
+          detail: safetyName,
+          serverName: 'My Server',
+        }),
+        expect.objectContaining({ type: 'backup_restored', detail: backup.fileName }),
+        expect.objectContaining({ type: 'backup_created', detail: backup.fileName }),
+      ],
+    });
+  });
+
+  it('validates backup payloads and rejects untrusted senders', async () => {
+    const harness = await makeHarness();
+    await addRealServer(harness);
+    for (const bad of ['bad', '', null, 42, {}]) {
+      expect(await harness.invoke(IPC_CHANNELS.backupsList, harness.makeEvent(), bad)).toEqual({
+        ok: false,
+        error: { code: 'validation' },
+      });
+      expect(await harness.invoke(IPC_CHANNELS.backupsCreate, harness.makeEvent(), bad)).toEqual({
+        ok: false,
+        error: { code: 'validation' },
+      });
+    }
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsList, harness.makeEvent(), OTHER_SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+    for (const channel of [IPC_CHANNELS.backupsRestore, IPC_CHANNELS.backupsDelete]) {
+      for (const payload of [
+        null,
+        'text',
+        [],
+        { serverId: SERVER_ID, fileName: 'backup-20261220-101530.tar.gz', confirmed: true, extra: 1 },
+        { serverId: SERVER_ID, fileName: '../escape.tar.gz', confirmed: true },
+        { serverId: SERVER_ID, fileName: 'backup-20261220-101530.tar.gz', confirmed: false },
+        { serverId: 'bad', fileName: 'backup-20261220-101530.tar.gz', confirmed: true },
+      ]) {
+        expect(
+          await harness.invoke(channel, harness.makeEvent(), payload),
+          `${channel} ${JSON.stringify(payload)}`,
+        ).toEqual({ ok: false, error: { code: 'validation' } });
+      }
+      expect(
+        await harness.invoke(channel, harness.makeEvent({ sender: harness.otherSender }), {
+          serverId: SERVER_ID,
+          fileName: 'backup-20261220-101530.tar.gz',
+          confirmed: true,
+        }),
+      ).toEqual({ ok: false, error: { code: 'forbidden' } });
+    }
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsDelete, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        fileName: 'backup-20261220-101530.tar.gz',
+        confirmed: true,
+      }),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+  });
+
+  it('blocks start, delete, config save and a second backup while a backup lock is held, and releases the lock after failure', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addRealServer(harness);
+    await writeFile(path.join(serverDir, 'server.properties'), VALID_PROPERTIES, 'utf8');
+
+    harness.setBackupLockHeld(true);
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversStart, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversDelete, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        mode: 'remove_only',
+        confirmed: true,
+      }),
+    ).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.configSave, harness.makeEvent(), SERVER_ID, VALID_PROPERTY_FIELDS),
+    ).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsCreate, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsRestore, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        fileName: 'backup-20261220-101530.tar.gz',
+        confirmed: true,
+      }),
+    ).toEqual({ ok: false, error: { code: 'busy' } });
+    harness.setBackupLockHeld(false);
+
+    // A failed backup still releases the lock in finally.
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsCreate, harness.makeEvent(), SERVER_ID),
+    ).toEqual({ ok: false, error: { code: 'world_missing' } });
+    expect(harness.isBackupLockHeld()).toBe(false);
+    expect(
+      await harness.invoke(IPC_CHANNELS.configSave, harness.makeEvent(), SERVER_ID, VALID_PROPERTY_FIELDS),
+    ).toEqual({ ok: true });
+
+    // A failed restore also releases the lock in finally.
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsRestore, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        fileName: 'backup-20261220-101530.tar.gz',
+        confirmed: true,
+      }),
+    ).toEqual({ ok: false, error: { code: 'not_found' } });
+    expect(harness.isBackupLockHeld()).toBe(false);
+    expect(harness.runtimeCalls).toEqual(
+      expect.arrayContaining([
+        { action: 'beginBackup', id: SERVER_ID },
+        { action: 'endBackup', id: SERVER_ID },
+      ]),
+    );
+  });
+
+  it('reports corrupt archives from the restore handler', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addRealServer(harness);
+    await writeFile(path.join(serverDir, 'server.properties'), VALID_PROPERTIES, 'utf8');
+    await mkdir(path.join(serverDir, 'world'), { recursive: true });
+    await writeFile(path.join(serverDir, 'world', 'level.dat'), 'v1', 'utf8');
+    const created = await harness.invoke(
+      IPC_CHANNELS.backupsCreate,
+      harness.makeEvent(),
+      SERVER_ID,
+    );
+    const fileName = (created as { ok: true; backup: { fileName: string } }).backup.fileName;
+    await writeFile(path.join(serverDir, 'backups', fileName), 'corrupted', 'utf8');
+    expect(
+      await harness.invoke(IPC_CHANNELS.backupsRestore, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        fileName,
+        confirmed: true,
+      }),
+    ).toEqual({ ok: false, error: { code: 'corrupt_archive' } });
+  });
+});
+
+describe('monitoring and activity handlers', () => {
+  it('returns the monitoring snapshot and rejects untrusted senders', async () => {
+    const harness = await makeHarness();
+    const snapshot: MonitoringSnapshot = {
+      timestamp: '2026-12-20T10:00:00.000Z',
+      system: {
+        cpuPercent: 12.5,
+        memoryTotalBytes: 1000,
+        memoryUsedBytes: 400,
+        diskTotalBytes: 2000,
+        diskUsedBytes: 500,
+        systemUptimeSeconds: 60,
+      },
+      servers: [],
+    };
+    harness.setMonitoringSnapshot(snapshot);
+    expect(await harness.invoke(IPC_CHANNELS.monitoringGet, harness.makeEvent())).toEqual({
+      ok: true,
+      snapshot,
+    });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.monitoringGet,
+        harness.makeEvent({ sender: harness.otherSender }),
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+  });
+
+  it('lists activity events and records install, config and delete events', async () => {
+    const harness = await makeHarness();
+    expect(await harness.invoke(IPC_CHANNELS.activityList, harness.makeEvent())).toEqual({
+      ok: true,
+      events: [],
+    });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.activityList,
+        harness.makeEvent({ frameUrl: 'file:///etc/passwd' }),
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+
+    await harness.invoke(IPC_CHANNELS.serversInstall, harness.makeEvent(), {
+      config: { name: 'My Server' },
+      versionId: '26.4.1',
+      javaExecutablePath: '/usr/lib/jvm/java-25-openjdk-amd64/bin/java',
+      eulaAccepted: true,
+    });
+    const serverDir = await addRealServer(harness);
+    await writeFile(path.join(serverDir, 'server.properties'), VALID_PROPERTIES, 'utf8');
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.configSave,
+        harness.makeEvent(),
+        SERVER_ID,
+        VALID_PROPERTY_FIELDS,
+      ),
+    ).toEqual({ ok: true });
+    expect(
+      await harness.invoke(IPC_CHANNELS.serversDelete, harness.makeEvent(), {
+        serverId: SERVER_ID,
+        mode: 'remove_only',
+        confirmed: true,
+      }),
+    ).toMatchObject({ ok: true });
+
+    const activity = await harness.invoke(IPC_CHANNELS.activityList, harness.makeEvent());
+    const events = (
+      activity as {
+        ok: true;
+        events: Array<{ type: string; serverName: string; detail: string | null }>;
+      }
+    ).events;
+    expect(events.map((event) => event.type)).toEqual([
+      'server_deleted',
+      'config_saved',
+      'server_created',
+    ]);
+    expect(events[0]?.serverName).toBe('My Server');
+    expect(events[2]?.detail).toBe('26.4.1');
   });
 });

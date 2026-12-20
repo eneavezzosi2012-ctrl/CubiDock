@@ -63,19 +63,25 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
       'page',
     );
 
-    const placeholders = [
-      { link: 'Backups', path: '/backups', heading: 'Backups' },
-      { link: 'Networking', path: '/networking', heading: 'Networking' },
-    ];
-    for (const item of placeholders) {
-      const link = nav.getByRole('link', { name: item.link, exact: true });
-      await link.click();
-      await expect.poll(() => window.url()).toContain(`#${item.path}`);
-      await expect(window.getByRole('heading', { level: 1, name: item.heading })).toBeVisible();
-      await expect(window.getByText('not available yet', { exact: false })).toBeVisible();
-      await expect(link).toHaveAttribute('aria-current', 'page');
-      expect(await main.locator('button, input, select, textarea, a').count()).toBe(0);
-    }
+    // Backups is a real page now; with zero servers it shows an honest empty state.
+    const backupsLink = nav.getByRole('link', { name: 'Backups', exact: true });
+    await backupsLink.click();
+    await expect.poll(() => window.url()).toContain('#/backups');
+    await expect(window.getByRole('heading', { level: 1, name: 'Backups' })).toBeVisible();
+    await expect(
+      window.getByText('No servers yet. Create a server before you can create backups.'),
+    ).toBeVisible();
+    await expect(backupsLink).toHaveAttribute('aria-current', 'page');
+    await expect(window.getByText('not available yet', { exact: false })).toHaveCount(0);
+
+    // Networking is still an honest placeholder with no controls.
+    const networkingLink = nav.getByRole('link', { name: 'Networking', exact: true });
+    await networkingLink.click();
+    await expect.poll(() => window.url()).toContain('#/networking');
+    await expect(window.getByRole('heading', { level: 1, name: 'Networking' })).toBeVisible();
+    await expect(window.getByText('not available yet', { exact: false })).toBeVisible();
+    await expect(networkingLink).toHaveAttribute('aria-current', 'page');
+    expect(await main.locator('button, input, select, textarea, a').count()).toBe(0);
 
     // Create Server route shows the real wizard (step 1: Edition).
     const createLink = nav.getByRole('link', { name: 'Create Server', exact: true });
@@ -131,6 +137,9 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
         filesKeys: Object.keys(probe.cubidock?.files ?? {}).sort(),
         configKeys: Object.keys(probe.cubidock?.config ?? {}).sort(),
         linksKeys: Object.keys(probe.cubidock?.links ?? {}).sort(),
+        backupsKeys: Object.keys(probe.cubidock?.backups ?? {}).sort(),
+        monitoringKeys: Object.keys(probe.cubidock?.monitoring ?? {}).sort(),
+        activityKeys: Object.keys(probe.cubidock?.activity ?? {}).sort(),
         csp: meta?.getAttribute('content') ?? '',
         lang: document.documentElement.lang,
         theme: document.documentElement.dataset.theme ?? '',
@@ -139,11 +148,14 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
     expect(security.requireType).toBe('undefined');
     expect(security.processType).toBe('undefined');
     expect(security.cubidockKeys).toEqual([
+      'activity',
+      'backups',
       'config',
       'dialog',
       'files',
       'java',
       'links',
+      'monitoring',
       'servers',
       'settings',
       'versions',
@@ -170,6 +182,9 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
     expect(security.filesKeys).toEqual(['delete', 'list', 'read', 'save']);
     expect(security.configKeys).toEqual(['get', 'save']);
     expect(security.linksKeys).toEqual(['open']);
+    expect(security.backupsKeys).toEqual(['create', 'delete', 'list', 'restore']);
+    expect(security.monitoringKeys).toEqual(['get', 'onSnapshot']);
+    expect(security.activityKeys).toEqual(['list', 'onChanged']);
     expect(security.csp).toBe(STRICT_CSP);
     expect(security.lang).toBe('en');
     expect(security.theme).toBe('light');

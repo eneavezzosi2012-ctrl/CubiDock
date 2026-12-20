@@ -109,6 +109,7 @@ export type ConfigErrorCode =
   | 'invalid_fields'
   | 'structural_error'
   | 'server_active'
+  | 'busy'
   | 'io';
 
 export type ServerPropertiesReadResult =

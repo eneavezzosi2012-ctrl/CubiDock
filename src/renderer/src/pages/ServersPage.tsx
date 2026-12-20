@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import type { ServerRuntimeSnapshot } from '../../../shared/server-runtime';
+import { ServerMetaDetails } from '../components/ServerMetaDetails';
+import { ServerMetricTiles } from '../components/ServerMetricTiles';
+import { formatBytes, formatDuration, formatPlayers } from '../format';
 import { t } from '../i18n';
+import { useMonitoring } from '../useMonitoring';
 import { stoppedSnapshot, useServers } from '../useServers';
 
 type LifecycleAction = 'start' | 'stop' | 'restart';
@@ -13,6 +17,7 @@ function actionErrorMessage(code: string): string {
 
 export function ServersPage() {
   const { state, reload, applySnapshot } = useServers();
+  const monitoring = useMonitoring();
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
 
@@ -86,6 +91,15 @@ export function ServersPage() {
                 const canStop =
                   !isPending && (snapshot.status === 'running' || snapshot.status === 'starting');
                 const canRestart = !isPending && snapshot.status === 'running';
+                const metrics = monitoring?.servers.find((item) => item.serverId === server.id);
+                const isRunning = snapshot.status === 'running';
+                const memoryValue = isRunning ? (metrics?.processMemoryBytes ?? null) : null;
+                const uptimeValue = isRunning ? (metrics?.uptimeSeconds ?? null) : null;
+                const playersOnline = isRunning ? (metrics?.playersOnline ?? null) : null;
+                const playersMax = isRunning ? (metrics?.playersMax ?? null) : null;
+                const memoryText = formatBytes(memoryValue);
+                const uptimeText = formatDuration(uptimeValue);
+                const playersText = formatPlayers(playersOnline, playersMax);
                 return (
                   <article className="server-card" key={server.id} aria-labelledby={`server-${server.id}`}>
                     <div className="server-card-header">
@@ -97,11 +111,27 @@ export function ServersPage() {
                         {t(`servers.status.${snapshot.status}`)}
                       </span>
                     </div>
-                    <p className="help-text">
-                      {t('servers.editionJava')} · {t('servers.version', { version: server.versionId })}
-                    </p>
-                    <p className="help-text">{t('servers.localAddress', { port: server.port })}</p>
-                    <p className="help-text">{t('servers.directory', { path: server.directory })}</p>
+                    <div className="server-meta">
+                      <ServerMetaDetails
+                        versionId={server.versionId}
+                        port={server.port}
+                        directory={server.directory}
+                        variant="card"
+                      />
+                      <ServerMetricTiles
+                        memoryText={memoryText}
+                        uptimeText={uptimeText}
+                        playersText={playersText}
+                        memoryUnavailable={memoryValue === null}
+                        uptimeUnavailable={uptimeValue === null}
+                        playersUnavailable={playersOnline === null || playersMax === null}
+                        testIds={{
+                          memory: `server-memory-${server.id}`,
+                          uptime: `server-uptime-${server.id}`,
+                          players: `server-players-${server.id}`,
+                        }}
+                      />
+                    </div>
                     {snapshot.status === 'crashed' && snapshot.lastError !== null && (
                       <p className="field-error" role="alert">
                         {snapshot.lastError}

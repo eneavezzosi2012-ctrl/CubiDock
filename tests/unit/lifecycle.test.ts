@@ -356,4 +356,60 @@ describe('createServerRuntime', () => {
     expect(await runtime.start('missing-id')).toEqual({ ok: false, error: { code: 'not_found' } });
     runtime.dispose();
   });
+
+  it('holds a per-server backup lock that blocks start, commands, delete and second backups', async () => {
+    const root = await makeTempDir();
+    const serverDir = path.join(root, 'server');
+    await mkdir(serverDir, { recursive: true });
+    await writeFile(path.join(serverDir, 'server.jar'), 'jar', 'utf8');
+    const store = createServerStore({ directory: path.join(root, 'config'), platform: 'posix' });
+    const record = makeRecord(serverDir);
+    await store.add(record);
+    const harness = makeFakeSpawn();
+    const runtime = createServerRuntime({
+      serverStore: store,
+      platform: 'posix',
+      spawnFn: harness.spawnFn,
+      stopTimeoutMs: 500,
+    });
+
+    expect(runtime.isServerBusy(record.id)).toBe(false);
+    expect(runtime.beginServerBackup(record.id)).toEqual({ ok: true });
+    expect(runtime.isServerBusy(record.id)).toBe(true);
+    expect(runtime.beginServerBackup(record.id)).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(await runtime.start(record.id)).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(await runtime.stop(record.id)).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(await runtime.restart(record.id)).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(await runtime.sendCommand(record.id, 'list')).toEqual({
+      ok: false,
+      error: { code: 'busy' },
+    });
+    expect(await runtime.beginServerDelete(record.id)).toEqual({
+      ok: false,
+      error: { code: 'busy' },
+    });
+    expect(harness.children).toHaveLength(0);
+
+    runtime.endServerBackup(record.id);
+    expect(runtime.isServerBusy(record.id)).toBe(false);
+    expect(runtime.beginServerBackup(record.id)).toEqual({ ok: true });
+    runtime.endServerBackup(record.id);
+
+    const startPending = runtime.start(record.id);
+    const child = await waitForChild(harness);
+    emitSpawn(child);
+    expect(await startPending).toMatchObject({ ok: true, snapshot: { status: 'running' } });
+    expect(runtime.beginServerBackup(record.id)).toEqual({
+      ok: false,
+      error: { code: 'server_active' },
+    });
+    const stopPending = runtime.stop(record.id);
+    child.emitExit(0);
+    await stopPending;
+    expect(runtime.beginServerBackup(record.id)).toEqual({ ok: true });
+    runtime.endServerBackup(record.id);
+    expect(await runtime.beginServerDelete(record.id)).toEqual({ ok: true });
+    runtime.endServerDelete(record.id);
+    runtime.dispose();
+  });
 });

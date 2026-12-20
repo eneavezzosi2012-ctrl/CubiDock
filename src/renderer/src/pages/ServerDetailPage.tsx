@@ -1,16 +1,21 @@
 import { useState } from 'react';
 import type { ServerRuntimeSnapshot } from '../../../shared/server-runtime';
 import { DeleteServerDialog } from '../components/DeleteServerDialog';
+import { ServerBackupsPanel } from '../components/ServerBackupsPanel';
 import { ServerConfigTab } from '../components/ServerConfigTab';
 import { ServerConsole } from '../components/ServerConsole';
 import { ServerFilesTab } from '../components/ServerFilesTab';
+import { ServerMetaDetails } from '../components/ServerMetaDetails';
+import { ServerMetricTiles } from '../components/ServerMetricTiles';
+import { formatBytes, formatDuration, formatPlayers } from '../format';
 import { t } from '../i18n';
+import { useMonitoring } from '../useMonitoring';
 import { stoppedSnapshot, useServers } from '../useServers';
 
-type DetailTab = 'console' | 'files' | 'configuration';
+type DetailTab = 'console' | 'files' | 'configuration' | 'backups';
 type LifecycleAction = 'start' | 'stop' | 'restart';
 
-const TABS: readonly DetailTab[] = ['console', 'files', 'configuration'];
+const TABS: readonly DetailTab[] = ['console', 'files', 'configuration', 'backups'];
 
 function openDirectoryErrorText(code: string): string {
   const key = `serverDetail.openErrors.${code}`;
@@ -26,6 +31,7 @@ function actionErrorMessage(code: string): string {
 
 export function ServerDetailPage({ serverId }: { serverId: string }) {
   const { state, reload, applySnapshot } = useServers();
+  const monitoring = useMonitoring();
   const [tab, setTab] = useState<DetailTab>('console');
   const [openError, setOpenError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -108,6 +114,15 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
 
   const snapshot: ServerRuntimeSnapshot =
     state.statuses[server.id] ?? stoppedSnapshot(server.id);
+  const serverMetrics = monitoring?.servers.find((item) => item.serverId === server.id);
+  const isRunning = snapshot.status === 'running';
+  const memoryValue = isRunning ? (serverMetrics?.processMemoryBytes ?? null) : null;
+  const uptimeValue = isRunning ? (serverMetrics?.uptimeSeconds ?? null) : null;
+  const playersOnline = isRunning ? (serverMetrics?.playersOnline ?? null) : null;
+  const playersMax = isRunning ? (serverMetrics?.playersMax ?? null) : null;
+  const memoryText = formatBytes(memoryValue);
+  const uptimeText = formatDuration(uptimeValue);
+  const playersText = formatPlayers(playersOnline, playersMax);
   const canDelete = snapshot.status === 'stopped' || snapshot.status === 'crashed';
   const canStart = !pending && (snapshot.status === 'stopped' || snapshot.status === 'crashed');
   const canStop = !pending && (snapshot.status === 'running' || snapshot.status === 'starting');
@@ -127,11 +142,28 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
           {t(`servers.status.${snapshot.status}`)}
         </span>
       </div>
-      <p className="help-text detail-summary">
-        {t('servers.editionJava')} · {t('servers.version', { version: server.versionId })} ·{' '}
-        {t('servers.localAddress', { port: server.port })}
-      </p>
-      <p className="help-text detail-summary">{t('servers.directory', { path: server.directory })}</p>
+      <div className="server-meta server-meta-detail">
+        <ServerMetaDetails
+          versionId={server.versionId}
+          port={server.port}
+          directory={server.directory}
+          variant="detail"
+        />
+        <ServerMetricTiles
+          memoryText={memoryText}
+          uptimeText={uptimeText}
+          playersText={playersText}
+          memoryUnavailable={memoryValue === null}
+          uptimeUnavailable={uptimeValue === null}
+          playersUnavailable={playersOnline === null || playersMax === null}
+          testIds={{
+            memory: 'server-detail-memory',
+            uptime: 'server-detail-uptime',
+            players: 'server-detail-players',
+          }}
+          containerTestId="server-monitoring"
+        />
+      </div>
       {snapshot.status === 'crashed' && snapshot.lastError !== null && (
         <p className="field-error" role="alert">
           {snapshot.lastError}
@@ -210,6 +242,9 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
         {tab === 'files' && <ServerFilesTab serverId={server.id} />}
         {tab === 'configuration' && (
           <ServerConfigTab serverId={server.id} status={snapshot.status} />
+        )}
+        {tab === 'backups' && (
+          <ServerBackupsPanel serverId={server.id} status={snapshot.status} />
         )}
       </div>
       {deleteOpen && (

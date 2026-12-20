@@ -16,6 +16,7 @@ export const MAX_LIST_ENTRIES = 2000;
 export const MAX_RELATIVE_PATH_LENGTH = 1024;
 
 export const PROTECTED_FILE_NAMES = ['server.jar', 'eula.txt', 'server.properties'] as const;
+export const PROTECTED_DIRECTORY_NAMES = ['backups'] as const;
 
 export type FileManagerErrorCode =
   | 'forbidden'
@@ -28,6 +29,7 @@ export type FileManagerErrorCode =
   | 'not_directory'
   | 'not_editable'
   | 'protected_file'
+  | 'protected_directory'
   | 'too_large'
   | 'not_empty'
   | 'io';
@@ -66,4 +68,15 @@ export function hasEditableExtension(name: string): boolean {
 
 export function isEditableFileName(name: string): boolean {
   return !isProtectedFileName(name) && hasEditableExtension(name);
+}
+
+export function isProtectedDirectoryName(name: string): boolean {
+  return (PROTECTED_DIRECTORY_NAMES as readonly string[]).some(
+    (entry) => entry === name.toLowerCase(),
+  );
+}
+
+export function isBackupsFolderPath(relativePath: string): boolean {
+  const first = relativePath.split('/')[0] ?? '';
+  return isProtectedDirectoryName(first);
 }

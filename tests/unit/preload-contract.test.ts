@@ -41,6 +41,13 @@ describe('preload contract', () => {
       'files:',
       'config:',
       'links:',
+      'backups:',
+      'monitoring:',
+      'activity:',
+      'create:',
+      'restore:',
+      'onSnapshot:',
+      'onChanged:',
       'get:',
       'update:',
       'selectDirectory:',
@@ -72,6 +79,6 @@ describe('preload contract', () => {
     // inline event channel string (never a renderer-provided channel).
     expect(source.match(/ipcRenderer\.on\(/g)).toHaveLength(1);
     const subscribeCalls = source.match(/subscribe\(\s*'[^']+'\s*,/g) ?? [];
-    expect(subscribeCalls).toHaveLength(3);
+    expect(subscribeCalls).toHaveLength(5);
   });
 });

@@ -205,8 +205,13 @@ test('My Servers and Dashboard show real server data, real process status and li
     await expect(window.getByRole('heading', { level: 2, name: 'Fixture Server' })).toBeVisible();
     const statusBadge = window.getByTestId(`server-status-${SERVER_ID}`);
     await expect(statusBadge).toHaveText('Stopped');
-    await expect(window.getByText('Minecraft Java Edition · Version 26.4.1')).toBeVisible();
-    await expect(window.getByText('Local address: localhost:25570 (Port 25570)')).toBeVisible();
+    await expect(window.getByText('Minecraft Java Edition', { exact: true })).toBeVisible();
+    await expect(window.getByText('Version 26.4.1', { exact: true })).toBeVisible();
+    await expect(window.getByText('Local address', { exact: true })).toBeVisible();
+    await expect(window.getByText('localhost:25570 (Port 25570)', { exact: true })).toBeVisible();
+    const directoryValue = window.getByTestId('server-meta-directory');
+    await expect(directoryValue).toHaveText(serverDir);
+    await expect(directoryValue).toHaveAttribute('title', serverDir);
 
     await expect(window.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
     await expect(window.getByRole('button', { name: 'Stop', exact: true })).toBeDisabled();

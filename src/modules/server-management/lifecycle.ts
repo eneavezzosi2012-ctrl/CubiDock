@@ -481,6 +481,10 @@ export type BeginServerDeleteResult =
   | { ok: true }
   | { ok: false; error: { code: 'server_active' | 'busy' } };
 
+export type BeginServerBackupResult =
+  | { ok: true }
+  | { ok: false; error: { code: 'server_active' | 'busy' } };
+
 export interface ServerRuntime {
   list(): Promise<ServerRuntimeSnapshot[]>;
   getSnapshot(serverId: string): ServerRuntimeSnapshot | null;
@@ -490,6 +494,9 @@ export interface ServerRuntime {
   sendCommand(serverId: string, command: string): Promise<SendCommandResult>;
   beginServerDelete(serverId: string): Promise<BeginServerDeleteResult>;
   endServerDelete(serverId: string): void;
+  beginServerBackup(serverId: string): BeginServerBackupResult;
+  endServerBackup(serverId: string): void;
+  isServerBusy(serverId: string): boolean;
   shutdownAll(): Promise<void>;
   dispose(): void;
 }
@@ -509,6 +516,7 @@ function stoppedSnapshot(serverId: string): ServerRuntimeSnapshot {
 export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntime {
   const processes = new Map<string, ServerProcess>();
   const deleting = new Set<string>();
+  const backingUp = new Set<string>();
 
   function getOrCreate(record: ServerRecordV1): ServerProcess {
     const existing = processes.get(record.id);
@@ -542,7 +550,7 @@ export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntim
     if (record === null) {
       return { ok: false, error: { code: 'not_found' } };
     }
-    if (deleting.has(serverId)) {
+    if (deleting.has(serverId) || backingUp.has(serverId)) {
       return { ok: false, error: { code: 'busy' } };
     }
     return action(getOrCreate(record));
@@ -574,7 +582,7 @@ export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntim
       if (!validation.ok) {
         return { ok: false, error: { code: 'validation' } };
       }
-      if (deleting.has(serverId)) {
+      if (deleting.has(serverId) || backingUp.has(serverId)) {
         return { ok: false, error: { code: 'busy' } };
       }
       const record = await findRecord(serverId);
@@ -588,7 +596,7 @@ export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntim
       return existing.sendCommand(validation.command);
     },
     async beginServerDelete(serverId: string): Promise<BeginServerDeleteResult> {
-      if (deleting.has(serverId)) {
+      if (deleting.has(serverId) || backingUp.has(serverId)) {
         return { ok: false, error: { code: 'busy' } };
       }
       const existing = processes.get(serverId);
@@ -605,6 +613,26 @@ export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntim
     },
     endServerDelete(serverId: string): void {
       deleting.delete(serverId);
+    },
+    beginServerBackup(serverId: string): BeginServerBackupResult {
+      if (deleting.has(serverId) || backingUp.has(serverId)) {
+        return { ok: false, error: { code: 'busy' } };
+      }
+      const existing = processes.get(serverId);
+      if (existing !== undefined) {
+        const status = existing.getSnapshot().status;
+        if (status === 'starting' || status === 'running' || status === 'stopping') {
+          return { ok: false, error: { code: 'server_active' } };
+        }
+      }
+      backingUp.add(serverId);
+      return { ok: true };
+    },
+    endServerBackup(serverId: string): void {
+      backingUp.delete(serverId);
+    },
+    isServerBusy(serverId: string): boolean {
+      return deleting.has(serverId) || backingUp.has(serverId);
     },
     async shutdownAll(): Promise<void> {
       const tasks: Array<Promise<unknown>> = [];
