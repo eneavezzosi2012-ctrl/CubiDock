@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M5 — Backups and monitoring (P0). **IN PROGRESS** on branch `milestone/m5-backups-monitoring` (branched from `main`). Approved plan (15 steps) with owner answers Q1–Q9.
-- **Current step:** Step 1 — branch created; ADR-018..021 added; owner answers recorded. Next: Step 2 (shared types/validators).
-- **Next step:** Step 2 — shared backup, monitoring and activity types and validators (`src/shared/{backups,monitoring,activity}.ts`).
+- **Current step:** Step 7 complete — backup engine/service, monitoring collectors/poller, activity log implemented and tested. Next: Step 8 (IPC + preload).
+- **Next step:** Step 8 — M5 IPC handlers and preload bridge (`src/shared/ipc.ts`, `src/main/{ipc,index}.ts`, `src/preload/index.ts`).
 - **M4:** CLOSED (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Owner manual verification on 2026-12-18 and owner visual re-check on 2026-12-19 passed on Zorin OS 18.2 x64; independent review passed after review fixes `fda2c7b`; owner verification polish in `ae5d4e1`. Merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
@@ -22,12 +22,12 @@
 
 ## M5 progress (approved plan, 15 steps)
 - [x] Step 1: Branch `milestone/m5-backups-monitoring` from `main`; owner answers Q1–Q9 recorded; ADR-018..021 added (backup format/restore/gate, monitoring sources/polling, activity log, UI placement + file manager protection).
-- [ ] Step 2: Shared backup, monitoring and activity types and validators.
-- [ ] Step 3: Archive engine (tar.gz writer/reader, manifest SHA-256, verification, path safety).
-- [ ] Step 4: Backup service + integration tests.
-- [ ] Step 5: Monitoring collectors and ping parser + unit/integration tests.
-- [ ] Step 6: Monitoring poller with hidden pause + tests.
-- [ ] Step 7: Activity log store + tests.
+- [x] Step 2: Shared backup, monitoring and activity types and helpers (`src/shared/{backups,monitoring,activity}.ts`, `src/shared/file-manager.ts` protected `backups` helpers; typecheck passed).
+- [x] Step 3: Archive engine (`src/modules/backups/{tar,archive}.ts`; ustar + PAX path writer/reader, manifest SHA-256, integrity verification, safe extraction with limits; unit 4/4 passed).
+- [x] Step 4: Backup service + file-service protection (`src/modules/backups/backup-service.ts`, `src/modules/file-management/file-service.ts`; integration 6/6 passed: create/list/restore/delete, safety backup, clean world replacement, corrupt archive detection, running gate, symlink/unsafe world refusal, backups folder protected from file manager).
+- [x] Step 5: Monitoring collectors and ping parser (`src/modules/system-monitoring/{system-metrics,process-metrics,server-ping,monitoring-collector}.ts`; unit 11/11 in monitoring.test.ts, integration 5/5 passed incl. real local TCP ping, real `/proc` sample of test process, unavailable-vs-zero collector behavior).
+- [x] Step 6: Monitoring poller with hidden pause (`src/modules/system-monitoring/monitoring-poller.ts`; 3 s interval, pause on hide/minimize/closed, resume on show/restore, no blur pause; unit tests passed).
+- [x] Step 7: Activity log store (`src/modules/logging/activity-log.ts`; unit 4/4 passed: persistence, newest first, 50-event cap, corrupt-file recovery, serialized concurrent appends, validation).
 - [ ] Step 8: M5 IPC handlers and preload bridge + tests.
 - [ ] Step 9: Backups UI (Backups page + server detail tab) + E2E.
 - [ ] Step 10: Monitoring UI (Dashboard, cards, detail) + E2E.
