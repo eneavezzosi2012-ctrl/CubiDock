@@ -44,18 +44,12 @@ export function createMonitoringCollector(
       previousCpu = systemResult.cpuSample;
     }
 
-    let servers: ServerRecordV1[] = [];
-    try {
-      servers = await options.serverStore.list();
-    } catch {
-      servers = [];
-    }
-    let runtimeSnapshots: ServerRuntimeSnapshot[] = [];
-    try {
-      runtimeSnapshots = await options.runtime.list();
-    } catch {
-      runtimeSnapshots = [];
-    }
+    const servers = await options.serverStore
+      .list()
+      .catch((): ServerRecordV1[] => []);
+    const runtimeSnapshots = await options.runtime
+      .list()
+      .catch((): ServerRuntimeSnapshot[] => []);
     const statusById = new Map(runtimeSnapshots.map((snapshot) => [snapshot.serverId, snapshot]));
     const activePids = new Set<number>();
 

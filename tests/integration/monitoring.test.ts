@@ -11,7 +11,7 @@ import {
   parseStatusResponse,
   pingServerPlayers,
 } from '../../src/modules/system-monitoring/server-ping';
-import { collectSystemMetrics, sampleCpuTimes } from '../../src/modules/system-monitoring/system-metrics';
+import { collectSystemMetrics } from '../../src/modules/system-monitoring/system-metrics';
 import type { ServerRuntimeSnapshot } from '../../src/shared/server-runtime';
 import type { ServerRecordV1 } from '../../src/shared/server-registry';
 
