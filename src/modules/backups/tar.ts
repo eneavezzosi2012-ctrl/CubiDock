@@ -5,6 +5,8 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
 import {
+  BACKUP_MANIFEST_NAME,
+  MAX_ARCHIVE_DECOMPRESSED_BYTES,
   MAX_ARCHIVE_PATH_BYTES,
   MAX_BACKUP_ENTRIES,
   MAX_BACKUP_FILE_BYTES,
@@ -294,9 +296,12 @@ class ChunkReader {
   private readonly queue: Buffer[] = [];
   private buffered = 0;
   private finished = false;
+  private decompressedBytes = 0;
+  private readonly maxDecompressedBytes: number;
 
-  constructor(stream: AsyncIterable<Buffer>) {
+  constructor(stream: AsyncIterable<Buffer>, maxDecompressedBytes: number) {
     this.iterator = stream[Symbol.asyncIterator]();
+    this.maxDecompressedBytes = maxDecompressedBytes;
   }
 
   private async pump(): Promise<boolean> {
@@ -321,6 +326,10 @@ class ChunkReader {
     }
     const chunk = result.value;
     if (chunk.length > 0) {
+      this.decompressedBytes += chunk.length;
+      if (this.decompressedBytes > this.maxDecompressedBytes) {
+        throw new ArchiveError('limit_exceeded', 'archive decompressed size limit exceeded');
+      }
       this.queue.push(chunk);
       this.buffered += chunk.length;
     }
@@ -535,6 +544,7 @@ export interface TarVisitor {
 export interface ReadTarOptions {
   platform?: PathPlatform;
   stopAfterPath?: string;
+  maxDecompressedBytes?: number;
 }
 
 export async function readTarGzArchive(
@@ -548,11 +558,15 @@ export async function readTarGzArchive(
     gunzip.destroy(error);
   });
   const stream = fileStream.pipe(gunzip);
-  const reader = new ChunkReader(stream as AsyncIterable<Buffer>);
+  const reader = new ChunkReader(
+    stream as AsyncIterable<Buffer>,
+    options.maxDecompressedBytes ?? MAX_ARCHIVE_DECOMPRESSED_BYTES,
+  );
   const seen = new Set<string>();
   let entries = 0;
   let totalBytes = 0;
   let pendingPaxPath: string | null = null;
+  let firstNonPaxSeen = false;
 
   try {
     for (;;) {
@@ -611,6 +625,15 @@ export async function readTarGzArchive(
         entryPath = entryPath.slice(0, -1);
       }
       const validatedPath = validateArchivePath(entryPath);
+      if (!firstNonPaxSeen) {
+        firstNonPaxSeen = true;
+        if (validatedPath !== BACKUP_MANIFEST_NAME) {
+          throw new ArchiveError(
+            'invalid_archive',
+            'manifest.json must be the first archive entry',
+          );
+        }
+      }
       const key = options.platform === 'win32' ? validatedPath.toLowerCase() : validatedPath;
       if (seen.has(key)) {
         throw new ArchiveError('duplicate_entry', 'duplicate archive entry');

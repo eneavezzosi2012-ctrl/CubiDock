@@ -540,7 +540,7 @@ export async function restoreBackup(
     const extracted = await extractBackupArchive(archivePath, stagingDir, options.platform);
     if (!extracted.ok) {
       await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
-      return fail(extracted.error.code === 'corrupt_archive' ? 'corrupt_archive' : 'restore_failed');
+      return fail(extracted.error.code);
     }
     const manifest = extracted.manifest;
 

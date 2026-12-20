@@ -4,6 +4,7 @@ export const BACKUP_FORMAT_VERSION = 1 as const;
 export const MAX_BACKUP_ENTRIES = 50_000;
 export const MAX_BACKUP_FILE_BYTES = 2 * 1024 * 1024 * 1024;
 export const MAX_BACKUP_TOTAL_BYTES = 4 * 1024 * 1024 * 1024;
+export const MAX_ARCHIVE_DECOMPRESSED_BYTES = MAX_BACKUP_TOTAL_BYTES + 256 * 1024 * 1024;
 export const MAX_BACKUP_MANIFEST_BYTES = 16 * 1024 * 1024;
 export const MAX_ARCHIVE_PATH_BYTES = 512;
 
@@ -56,6 +57,7 @@ export type BackupErrorCode =
   | 'validation'
   | 'not_found'
   | 'server_active'
+  | 'busy'
   | 'world_missing'
   | 'unsupported_file'
   | 'invalid_world_name'

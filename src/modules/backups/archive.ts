@@ -326,6 +326,7 @@ export async function extractBackupArchive(
   const manifestByPath = new Map(manifest.files.map((file) => [file.path, file]));
   const extractedFiles = new Set<string>();
   const worldPrefix = `${manifest.worldDirectory}/`;
+  const openHandles = new Set<Awaited<ReturnType<typeof open>>>();
   let failure: ExtractResult | null = null;
 
   try {
@@ -365,6 +366,7 @@ export async function extractBackupArchive(
                 await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
                 active = await open(target, 'wx', 0o600);
                 handle = active;
+                openHandles.add(active);
               }
               size += chunk.length;
               hash.update(chunk);
@@ -376,10 +378,12 @@ export async function extractBackupArchive(
                 await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
                 active = await open(target, 'wx', 0o600);
                 handle = active;
+                openHandles.add(active);
               }
               try {
                 await active.sync();
               } finally {
+                openHandles.delete(active);
                 await active.close();
               }
               const digest = hash.digest('hex');
@@ -393,8 +397,16 @@ export async function extractBackupArchive(
       },
       { platform },
     );
-  } catch {
-    failure = { ok: false, error: { code: 'corrupt_archive' } };
+  } catch (error) {
+    failure = {
+      ok: false,
+      error: { code: error instanceof ArchiveError ? 'corrupt_archive' : 'io' },
+    };
+  } finally {
+    for (const openHandle of openHandles) {
+      await openHandle.close().catch(() => undefined);
+    }
+    openHandles.clear();
   }
 
   if (failure !== null) {

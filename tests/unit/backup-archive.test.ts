@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, readlink, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -282,5 +282,132 @@ describe('backup archive engine', () => {
     expect(await readBackupManifest(badPath, 'posix')).toBeNull();
 
     expect(() => validateArchivePath('../x')).toThrow(ArchiveError);
+  });
+
+  it('caps total decompressed bytes across headers, payloads, padding and the zero tail', async () => {
+    const dir = await makeTempDir();
+    const bombPath = path.join(dir, 'zero-bomb.tar.gz');
+    await writeFile(bombPath, gzipSync(Buffer.alloc(256 * 1024)));
+    const visited: string[] = [];
+    await expect(
+      readTarGzArchive(
+        bombPath,
+        {
+          onEntry(header) {
+            visited.push(header.path);
+            return null;
+          },
+        },
+        { platform: 'posix', maxDecompressedBytes: 32 * 1024 },
+      ),
+    ).rejects.toMatchObject({ code: 'limit_exceeded' });
+    expect(visited).toEqual([]);
+
+    const validPath = path.join(dir, 'valid.tar.gz');
+    const files = [{ path: 'world/level.dat', content: 'x'.repeat(2048) }];
+    await writeArchive(validPath, manifestFor('world', files), files);
+    await expect(
+      readTarGzArchive(
+        validPath,
+        {
+          onEntry() {
+            return null;
+          },
+        },
+        { platform: 'posix', maxDecompressedBytes: 1024 },
+      ),
+    ).rejects.toMatchObject({ code: 'limit_exceeded' });
+  });
+
+  it('requires manifest.json as the first non-PAX entry without scanning later entries', async () => {
+    const dir = await makeTempDir();
+    const files = [{ path: 'world/level.dat', content: 'data' }];
+    const manifest = manifestFor('world', files);
+    const archivePath = path.join(dir, 'manifest-second.tar.gz');
+    await writeFile(
+      archivePath,
+      craftedTarGz([
+        { name: 'world/level.dat', typeflag: '0', content: 'data' },
+        { name: 'manifest.json', typeflag: '0', content: JSON.stringify(manifest) },
+      ]),
+    );
+    const visited: string[] = [];
+    await expect(
+      readTarGzArchive(
+        archivePath,
+        {
+          onEntry(header) {
+            visited.push(header.path);
+            return null;
+          },
+        },
+        { platform: 'posix' },
+      ),
+    ).rejects.toMatchObject({
+      code: 'invalid_archive',
+      message: expect.stringContaining('manifest.json'),
+    });
+    expect(visited).toEqual([]);
+    expect(await verifyBackupArchive(archivePath, 'posix')).toEqual({
+      ok: false,
+      error: { code: 'corrupt_archive' },
+    });
+    expect(await readBackupManifest(archivePath, 'posix')).toBeNull();
+    const staging = path.join(dir, 'staging');
+    await mkdir(staging);
+    expect(await extractBackupArchive(archivePath, staging, 'posix')).toEqual({
+      ok: false,
+      error: { code: 'corrupt_archive' },
+    });
+  });
+
+  it('returns io for filesystem failures and closes file handles on stream errors', async () => {
+    const dir = await makeTempDir();
+    const files = [{ path: 'world/level.dat', content: 'payload' }];
+    const manifest = manifestFor('world', files);
+    const validPath = path.join(dir, 'valid.tar.gz');
+    await writeArchive(validPath, manifest, files);
+
+    const blockedStaging = path.join(dir, 'blocked-staging');
+    await mkdir(blockedStaging);
+    await writeFile(path.join(blockedStaging, 'world'), 'not a directory', 'utf8');
+    expect(await extractBackupArchive(validPath, blockedStaging, 'posix')).toEqual({
+      ok: false,
+      error: { code: 'io' },
+    });
+
+    const manifestBuffer = Buffer.from(JSON.stringify(manifest), 'utf8');
+    const truncatedPath = path.join(dir, 'truncated.tar.gz');
+    await writeFile(
+      truncatedPath,
+      gzipSync(
+        Buffer.concat([
+          rawHeader({ name: 'manifest.json', typeflag: '0', size: manifestBuffer.length }),
+          padBlock(manifestBuffer),
+          rawHeader({ name: 'world/level.dat', typeflag: '0', size: 100 }),
+          Buffer.from('partial'),
+        ]),
+      ),
+    );
+    const staging = path.join(dir, 'staging');
+    await mkdir(staging);
+    expect(await extractBackupArchive(truncatedPath, staging, 'posix')).toEqual({
+      ok: false,
+      error: { code: 'corrupt_archive' },
+    });
+    if (process.platform === 'linux') {
+      const openUnderStaging: string[] = [];
+      for (const fd of await readdir('/proc/self/fd')) {
+        try {
+          const target = await readlink(`/proc/self/fd/${fd}`);
+          if (target.startsWith(`${staging}${path.sep}`)) {
+            openUnderStaging.push(target);
+          }
+        } catch {
+          // The descriptor may close between listing and reading the link.
+        }
+      }
+      expect(openUnderStaging).toEqual([]);
+    }
   });
 });
