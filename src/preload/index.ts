@@ -2,8 +2,11 @@
 // Keep this file standalone for sandboxed preload: the only runtime import is
 // electron. Shared imports must stay type-only so tsc emits no local require().
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { ActivityEvent } from '../shared/activity';
+import type { BackupDeleteRequest, BackupRestoreRequest } from '../shared/backups';
 import type { ExternalLinkId } from '../shared/java';
 import type { CubiDockApi, DirectoryPurpose, FilePurpose } from '../shared/ipc';
+import type { MonitoringSnapshot } from '../shared/monitoring';
 import type { ServerDeleteRequest } from '../shared/server-delete';
 import type { ConsoleLine } from '../shared/server-console';
 import type {
@@ -79,6 +82,22 @@ const api: CubiDockApi = {
   },
   links: {
     open: (linkId: ExternalLinkId) => ipcRenderer.invoke('links:open', linkId),
+  },
+  backups: {
+    list: (serverId: string) => ipcRenderer.invoke('backups:list', serverId),
+    create: (serverId: string) => ipcRenderer.invoke('backups:create', serverId),
+    restore: (request: BackupRestoreRequest) => ipcRenderer.invoke('backups:restore', request),
+    delete: (request: BackupDeleteRequest) => ipcRenderer.invoke('backups:delete', request),
+  },
+  monitoring: {
+    get: () => ipcRenderer.invoke('monitoring:get'),
+    onSnapshot: (listener: (snapshot: MonitoringSnapshot) => void) =>
+      subscribe('monitoring:snapshot', listener),
+  },
+  activity: {
+    list: () => ipcRenderer.invoke('activity:list'),
+    onChanged: (listener: (events: ActivityEvent[]) => void) =>
+      subscribe('activity:changed', listener),
   },
 };
 

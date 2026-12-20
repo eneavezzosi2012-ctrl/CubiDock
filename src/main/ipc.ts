@@ -1,4 +1,5 @@
 import { lstat } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   BrowserWindow,
@@ -10,6 +11,12 @@ import type {
   Shell,
   WebContents,
 } from 'electron';
+import {
+  createBackup,
+  deleteBackup,
+  listBackups,
+  restoreBackup,
+} from '../modules/backups/backup-service';
 import type { SettingsStore } from '../modules/configuration/settings-store';
 import {
   deleteEntry,
@@ -26,11 +33,17 @@ import {
   validateJavaExecutable,
 } from '../modules/java-runtime/detection';
 import {
+  createActivityLog,
+  type ActivityInput,
+  type ActivityLog,
+} from '../modules/logging/activity-log';
+import {
   createConsoleHub,
   exportDefaultFileName,
   writeConsoleExportFile,
   type ConsoleHub,
 } from '../modules/logging/console-hub';
+import type { MonitoringPoller } from '../modules/system-monitoring/monitoring-poller';
 import { deleteServer } from '../modules/server-management/delete';
 import { installServer } from '../modules/server-management/install';
 import type { ServerRuntime } from '../modules/server-management/lifecycle';
@@ -39,6 +52,15 @@ import {
   fetchVersionManifest,
 } from '../modules/server-management/mojang-metadata';
 import type { ServerStore } from '../modules/server-management/server-store';
+import type { ActivityEvent } from '../shared/activity';
+import type {
+  BackupCreateResult,
+  BackupDeleteResult,
+  BackupListResult,
+  BackupRestoreResult,
+} from '../shared/backups';
+import { isBackupFileName } from '../shared/backups';
+import type { MonitoringGetResult } from '../shared/monitoring';
 import {
   IPC_CHANNELS,
   type DirectoryPurpose,
@@ -75,7 +97,8 @@ import type {
   ServerPropertiesReadResult,
   ServerPropertiesSaveResult,
 } from '../shared/server-properties';
-import type { InstallServerRequest } from '../shared/server-runtime';
+import type { ServerRecordV1 } from '../shared/server-registry';
+import type { InstallServerRequest, ServerStatus } from '../shared/server-runtime';
 import { validateVersionId } from '../shared/servers';
 import { isAbsolutePathForPlatform, type PathPlatform } from '../shared/settings';
 import { resolveExternalLink } from './external-links';
@@ -100,6 +123,8 @@ export interface IpcHandlerDeps {
   serverStore: ServerStore;
   runtime: ServerRuntime;
   consoleHub?: ConsoleHub;
+  activityLog?: ActivityLog;
+  monitoringPoller?: Pick<MonitoringPoller, 'getLatest' | 'collectNow'>;
   userDataDirectory?: string;
   now?: () => Date;
   getTrustedWebContents: () => WebContents | null;
@@ -174,6 +199,25 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   const javaDetection = deps.javaDetection ?? { detectJavaRuntimes, validateJavaExecutable };
   const installFn = deps.installServerFn ?? installServer;
   const consoleHub = deps.consoleHub ?? createConsoleHub();
+  const activityLog =
+    deps.activityLog ??
+    createActivityLog({
+      directory: deps.userDataDirectory ?? path.join(os.tmpdir(), 'cubidock-activity'),
+      onChange: (events) => {
+        const trusted = deps.getTrustedWebContents();
+        if (trusted !== null && !trusted.isDestroyed()) {
+          trusted.send(IPC_CHANNELS.activityChanged, events);
+        }
+      },
+    });
+
+  const safeRecordActivity = async (input: ActivityInput): Promise<void> => {
+    try {
+      await activityLog.append(input);
+    } catch {
+      // Activity recording is best effort and must not fail the main operation.
+    }
+  };
 
   const findServer = async (serverId: string) => {
     const servers = await deps.serverStore.list();
@@ -422,7 +466,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       };
       try {
         const loaded = await deps.settingsStore.load();
-        return await installFn({
+        const result = await installFn({
           config: installRequest.config,
           versionId: installRequest.versionId,
           javaExecutablePath: installRequest.javaExecutablePath,
@@ -437,6 +481,15 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
             }
           },
         });
+        if (result.ok) {
+          await safeRecordActivity({
+            type: 'server_created',
+            serverId: result.server.id,
+            serverName: result.server.name,
+            detail: result.server.versionId,
+          });
+        }
+        return result;
       } catch {
         return { ok: false, error: { code: 'io' } };
       }
@@ -661,6 +714,10 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
         protectedDirectories.push(deps.userDataDirectory);
       }
       try {
+        let existing: ServerRecordV1 | null = null;
+        if (typeof request.serverId === 'string' && UUID_PATTERN.test(request.serverId)) {
+          existing = await findServer(request.serverId).catch(() => null);
+        }
         const result = await deleteServer({
           serverId: request.serverId,
           mode: request.mode,
@@ -671,8 +728,18 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
           platform: deps.platform,
           protectedDirectories,
         });
-        if (result.ok && typeof request.serverId === 'string') {
-          consoleHub.forget(request.serverId);
+        if (result.ok) {
+          if (typeof request.serverId === 'string') {
+            consoleHub.forget(request.serverId);
+          }
+          if (existing !== null) {
+            await safeRecordActivity({
+              type: 'server_deleted',
+              serverId: existing.id,
+              serverName: existing.name,
+              detail: null,
+            });
+          }
         }
         return result;
       } catch {
@@ -681,10 +748,10 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     },
   );
 
-  const resolveServerDirectory = async (
+  const resolveServer = async (
     serverId: unknown,
   ): Promise<
-    | { ok: true; directory: string }
+    | { ok: true; record: ServerRecordV1 }
     | { ok: false; error: { code: 'validation' | 'not_found' | 'io' } }
   > => {
     if (typeof serverId !== 'string' || !UUID_PATTERN.test(serverId)) {
@@ -695,11 +762,27 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (record === null) {
         return { ok: false, error: { code: 'not_found' } };
       }
-      return { ok: true, directory: record.directory };
+      return { ok: true, record };
     } catch {
       return { ok: false, error: { code: 'io' } };
     }
   };
+
+  const resolveServerDirectory = async (
+    serverId: unknown,
+  ): Promise<
+    | { ok: true; directory: string; record: ServerRecordV1 }
+    | { ok: false; error: { code: 'validation' | 'not_found' | 'io' } }
+  > => {
+    const resolved = await resolveServer(serverId);
+    if (!resolved.ok) {
+      return resolved;
+    }
+    return { ok: true, directory: resolved.record.directory, record: resolved.record };
+  };
+
+  const currentServerStatus = (serverId: string): ServerStatus =>
+    deps.runtime.getSnapshot(serverId)?.status ?? 'stopped';
 
   deps.ipcMain.handle(
     IPC_CHANNELS.filesList,
@@ -805,7 +888,182 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (status !== 'stopped' && status !== 'crashed') {
         return { ok: false, error: { code: 'server_active' } };
       }
-      return saveServerProperties(target.directory, args[1], { platform: deps.platform });
+      const saved = await saveServerProperties(target.directory, args[1], {
+        platform: deps.platform,
+      });
+      if (saved.ok) {
+        await safeRecordActivity({
+          type: 'config_saved',
+          serverId: target.record.id,
+          serverName: target.record.name,
+          detail: null,
+        });
+      }
+      return saved;
+    },
+  );
+
+  const isBackupRequest = (
+    value: unknown,
+  ): value is { serverId: unknown; fileName: unknown; confirmed: unknown } => {
+    if (!isRecord(value)) {
+      return false;
+    }
+    const keys = Object.keys(value);
+    return (
+      keys.length === 3 && ['serverId', 'fileName', 'confirmed'].every((key) => keys.includes(key))
+    );
+  };
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.backupsList,
+    async (event, ...args: unknown[]): Promise<BackupListResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const target = await resolveServer(args[0]);
+      if (!target.ok) {
+        return { ok: false, error: { code: target.error.code } };
+      }
+      return listBackups(target.record.directory, { platform: deps.platform, now: deps.now });
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.backupsCreate,
+    async (event, ...args: unknown[]): Promise<BackupCreateResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const target = await resolveServer(args[0]);
+      if (!target.ok) {
+        return { ok: false, error: { code: target.error.code } };
+      }
+      const result = await createBackup({
+        server: target.record,
+        status: currentServerStatus(target.record.id),
+        platform: deps.platform,
+        now: deps.now,
+      });
+      if (result.ok) {
+        await safeRecordActivity({
+          type: 'backup_created',
+          serverId: target.record.id,
+          serverName: target.record.name,
+          detail: result.backup.fileName,
+        });
+      }
+      return result;
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.backupsRestore,
+    async (event, ...args: unknown[]): Promise<BackupRestoreResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1 || !isBackupRequest(args[0])) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const request = args[0];
+      if (request.confirmed !== true || !isBackupFileName(request.fileName)) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const target = await resolveServer(request.serverId);
+      if (!target.ok) {
+        return { ok: false, error: { code: target.error.code } };
+      }
+      const result = await restoreBackup({
+        server: target.record,
+        status: currentServerStatus(target.record.id),
+        fileName: request.fileName,
+        confirmed: true,
+        platform: deps.platform,
+        now: deps.now,
+      });
+      if (result.ok) {
+        await safeRecordActivity({
+          type: 'backup_restored',
+          serverId: target.record.id,
+          serverName: target.record.name,
+          detail: result.backup.fileName,
+        });
+      }
+      return result;
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.backupsDelete,
+    async (event, ...args: unknown[]): Promise<BackupDeleteResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1 || !isBackupRequest(args[0])) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const request = args[0];
+      if (request.confirmed !== true || !isBackupFileName(request.fileName)) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const target = await resolveServer(request.serverId);
+      if (!target.ok) {
+        return { ok: false, error: { code: target.error.code } };
+      }
+      const result = await deleteBackup({
+        serverDir: target.record.directory,
+        fileName: request.fileName,
+        confirmed: true,
+        platform: deps.platform,
+      });
+      if (result.ok) {
+        await safeRecordActivity({
+          type: 'backup_deleted',
+          serverId: target.record.id,
+          serverName: target.record.name,
+          detail: request.fileName,
+        });
+      }
+      return result;
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.monitoringGet,
+    async (event): Promise<MonitoringGetResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      const poller = deps.monitoringPoller;
+      if (poller === undefined) {
+        return { ok: false, error: { code: 'io' } };
+      }
+      const snapshot = poller.getLatest() ?? (await poller.collectNow());
+      if (snapshot === null) {
+        return { ok: false, error: { code: 'io' } };
+      }
+      return { ok: true, snapshot };
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.activityList,
+    async (event): Promise<{ ok: true; events: ActivityEvent[] } | { ok: false; error: { code: 'forbidden' | 'io' } }> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      try {
+        return { ok: true, events: await activityLog.list() };
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
     },
   );
 

@@ -1,12 +1,20 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { createSettingsStore, type SettingsStore } from '../modules/configuration/settings-store';
+import { createActivityLog, type ActivityLog } from '../modules/logging/activity-log';
 import { createConsoleHub } from '../modules/logging/console-hub';
 import { createServerRuntime, type ServerRuntime } from '../modules/server-management/lifecycle';
 import { createServerStore, type ServerStore } from '../modules/server-management/server-store';
+import { createMonitoringCollector } from '../modules/system-monitoring/monitoring-collector';
+import {
+  attachWindowVisibility,
+  createMonitoringPoller,
+  type MonitoringPoller,
+} from '../modules/system-monitoring/monitoring-poller';
+import type { ActivityEventType } from '../shared/activity';
 import { APP_NAME } from '../shared/app-info';
 import { IPC_CHANNELS } from '../shared/ipc';
-import type { ServerRuntimeSnapshot } from '../shared/server-runtime';
+import type { ServerRuntimeSnapshot, ServerStatus } from '../shared/server-runtime';
 import type { PathPlatform } from '../shared/settings';
 import { registerIpcHandlers } from './ipc';
 import { isAllowedNavigation as isAllowedUrlNavigation } from './navigation';
@@ -25,6 +33,29 @@ let mainWindow: BrowserWindow | null = null;
 let settingsStore: SettingsStore | null = null;
 let serverStore: ServerStore | null = null;
 let serverRuntime: ServerRuntime | null = null;
+let activityLog: ActivityLog | null = null;
+let monitoringPoller: MonitoringPoller | null = null;
+const previousStatuses = new Map<string, ServerStatus>();
+
+async function recordStatusActivity(
+  serverId: string,
+  type: ActivityEventType,
+  detail: string | null,
+): Promise<void> {
+  if (serverStore === null || activityLog === null) {
+    return;
+  }
+  try {
+    const servers = await serverStore.list();
+    const server = servers.find((item) => item.id === serverId);
+    if (server === undefined) {
+      return;
+    }
+    await activityLog.append({ type, serverId, serverName: server.name, detail });
+  } catch {
+    // Activity recording is best effort.
+  }
+}
 
 function statusSystemLine(snapshot: ServerRuntimeSnapshot): string | null {
   switch (snapshot.status) {
@@ -111,6 +142,11 @@ async function openMainWindow(): Promise<void> {
   const loaded = await settingsStore.load();
   const window = createMainWindow(loaded.settings.theme);
   mainWindow = window;
+  const poller = monitoringPoller;
+  if (poller !== null) {
+    attachWindowVisibility(window, poller);
+    poller.start();
+  }
   window.on('closed', () => {
     if (mainWindow === window) {
       mainWindow = null;
@@ -132,6 +168,15 @@ void app.whenReady().then(async () => {
   serverStore = createServerStore({
     directory: app.getPath('userData'),
     platform,
+  });
+  activityLog = createActivityLog({
+    directory: app.getPath('userData'),
+    onChange: (events) => {
+      const contents = mainWindow?.webContents;
+      if (contents !== undefined && !contents.isDestroyed()) {
+        contents.send(IPC_CHANNELS.activityChanged, events);
+      }
+    },
   });
   const hub = createConsoleHub({
     onLine: (line) => {
@@ -156,6 +201,37 @@ void app.whenReady().then(async () => {
       if (text !== null) {
         hub.append(snapshot.serverId, 'system', text);
       }
+      const previous = previousStatuses.get(snapshot.serverId);
+      previousStatuses.set(snapshot.serverId, snapshot.status);
+      if (snapshot.status === 'running') {
+        void recordStatusActivity(snapshot.serverId, 'server_started', null);
+      } else if (snapshot.status === 'crashed') {
+        void recordStatusActivity(snapshot.serverId, 'server_crashed', snapshot.lastError);
+      } else if (
+        snapshot.status === 'stopped' &&
+        (previous === 'stopping' || previous === 'running')
+      ) {
+        void recordStatusActivity(snapshot.serverId, 'server_stopped', null);
+      }
+    },
+  });
+
+  const monitoringCollector = createMonitoringCollector({
+    serverStore,
+    runtime: serverRuntime,
+    diskPaths: [
+      path.join(app.getPath('documents'), 'CubiDock', 'servers'),
+      app.getPath('userData'),
+      app.getPath('home'),
+    ],
+  });
+  monitoringPoller = createMonitoringPoller({
+    collect: monitoringCollector,
+    onSnapshot: (snapshot) => {
+      const contents = mainWindow?.webContents;
+      if (contents !== undefined && !contents.isDestroyed()) {
+        contents.send(IPC_CHANNELS.monitoringSnapshot, snapshot);
+      }
     },
   });
 
@@ -167,6 +243,8 @@ void app.whenReady().then(async () => {
     serverStore,
     runtime: serverRuntime,
     consoleHub: hub,
+    activityLog,
+    monitoringPoller,
     userDataDirectory: app.getPath('userData'),
     getTrustedWebContents: () => mainWindow?.webContents ?? null,
     getWindow: () => mainWindow,
@@ -200,6 +278,7 @@ app.on('before-quit', (event) => {
       // Keep quitting even if a stop fails.
     } finally {
       shutdownComplete = true;
+      monitoringPoller?.stop();
       runtime?.dispose();
       app.quit();
     }

@@ -1,9 +1,19 @@
+import type { ActivityEvent } from './activity';
+import type {
+  BackupCreateResult,
+  BackupDeleteRequest,
+  BackupDeleteResult,
+  BackupListResult,
+  BackupRestoreRequest,
+  BackupRestoreResult,
+} from './backups';
 import type {
   FileDeleteResult,
   FileListResult,
   FileReadResult,
   FileSaveResult,
 } from './file-manager';
+import type { MonitoringGetResult, MonitoringSnapshot } from './monitoring';
 import type { ExternalLinkId, JavaRuntimeCandidate } from './java';
 import type { MinecraftVersionDetails, MinecraftVersionSummary } from './minecraft';
 import type {
@@ -61,6 +71,14 @@ export const IPC_CHANNELS = {
   configGet: 'config:get',
   configSave: 'config:save',
   linksOpen: 'links:open',
+  backupsList: 'backups:list',
+  backupsCreate: 'backups:create',
+  backupsRestore: 'backups:restore',
+  backupsDelete: 'backups:delete',
+  monitoringGet: 'monitoring:get',
+  monitoringSnapshot: 'monitoring:snapshot',
+  activityList: 'activity:list',
+  activityChanged: 'activity:changed',
 } as const;
 
 export type DirectoryPurpose = 'server' | 'download';
@@ -205,5 +223,19 @@ export interface CubiDockApi {
   };
   links: {
     open(linkId: ExternalLinkId): Promise<OpenLinkResult>;
+  };
+  backups: {
+    list(serverId: string): Promise<BackupListResult>;
+    create(serverId: string): Promise<BackupCreateResult>;
+    restore(request: BackupRestoreRequest): Promise<BackupRestoreResult>;
+    delete(request: BackupDeleteRequest): Promise<BackupDeleteResult>;
+  };
+  monitoring: {
+    get(): Promise<MonitoringGetResult>;
+    onSnapshot(listener: (snapshot: MonitoringSnapshot) => void): () => void;
+  };
+  activity: {
+    list(): Promise<{ ok: true; events: ActivityEvent[] } | { ok: false; error: { code: 'forbidden' | 'io' } }>;
+    onChanged(listener: (events: ActivityEvent[]) => void): () => void;
   };
 }
