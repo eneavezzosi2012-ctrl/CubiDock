@@ -1,15 +1,42 @@
 # CubiDock — Project Status
 
-- **Current milestone:** M6 — Security review and test hardening (P0). **CLOSED** on 2026-12-20 on branch `milestone/m6-security-hardening` (branched from `main` at tag `m5-done`, `30b5bb2`): owner verified + independent review passed. **Ready for merge into `main` and tag `m6-done`** (not merged or tagged in this session).
-- **Current step:** M6 Steps 1–15 complete; closure recorded (owner verification + independent review passed, two minor informational notes only).
-- **Next step:** Merge `milestone/m6-security-hardening` into `main` with `git merge --no-ff` and tag `m6-done` on `main`; then start **M7 — Windows installer and CI (P0)** per `ROADMAP.md` in a new session (Plan mode first).
-- **M6:** CLOSED (owner verified + independent review passed). Branch `milestone/m6-security-hardening` ready for merge and tag `m6-done` (not merged or tagged yet).
+- **Current milestone:** M7 — Windows installer and CI (P0), **IN PROGRESS** on branch `milestone/m7-windows-installer-ci` (branched from `main` at tag `m6-done`, `262273f`). Local-only: no GitHub remote is configured, no remote was added, nothing was pushed, no GitHub release was created. All GitHub Actions runs, Windows NSIS builds, Authenticode checks and Windows install/launch/uninstall checks are **NOT VERIFIED** ("no git remote configured; GitHub Actions not executed; Linux host without Wine").
+- **Current step:** M7 Step 1 complete. Next: Step 2 (original geometric icon).
+- **Next step:** Complete M7 Steps 2–13 on `milestone/m7-windows-installer-ci`; then stop for owner verification and independent review (do not merge to `main`, do not tag `m7-done`).
+- **M7:** IN PROGRESS on `milestone/m7-windows-installer-ci` (owner-approved plan and Q1–Q8 answers applied). All Windows/CI execution items remain **NOT VERIFIED**.
+- **M6:** CLOSED (owner verified + independent review passed). Branch `milestone/m6-security-hardening` merged into `main` with `git merge --no-ff` and tagged `m6-done` (`262273f`).
 - **M5:** CLOSED on `main` (tag `m5-done`, `30b5bb2`, owner verified + independent review passed). Branch `milestone/m5-backups-monitoring` merged into `main` with `git merge --no-ff` and tagged `m5-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Owner manual verification on 2026-12-18 and owner visual re-check on 2026-12-19 passed on Zorin OS 18.2 x64; independent review passed after review fixes `fda2c7b`; owner verification polish in `ae5d4e1`. Merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
 - **M2:** CLOSED on `main` (tag `m2-done`, owner verified + independent review passed).
 - **M1:** CLOSED on `main` (tag `m1-done`, independent review passed). M1 report is in git history.
+
+## M7 approved plan — owner answers applied (2026-12-20)
+- Q1: Approved — install exact `electron-builder@26.18.1` as devDependency only (`npm install --save-dev --save-exact electron-builder@26.18.1`). Do NOT run `npm audit fix`, do NOT add overrides, do NOT change any other package version. Record dev/build-only advisories in `RISKS.md` and `STATUS.md`; confirm `npm audit --omit=dev` stays at 0 runtime vulnerabilities.
+- Q2: appId = `com.cubidock.app`.
+- Q3: Original geometric CubiDock icon (`build/icon.ico`, multi-size), generated with Node built-ins only, no Minecraft logos/textures/pixel-art. Fall back to Electron default icon only if a valid multi-size ICO cannot be produced with built-ins, and document honestly.
+- Q4: NSIS Windows x64 only; assisted installer (`oneClick: false`), per-user install without administrator elevation (`perMachine: false`, `allowElevation: false`), selectable install directory, Start Menu and Desktop shortcuts, no auto-run after finish, keep app data on uninstall; minimal custom NSIS include only if strictly needed.
+- Q5: Installer `CubiDock-${version}-windows-x64-unsigned-setup.${ext}`; checksums `SHA256SUMS.txt`; release notes `CubiDock-${version}-UNSIGNED-RELEASE-NOTES.md`; label `UNSIGNED BUILD` prominently in filename, release notes and docs (no extra installer popup).
+- Q6: LOCAL ONLY for now. No GitHub remote, no push, no GitHub repo creation. Include draft GitHub Release job on `v*` tags in `.github/workflows/ci.yml` using `gh release create --draft` (no third-party release action, no auto-publish). Mark all GitHub Actions, Windows NSIS builds, Authenticode and Windows install/run/uninstall checks `NOT VERIFIED` with reason "no git remote configured; GitHub Actions not executed; Linux host without Wine". Include a real Windows 10/11 manual verification checklist.
+- Q7: Ubuntu CI runs the full suite (including real Mojang network tests and real official-server E2E with Java 25). Windows x64 CI runs lint, typecheck, unit tests, build, NSIS package, package/no-server-files/notices verification, SHA-256 checksums, unsigned release notes, Authenticode `NotSigned` check, and silent install/launch/uninstall smoke test.
+- Q8: Inactive P2 draft workflows under `docs/p2-workflow-drafts/` (`macos.yml.draft`, `linux.yml.draft`), each starting with `P2 — UNTESTED — NOT A RELEASE TARGET`; never in `.github/workflows/`.
+- Strict rules: no new skills (keep only `.agents/skills/playwright-best-practices`, ADR-009); every CI action pinned to a real 40-character commit SHA verified from its official upstream repository; zero secrets, no code signing certificates; no Minecraft server files bundled; package `LICENSE`, `THIRD-PARTY-NOTICES`, Electron `LICENSES.chromium.html` in `extraResources`; update `THIRD-PARTY-NOTICES` Section B from real post-install data; update `STATUS.md` after each step; stop before merge/tag.
+
+## M7 progress (approved plan, 13 steps)
+- [x] Step 1: Branch `milestone/m7-windows-installer-ci` from `main` at `m6-done`; owner answers Q1–Q8 recorded; ADR-023 added; `electron-builder@26.18.1` installed exact as devDependency only (no other package version changed, no `npm audit fix`, no overrides); audits run: `npm audit --omit=dev --json` exit 0 with **0 runtime vulnerabilities**; `npm audit --json` exit 1 with **13 dev/build-only findings (1 High, 12 Moderate)** — High `tar@7.5.24` (advisories incl. GHSA-25mm-r35j-6hgm, fixed only in `tar@8.0.0`; npm range `<=8.0.1`), Moderate nested `minimatch@10.2.6` in `app-builder-lib` and `minimatch@9.0.9` in `@electron/universal` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4), plus moderate `glob@7.2.3` (GHSA-c6wh-w8c3-cv3g), nested `semver@7.7.4` (GHSA-rfgr-cjwv-66j6) and dependents (`@electron/asar`, `@electron/universal`, `app-builder-lib`, `dmg-builder`, `electron-builder`, `electron-builder-squirrel-windows`, `electron-winstaller`, `rimraf`, `temp`); all dev/build-only and not redistributed; no `npm audit fix`, no overrides; `electron-builder@26.18.1` MIT and `app-builder-lib@26.18.1` includes Electron 45 `_wer.dll` rename handling; lock entries 430 (3 runtime + 427 dev), installed Linux paths 403 (350 top-level + 53 nested), 27 optional platform entries not installed; no new skill installed.
+- [ ] Step 2: Original geometric multi-size `build/icon.ico` generated with Node built-ins only; validated structure.
+- [ ] Step 3: electron-builder NSIS configuration + `scripts/package-windows.mjs` (`--check`).
+- [ ] Step 4: `scripts/verify-package.mjs` (`--source` and packaged verification, no Minecraft server files, notices/Chromium hashes).
+- [ ] Step 5: `scripts/generate-checksums.mjs` + release notes template and `scripts/generate-release-notes.mjs`.
+- [ ] Step 6: `scripts/verify-installed-windows.mjs` (Authenticode `NotSigned`, silent install/launch/uninstall, app-data preservation).
+- [ ] Step 7: `.github/workflows/ci.yml` with pinned real action SHAs, Node 24.24.0, Java 25, Ubuntu full suite, Windows package/verify/smoke, draft release on `v*` tags.
+- [ ] Step 8: Inactive P2 draft workflows under `docs/p2-workflow-drafts/`.
+- [ ] Step 9: `docs/CODE_SIGNING.md` (Windows signing and future macOS notarization) + `docs/WINDOWS_MANUAL_VERIFICATION.md`.
+- [ ] Step 10: `THIRD-PARTY-NOTICES` Section B regenerated from real post-install lock/node_modules inventory.
+- [ ] Step 11: Docs sync (`DECISIONS.md` notes, `RISKS.md`, `COMPATIBILITY.md`, `docs/ARCHITECTURE.md`, `STATUS.md`).
+- [ ] Step 12: Release-tool tests + full local verification per owner list.
+- [ ] Step 13: M7 final report in `STATUS.md`; commit on `milestone/m7-windows-installer-ci`; STOP for owner verification and independent review (no merge, no tag).
 
 ## M6 approved plan — owner answers applied (2026-12-20)
 - Q1: Confirmed — block `backups:delete` with error code `busy` while `runtime.isServerBusy(serverId)` is true (same as `config:save`, create, restore), with the existing busy message in UI and tests.
