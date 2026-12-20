@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
-import { lstat, mkdir, open, readdir, type FileHandle } from 'node:fs/promises';
+import { mkdir, open, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import {
   BACKUP_CONFIG_FILE_NAMES,
@@ -17,6 +16,7 @@ import {
 } from '../../shared/backups';
 import type { PathPlatform } from '../../shared/settings';
 import { isPathInside, validateRelativePath } from '../file-management/path-safety';
+import { openRegularFileNoFollow } from '../file-management/regular-file';
 import {
   ArchiveError,
   readTarGzArchive,
@@ -432,33 +432,19 @@ function resolveInside(root: string, relativePath: string): string {
   return candidate;
 }
 
-function noFollowFlag(): number {
-  return typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
-}
-
-async function openSourceFileNoFollow(filePath: string): Promise<FileHandle> {
-  try {
-    // O_NOFOLLOW closes the race where a source path is swapped for a symlink.
-    return await open(filePath, constants.O_RDONLY | noFollowFlag());
-  } catch (error) {
-    const code =
-      typeof error === 'object' && error !== null && 'code' in error
-        ? String((error as { code?: unknown }).code)
-        : '';
-    if (code === 'ELOOP') {
+export async function hashFileSha256(filePath: string): Promise<string> {
+  const opened = await openRegularFileNoFollow(filePath);
+  if (!opened.ok) {
+    if (opened.reason === 'symlink') {
       throw new ArchiveError('unsupported_entry', 'symbolic links cannot be backed up');
+    }
+    if (opened.reason === 'not_regular') {
+      throw new ArchiveError('unsupported_entry', 'only regular files can be backed up');
     }
     throw new ArchiveError('io', 'source file could not be opened');
   }
-}
-
-export async function hashFileSha256(filePath: string): Promise<string> {
-  const handle = await openSourceFileNoFollow(filePath);
+  const handle = opened.handle;
   try {
-    const info = await handle.stat();
-    if (!info.isFile()) {
-      throw new ArchiveError('unsupported_entry', 'only regular files can be backed up');
-    }
     const hash = createHash('sha256');
     const buffer = Buffer.allocUnsafe(64 * 1024);
     try {
@@ -488,29 +474,19 @@ export async function scanBackupSourceFile(
   archivePath: string,
   totals: { count: number; bytes: number },
 ): Promise<{ entry: ArchiveSourceEntry; manifest: BackupFileManifestEntry }> {
-  let linkInfo;
-  try {
-    linkInfo = await lstat(absolutePath);
-  } catch {
-    throw new ArchiveError('io', 'source file could not be read');
-  }
-  if (linkInfo.isSymbolicLink()) {
-    throw new ArchiveError('unsupported_entry', 'symbolic links cannot be backed up');
-  }
-  if (!linkInfo.isFile()) {
-    throw new ArchiveError('unsupported_entry', 'only regular files can be backed up');
-  }
-  const handle = await openSourceFileNoFollow(absolutePath);
-  try {
-    let info;
-    try {
-      info = await handle.stat();
-    } catch {
-      throw new ArchiveError('io', 'source file could not be read');
+  const opened = await openRegularFileNoFollow(absolutePath);
+  if (!opened.ok) {
+    if (opened.reason === 'symlink') {
+      throw new ArchiveError('unsupported_entry', 'symbolic links cannot be backed up');
     }
-    if (!info.isFile()) {
+    if (opened.reason === 'not_regular') {
       throw new ArchiveError('unsupported_entry', 'only regular files can be backed up');
     }
+    throw new ArchiveError('io', 'source file could not be read');
+  }
+  const handle = opened.handle;
+  const info = opened.stat;
+  try {
     totals.count += 1;
     if (totals.count > MAX_BACKUP_ENTRIES) {
       throw new ArchiveError('limit_exceeded', 'too many files');

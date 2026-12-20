@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { access, lstat, open, rename, unlink, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import type { DownloadErrorCode } from '../../shared/server-runtime';
+import { sameFileIdentity } from '../file-management/regular-file';
 import { isAllowedDownloadUrl } from './mojang-metadata';
 
 export type { DownloadErrorCode } from '../../shared/server-runtime';
@@ -74,34 +75,51 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
+async function partHandleIsRegularFile(handle: FileHandle, partPath: string): Promise<boolean> {
+  try {
+    const info = await handle.stat();
+    if (info.isSymbolicLink() || !info.isFile()) {
+      return false;
+    }
+    const pathInfo = await lstat(partPath);
+    if (pathInfo.isSymbolicLink() || !pathInfo.isFile()) {
+      return false;
+    }
+    return sameFileIdentity(info, pathInfo);
+  } catch {
+    return false;
+  }
+}
+
 async function openPartFile(partPath: string): Promise<OpenPartResult> {
+  try {
+    // Inspect a stale .part without following a symlink or reparse point.
+    const existing = await lstat(partPath);
+    if (existing.isSymbolicLink() || !existing.isFile()) {
+      return { ok: false, error: { code: 'io', message: 'The partial download file is not a regular file.' } };
+    }
+    // A regular stale .part file from a crashed run is removed so retries work.
+    await unlink(partPath);
+  } catch (error) {
+    if (!isErrnoCode(error, 'ENOENT')) {
+      return { ok: false, error: { code: 'io', message: 'Could not inspect the partial download file.' } };
+    }
+  }
   const noFollow = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
   const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow;
+  let handle: FileHandle;
   try {
     // Exclusive create and O_NOFOLLOW prevent writing through a pre-existing
     // symlink or another process's file at the predictable .part path.
-    return { ok: true, handle: await open(partPath, flags, 0o600) };
-  } catch (error) {
-    if (!isErrnoCode(error, 'EEXIST')) {
-      return { ok: false, error: { code: 'io', message: 'Could not create the partial download file.' } };
-    }
-  }
-  let info;
-  try {
-    info = await lstat(partPath);
-  } catch {
-    return { ok: false, error: { code: 'io', message: 'Could not inspect the partial download file.' } };
-  }
-  if (info.isSymbolicLink() || !info.isFile()) {
-    return { ok: false, error: { code: 'io', message: 'The partial download file is not a regular file.' } };
-  }
-  try {
-    // A regular stale .part file from a crashed run is removed so retries work.
-    await unlink(partPath);
-    return { ok: true, handle: await open(partPath, flags, 0o600) };
+    handle = await open(partPath, flags, 0o600);
   } catch {
     return { ok: false, error: { code: 'io', message: 'Could not create the partial download file.' } };
   }
+  if (!(await partHandleIsRegularFile(handle, partPath))) {
+    await handle.close().catch(() => undefined);
+    return { ok: false, error: { code: 'io', message: 'The partial download file is not a regular file.' } };
+  }
+  return { ok: true, handle };
 }
 
 export async function downloadServerJar(options: DownloadServerJarOptions): Promise<DownloadResult> {

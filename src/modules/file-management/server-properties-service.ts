@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { constants } from 'node:fs';
 import { lstat, open, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -16,6 +15,7 @@ import {
 } from '../../shared/server-properties';
 import type { PathPlatform } from '../../shared/settings';
 import { resolveSafePath } from './path-safety';
+import { openRegularFileNoFollow } from './regular-file';
 
 export interface ServerPropertiesServiceOptions {
   platform: PathPlatform;
@@ -62,24 +62,22 @@ async function readPropertiesText(
   if (resolved.stat.size > MAX_EDITABLE_FILE_BYTES) {
     return { ok: false, error: { code: 'too_large' } };
   }
-  let handle;
-  try {
-    const noFollow = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0;
-    handle = await open(resolved.absolute, constants.O_RDONLY | noFollow);
-  } catch (error) {
-    if (isErrnoCode(error, 'ELOOP')) {
+  const opened = await openRegularFileNoFollow(resolved.absolute);
+  if (!opened.ok) {
+    if (opened.reason === 'symlink') {
       return { ok: false, error: { code: 'symlink' } };
     }
-    if (isErrnoCode(error, 'ENOENT')) {
+    if (opened.reason === 'not_regular') {
+      return { ok: false, error: { code: 'not_file' } };
+    }
+    if (opened.reason === 'not_found') {
       return { ok: false, error: { code: 'missing' } };
     }
     return { ok: false, error: { code: 'io' } };
   }
+  const handle = opened.handle;
   try {
-    const info = await handle.stat();
-    if (!info.isFile()) {
-      return { ok: false, error: { code: 'not_file' } };
-    }
+    const info = opened.stat;
     if (info.size > MAX_EDITABLE_FILE_BYTES) {
       return { ok: false, error: { code: 'too_large' } };
     }
