@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -206,6 +206,51 @@ describe('downloadServerJar', () => {
       destinationPath: path.join(dir, 'other.jar'),
     });
     expect(http).toMatchObject({ ok: false, error: { code: 'unsupported_host' } });
+  });
+
+  it('refuses a symlinked partial file and leaves the target unchanged', async () => {
+    const content = Buffer.from('safe-content');
+    const { baseUrl } = await startServer((_req, res) => {
+      res.writeHead(200, { 'content-length': String(content.length) });
+      res.end(content);
+    });
+    const dir = await makeTempDir();
+    const outsideDir = await makeTempDir();
+    const outside = path.join(outsideDir, 'outside.txt');
+    await writeFile(outside, 'keep-outside', 'utf8');
+    const destination = path.join(dir, 'server.jar');
+    await symlink(outside, `${destination}.part`);
+    const result = await downloadServerJar({
+      url: `${baseUrl}/server.jar`,
+      sha1: sha1Of(content),
+      size: content.length,
+      destinationPath: destination,
+      allowedUrl: localAllowed,
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: 'io' } });
+    expect(await readFile(outside, 'utf8')).toBe('keep-outside');
+    await expect(stat(destination)).rejects.toThrow();
+  });
+
+  it('replaces a stale regular partial file and completes the download', async () => {
+    const content = Buffer.from('fresh-content');
+    const { baseUrl } = await startServer((_req, res) => {
+      res.writeHead(200, { 'content-length': String(content.length) });
+      res.end(content);
+    });
+    const dir = await makeTempDir();
+    const destination = path.join(dir, 'server.jar');
+    await writeFile(`${destination}.part`, 'stale-partial', 'utf8');
+    const result = await downloadServerJar({
+      url: `${baseUrl}/server.jar`,
+      sha1: sha1Of(content),
+      size: content.length,
+      destinationPath: destination,
+      allowedUrl: localAllowed,
+    });
+    expect(result).toEqual({ ok: true, bytes: content.length, sha1: sha1Of(content) });
+    expect(await readFile(destination)).toEqual(content);
+    expect(await readdir(dir)).toEqual(['server.jar']);
   });
 
   it('cleans up and reports cancellation via AbortSignal', async () => {
