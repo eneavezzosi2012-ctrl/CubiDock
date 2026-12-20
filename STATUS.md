@@ -1,7 +1,7 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M5 — Backups and monitoring (P0). **IN PROGRESS** on branch `milestone/m5-backups-monitoring` (branched from `main`). Approved plan (15 steps) with owner answers Q1–Q9.
-- **Current step:** Steps 1–15 complete; independent-review fixes (backup lock, archive hardening, `io` errors, monitoring cleanup) and owner UI metric-tile polish applied on `milestone/m5-backups-monitoring` with full verification passed (see "Independent review fixes and owner UI polish" below). **STOPPED for owner visual re-check and independent re-review** (not merged to `main`, no `m5-done` tag).
+- **Current step:** Steps 1–15 complete; independent-review fixes (backup lock, archive hardening, `io` errors, monitoring cleanup), owner UI metric-tile polish and server metadata header polish applied on `milestone/m5-backups-monitoring` with full verification passed (see sections below). **STOPPED for owner visual re-check and independent re-review** (not merged to `main`, no `m5-done` tag).
 - **Next step:** Owner visual re-check and independent re-review on branch `milestone/m5-backups-monitoring`. Only after both pass: merge into `main`, tag `m5-done`, then start M6 in a new session.
 - **M4:** CLOSED (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Owner manual verification on 2026-12-18 and owner visual re-check on 2026-12-19 passed on Zorin OS 18.2 x64; independent review passed after review fixes `fda2c7b`; owner verification polish in `ae5d4e1`. Merged into `main` with `git merge --no-ff` and tagged `m4-done`.
@@ -490,8 +490,8 @@ Features not implemented in M5 (by design, later milestones): automatic/schedule
 
 ## 5. Questions for owner; proposed next milestone
 - No blocking product questions.
-- Independent-review fixes and owner UI polish are complete and verified automatically (see section below); owner visual re-check and independent re-review are pending.
-- Owner visual re-check needed on Zorin OS 18.2 x64 (Light/Dark, 760×520): compact Memory/Uptime/Players tiles on My Servers cards and ServerDetailPage (muted `Unavailable` values, no broken labels), local address on its own line, Backups page/tab, Dashboard system monitoring and Recent Activity, Files tab `backups/` protection. Independent re-review needed on the backup lock, archive decompression cap/manifest-first enforcement, extraction handle cleanup/`io` codes, dynamic disk paths/status cache cleanup, metric tiles and documentation updates.
+- Independent-review fixes, owner UI metric-tile polish and metadata header polish are complete and verified automatically (see sections below); owner visual re-check and independent re-review are pending.
+- Owner visual re-check needed on Zorin OS 18.2 x64 (Light/Dark, 760×520): edition/version pill badges, metadata key-value block with ellipsis on card paths and clean wrapping on detail, Console button aligned right on cards, header bounded above the action toolbar, compact Memory/Uptime/Players tiles matching the metadata box width, Backups page/tab, Dashboard system monitoring and Recent Activity, Files tab `backups/` protection. Independent re-review needed on the backup lock, archive decompression cap/manifest-first enforcement, extraction handle cleanup/`io` codes, dynamic disk paths/status cache cleanup, metric tiles, metadata header and documentation updates.
 - After owner visual re-check and independent re-review pass: merge `milestone/m5-backups-monitoring` into `main` with `git merge --no-ff`, tag `m5-done`, then start **M6 — Security review and test hardening (P0)** per `ROADMAP.md` in a new session (threat model; IPC, filesystem, process-execution, download-verification and logging audit; dependency vulnerability and license audit with `THIRD-PARTY-NOTICES` draft and `RISKS.md`; full automated P0 suite with exact commands; fix critical findings before packaging P0). Main risks for next milestone: audit scope, dependency/license findings, and scope creep.
 
 ## Independent review fixes and owner UI polish (2026-12-20, M5)
@@ -518,3 +518,23 @@ Environment: Zorin OS 18.2 (Ubuntu noble) x64, headless under Xvfb; Node v24.24.
 - `git diff --check` → exit 0; `git diff main..HEAD -- package.json package-lock.json` → empty.
 
 **STOPPED** for owner visual re-check (tiles, local address line, Light/Dark at 760×520) and independent re-review. Not merged to `main`, no `m5-done` tag.
+
+## Server metadata header polish (2026-12-20, M5)
+Owner visual feedback on the Light-theme screenshots: the metric tiles look better, but the metadata above them still looks like raw debug text. Applied on `milestone/m5-backups-monitoring` (not merged, not tagged) in commit `011292e`; this STATUS update is a separate docs commit. No backend, IPC, or logic code changed; no new dependencies.
+
+### Changes
+1. Edition and version pills (**IMPLEMENTED, NOT VERIFIED visually**): My Servers cards and ServerDetailPage now show two subtle pill badges side by side (`Minecraft Java Edition`, `Version <v>`) with no middle-dot separator, using existing `servers.editionJava` and `servers.version` strings.
+2. Local address and directory (**IMPLEMENTED, NOT VERIFIED visually**): new shared `src/renderer/src/components/ServerMetaDetails.tsx` renders a semantic `<dl>` with uppercase muted labels on the left and monospace values on the right. New i18n keys `servers.localAddressLabel`, `servers.localAddressValue` (`localhost:{port} (Port {port})`), `servers.directoryLabel`; existing `servers.localAddress` and `servers.directory` keys are kept. The directory value has a `title` tooltip with the full path. Card paths truncate with ellipsis; detail-page paths wrap cleanly inside the row.
+3. Layout and cohesion (**IMPLEMENTED, NOT VERIFIED visually**): badges, `<dl>` and `ServerMetricTiles` sit in one `.server-meta` column (max width 560px) so the three tiles match the metadata box width on both pages; the detail header is bounded to the same width above the action toolbar; the My Servers Console button uses `margin-left: auto`; only existing CSS variables are used for Light and Dark themes.
+4. Tests (**VERIFIED**): E2E assertions were updated only for the changed markup. `servers-dashboard` asserts exact pill texts, exact `localhost:25570 (Port 25570)`, and directory text/title; `real-java-server` asserts the exact local-address value and card directory text/title; `monitoring` asserts pill text, exact local-address value and detail directory text/title.
+
+### Verification after this polish (commit `011292e`)
+- `npm run lint` → exit 0.
+- `npm run typecheck` → exit 0.
+- `npm test` → exit 0, **22 files, 218/218 tests passed**.
+- `npm run test:integration` → exit 0, **12 files, 56/56 tests passed**.
+- `npm run build` → exit 0 (48 modules; the new shared component adds one module).
+- `xvfb-run -a npm run test:e2e` → exit 0, **21/21 passed in 1.2m** (`real-java-server` 40.5s).
+- `git diff --check` → exit 0; `git diff main..HEAD -- package.json package-lock.json` → empty.
+
+**NOT VERIFIED visually**: the implementation agent did not view the new badges, key-value block, card path truncation, detail path wrapping, Console alignment, or tile alignment in Light/Dark themes at 760×520. **STOPPED** for owner visual check. Not merged to `main`, no `m5-done` tag.
