@@ -1,8 +1,8 @@
 # CubiDock — Project Status
 
 - **Current milestone:** M5 — Backups and monitoring (P0). **IN PROGRESS** on branch `milestone/m5-backups-monitoring` (branched from `main`). Approved plan (15 steps) with owner answers Q1–Q9.
-- **Current step:** Steps 8–11 complete — IPC/preload, Backups UI, monitoring UI, Dashboard recent activity and new E2E pass. Next: Step 12 (real official-server E2E extension).
-- **Next step:** Step 12 — extend real official-server E2E (`tests/e2e/real-java-server.spec.ts`) with backup/restore and live monitoring checks.
+- **Current step:** Steps 8–13 complete — UI, new E2E, real official-server E2E extension and docs updated. Next: Step 14 (full verification).
+- **Next step:** Step 14 — run full verification (`npm run lint`, `npm run typecheck`, `npm test`, `npm run test:integration`, `npm run build`, `xvfb-run -a npm run test:e2e`, preload `require(` check, leftover Java check, `git diff --check`).
 - **M4:** CLOSED (owner verified + independent review passed). Branch `milestone/m4-console-files-config` merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M4:** CLOSED (owner verified + independent review passed). Owner manual verification on 2026-12-18 and owner visual re-check on 2026-12-19 passed on Zorin OS 18.2 x64; independent review passed after review fixes `fda2c7b`; owner verification polish in `ae5d4e1`. Merged into `main` with `git merge --no-ff` and tagged `m4-done`.
 - **M3:** CLOSED (owner verified + independent review passed). Branch `milestone/m3-java-lifecycle` merged into `main` with `git merge --no-ff` and tagged `m3-done`. Independent review passed after review fixes `1b13479` and `e73f38c`.
@@ -32,8 +32,8 @@
 - [x] Step 9: Backups UI (`src/renderer/src/components/ServerBackupsPanel.tsx`, `pages/BackupsPage.tsx`, Backups tab in `ServerDetailPage.tsx`, Files tab protection hint, i18n, styles; E2E `backups.spec.ts` 2/2 passed: create/list/restore with confirmation + safety backup, stale files removed, delete with confirmation, damaged-archive error, forged IPC rejection, Files tab protection, running-server gate, activity events and persistence across restart).
 - [x] Step 10: Monitoring UI (`src/renderer/src/format.ts`, `useMonitoring.ts`, Dashboard system cards, per-server memory/uptime/players on My Servers cards and ServerDetailPage, i18n, styles; E2E `monitoring.spec.ts` 1/1 passed: real system data, stopped = Unavailable never 0, real fixture process memory/uptime, real local Server List Ping `3 / 20`, back to Unavailable after stop; Dashboard activity start/stop).
 - [x] Step 11: Dashboard recent activity (`useActivity.ts`, Dashboard activity list, i18n; E2E `backups.spec.ts` 2/2 + `monitoring.spec.ts` 1/1 passed; updated `app-shell.spec.ts` 1/1 passed (Backups real empty state, new preload namespaces, Networking placeholder unchanged); lint/typecheck/build passed).
-- [ ] Step 12: Real official-server E2E extension.
-- [ ] Step 13: Documentation (ARCHITECTURE, RISKS, COMPATIBILITY, DECISIONS implementation notes).
+- [x] Step 12: Real official-server E2E extended (`tests/e2e/real-java-server.spec.ts`: passes 1/1 in 43.5s — real backup created while stopped and archive verified (`world/level.dat`, `server.properties`, `eula.txt` included; `server.jar` and `logs/` excluded), config changed after backup then restored from the Backups page (motd restored, two backups present incl. safety backup, `server.jar`/`world/level.dat` intact); while running again, real monitoring shows live memory, uptime and real Java Server List Ping `0 / 20` for the official 26.4.1 server; zero leftover processes). First run failed on an ambiguous test locator (`getByLabel('Server')`) after route change; test locator fixed to `#backups-server-select` and rerun passed.
+- [x] Step 13: Documentation updated: `docs/ARCHITECTURE.md` (M5 modules, storage, archive/restore/monitoring/activity flows, IPC/security, limits), `RISKS.md` (R-020..R-022 added), `COMPATIBILITY.md` (M5 feature compatibility table, date 2026-12-20), `DECISIONS.md` (M5 implementation notes).
 - [ ] Step 14: Full verification.
 - [ ] Step 15: Final report in STATUS.md, commit, stop for owner verification and independent review.
 
