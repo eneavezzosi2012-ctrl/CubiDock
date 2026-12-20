@@ -17,7 +17,7 @@ import { collectSystemMetrics, type CpuSample } from './system-metrics';
 export interface MonitoringCollectorOptions {
   serverStore: ServerStore;
   runtime: Pick<ServerRuntime, 'list'>;
-  diskPaths: string[];
+  diskPaths: string[] | (() => string[] | Promise<string[]>);
   now?: () => Date;
   readProcessSample?: (pid: number) => Promise<ProcessSample | null>;
   pingPlayers?: (port: number) => Promise<PlayerPingResult | null>;
@@ -36,8 +36,17 @@ export function createMonitoringCollector(
   return async () => {
     const now = getNow();
     const nowMs = now.getTime();
+    let diskPaths: string[];
+    try {
+      diskPaths =
+        typeof options.diskPaths === 'function'
+          ? await options.diskPaths()
+          : options.diskPaths;
+    } catch {
+      diskPaths = [];
+    }
     const systemResult = await collectSystemMetrics({
-      diskPaths: options.diskPaths,
+      diskPaths,
       previousCpu,
     });
     if (systemResult.cpuSample !== null) {

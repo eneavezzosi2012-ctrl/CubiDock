@@ -126,6 +126,7 @@
     "deleted": "Backup deleted: {fileName}",
     "errors": {
       "server_active": "Stop the server before creating or restoring backups.",
+      "busy": "The server is busy with another backup or restore. Wait for it to finish and try again.",
       "world_missing": "The world folder was not found. Start the server once or check level-name in server.properties.",
       "unsupported_file": "The server folder contains a symbolic link or special file that cannot be backed up safely.",
       "invalid_world_name": "The level-name in server.properties is not safe to back up.",
@@ -611,6 +612,7 @@
         "server_active": "Stop the server before saving server.properties."
       },
       "saveErrors": {
+        "busy": "The server is busy with a backup or restore. Try again when it finishes.",
         "missing": "server.properties is missing from the server directory.",
         "symlink": "server.properties is a symbolic link.",
         "io": "Could not save server.properties.",

@@ -134,6 +134,9 @@ export interface IpcHandlerDeps {
   metadataClient?: MetadataClientLike;
   javaDetection?: JavaDetectionLike;
   installServerFn?: InstallServerFn;
+  backupCreate?: typeof createBackup;
+  backupRestore?: typeof restoreBackup;
+  onServerDeleted?: (serverId: string) => void;
 }
 
 function getSenderFrameUrl(event: IpcMainInvokeEvent): string | null {
@@ -198,6 +201,8 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   const metadata = deps.metadataClient ?? { fetchVersionManifest, fetchVersionDetails };
   const javaDetection = deps.javaDetection ?? { detectJavaRuntimes, validateJavaExecutable };
   const installFn = deps.installServerFn ?? installServer;
+  const createBackupFn = deps.backupCreate ?? createBackup;
+  const restoreBackupFn = deps.backupRestore ?? restoreBackup;
   const consoleHub = deps.consoleHub ?? createConsoleHub();
   const activityLog =
     deps.activityLog ??
@@ -731,6 +736,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
         if (result.ok) {
           if (typeof request.serverId === 'string') {
             consoleHub.forget(request.serverId);
+            deps.onServerDeleted?.(request.serverId);
           }
           if (existing !== null) {
             await safeRecordActivity({
@@ -883,6 +889,9 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (!target.ok) {
         return { ok: false, error: { code: target.error.code } };
       }
+      if (deps.runtime.isServerBusy(target.record.id)) {
+        return { ok: false, error: { code: 'busy' } };
+      }
       const snapshot = deps.runtime.getSnapshot(serverId as string);
       const status = snapshot?.status ?? 'stopped';
       if (status !== 'stopped' && status !== 'crashed') {
@@ -945,21 +954,31 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (!target.ok) {
         return { ok: false, error: { code: target.error.code } };
       }
-      const result = await createBackup({
-        server: target.record,
-        status: currentServerStatus(target.record.id),
-        platform: deps.platform,
-        now: deps.now,
-      });
-      if (result.ok) {
-        await safeRecordActivity({
-          type: 'backup_created',
-          serverId: target.record.id,
-          serverName: target.record.name,
-          detail: result.backup.fileName,
-        });
+      const gate = deps.runtime.beginServerBackup(target.record.id);
+      if (!gate.ok) {
+        return { ok: false, error: { code: gate.error.code } };
       }
-      return result;
+      try {
+        const result = await createBackupFn({
+          server: target.record,
+          status: currentServerStatus(target.record.id),
+          platform: deps.platform,
+          now: deps.now,
+        });
+        if (result.ok) {
+          await safeRecordActivity({
+            type: 'backup_created',
+            serverId: target.record.id,
+            serverName: target.record.name,
+            detail: result.backup.fileName,
+          });
+        }
+        return result;
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      } finally {
+        deps.runtime.endServerBackup(target.record.id);
+      }
     },
   );
 
@@ -980,23 +999,33 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (!target.ok) {
         return { ok: false, error: { code: target.error.code } };
       }
-      const result = await restoreBackup({
-        server: target.record,
-        status: currentServerStatus(target.record.id),
-        fileName: request.fileName,
-        confirmed: true,
-        platform: deps.platform,
-        now: deps.now,
-      });
-      if (result.ok) {
-        await safeRecordActivity({
-          type: 'backup_restored',
-          serverId: target.record.id,
-          serverName: target.record.name,
-          detail: result.backup.fileName,
-        });
+      const gate = deps.runtime.beginServerBackup(target.record.id);
+      if (!gate.ok) {
+        return { ok: false, error: { code: gate.error.code } };
       }
-      return result;
+      try {
+        const result = await restoreBackupFn({
+          server: target.record,
+          status: currentServerStatus(target.record.id),
+          fileName: request.fileName,
+          confirmed: true,
+          platform: deps.platform,
+          now: deps.now,
+        });
+        if (result.ok) {
+          await safeRecordActivity({
+            type: 'backup_restored',
+            serverId: target.record.id,
+            serverName: target.record.name,
+            detail: result.backup.fileName,
+          });
+        }
+        return result;
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      } finally {
+        deps.runtime.endServerBackup(target.record.id);
+      }
     },
   );
 

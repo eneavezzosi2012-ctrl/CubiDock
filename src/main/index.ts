@@ -216,14 +216,21 @@ void app.whenReady().then(async () => {
     },
   });
 
+  const activeSettingsStore = settingsStore;
   const monitoringCollector = createMonitoringCollector({
     serverStore,
     runtime: serverRuntime,
-    diskPaths: [
-      path.join(app.getPath('documents'), 'CubiDock', 'servers'),
-      app.getPath('userData'),
-      app.getPath('home'),
-    ],
+    diskPaths: async () => {
+      const paths: string[] = [];
+      try {
+        const loaded = await activeSettingsStore.load();
+        paths.push(loaded.settings.defaultServerDirectory);
+      } catch {
+        // Fall back to the standard paths below.
+      }
+      paths.push(app.getPath('userData'), app.getPath('home'));
+      return paths;
+    },
   });
   monitoringPoller = createMonitoringPoller({
     collect: monitoringCollector,
@@ -246,6 +253,9 @@ void app.whenReady().then(async () => {
     activityLog,
     monitoringPoller,
     userDataDirectory: app.getPath('userData'),
+    onServerDeleted: (serverId) => {
+      previousStatuses.delete(serverId);
+    },
     getTrustedWebContents: () => mainWindow?.webContents ?? null,
     getWindow: () => mainWindow,
     isAllowedFrameUrl: isAllowedNavigation,

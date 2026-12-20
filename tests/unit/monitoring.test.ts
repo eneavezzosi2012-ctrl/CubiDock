@@ -451,4 +451,22 @@ describe('monitoring collector', () => {
     const sampleTwo = await dynamicCollector();
     expect(sampleTwo.servers[0]?.processCpuPercent).toBe(30);
   });
+
+  it('resolves disk paths on every poll', async () => {
+    const dir = await makeTempDir();
+    let currentPaths = ['/nonexistent/cubidock-disk-path'];
+    const collector = createMonitoringCollector({
+      serverStore: { list: async () => [] } as unknown as ServerStore,
+      runtime: { list: async () => [] },
+      diskPaths: async () => currentPaths,
+      pingPlayers: async () => null,
+    });
+    const first = await collector();
+    expect(first.system.diskTotalBytes).toBeNull();
+    expect(first.system.diskUsedBytes).toBeNull();
+    currentPaths = [dir];
+    const second = await collector();
+    expect(second.system.diskTotalBytes ?? 0).toBeGreaterThan(0);
+    expect(second.system.diskUsedBytes ?? -1).toBeGreaterThanOrEqual(0);
+  });
 });
