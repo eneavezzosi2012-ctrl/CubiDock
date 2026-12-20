@@ -18,7 +18,67 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.mts",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "icon:generate": "node scripts/generate-icon.mjs",
+    "package:win": "node scripts/package-windows.mjs",
+    "package:win:check": "node scripts/package-windows.mjs --check",
+    "verify:package": "node scripts/verify-package.mjs",
+    "verify:package:source": "node scripts/verify-package.mjs --source",
+    "release:checksums": "node scripts/generate-checksums.mjs",
+    "release:notes": "node scripts/generate-release-notes.mjs",
+    "release:verify-installed": "node scripts/verify-installed-windows.mjs"
+  },
+  "build": {
+    "appId": "com.cubidock.app",
+    "productName": "CubiDock",
+    "artifactName": "CubiDock-${version}-windows-x64-unsigned-setup.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "THIRD-PARTY-NOTICES",
+        "to": "THIRD-PARTY-NOTICES"
+      },
+      {
+        "from": "node_modules/electron/dist/LICENSES.chromium.html",
+        "to": "LICENSES.chromium.html"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "CubiDock-${version}-windows-x64-unsigned-setup.${ext}",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "CubiDock-${version}-windows-x64-unsigned-setup.${ext}"
+    }
   },
   "dependencies": {
     "react": "19.3.1",
