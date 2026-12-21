@@ -61,7 +61,7 @@ describe('server store load', () => {
     const dir = await makeTempDir();
     const store = makeStore(dir);
     const result = await store.load();
-    expect(result.registry).toEqual({ schemaVersion: 1, servers: [] });
+    expect(result.registry).toEqual({ schemaVersion: 2, servers: [] });
     expect(result.recovery).toBeNull();
     expect(result.registryFilePath).toBe(registryPath(dir));
     expect(await readdir(dir)).toEqual([]);
@@ -110,6 +110,23 @@ describe('server store load', () => {
     expect(await readFile(existing, 'utf8')).toBe('older backup');
   });
 
+  it('migrates a legacy v1 Java registry to v2 and keeps the Java data', async () => {
+    const dir = await makeTempDir();
+    const legacy = { schemaVersion: 1, servers: [makeRecord()] };
+    await writeFile(registryPath(dir), JSON.stringify(legacy), 'utf8');
+    const store = makeStore(dir);
+    const result = await store.load();
+    expect(result.recovery).toBeNull();
+    expect(result.registry).toEqual({ schemaVersion: 2, servers: [makeRecord()] });
+    expect(await store.list()).toEqual([makeRecord()]);
+    const onDisk = JSON.parse(await readFile(registryPath(dir), 'utf8')) as {
+      schemaVersion: number;
+      servers: unknown[];
+    };
+    expect(onDisk.schemaVersion).toBe(2);
+    expect(onDisk.servers).toEqual([makeRecord()]);
+  });
+
   it('reports an unreadable registry path without deleting it', async () => {
     const dir = await makeTempDir();
     await mkdir(registryPath(dir));
@@ -143,7 +160,7 @@ describe('server store add', () => {
       schemaVersion: number;
       servers: ServerRecordV1[];
     };
-    expect(onDisk.schemaVersion).toBe(1);
+    expect(onDisk.schemaVersion).toBe(2);
     expect(onDisk.servers).toEqual([makeRecord()]);
   });
 
