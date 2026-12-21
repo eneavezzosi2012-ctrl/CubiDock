@@ -19,6 +19,17 @@ export const BACKUP_CONFIG_FILE_NAMES = [
 
 export type BackupConfigFileName = (typeof BACKUP_CONFIG_FILE_NAMES)[number];
 
+export const BEDROCK_BACKUP_CONFIG_FILE_PATHS = [
+  'server.properties',
+  'allowlist.json',
+  'config/default/permissions.json',
+  'permissions.json',
+] as const;
+
+export function isBedrockBackupConfigFilePath(path: string): boolean {
+  return (BEDROCK_BACKUP_CONFIG_FILE_PATHS as readonly string[]).includes(path);
+}
+
 export const BACKUP_FILE_NAME_PATTERN = /^backup-\d{8}-\d{6}(?:-\d+)?\.tar\.gz$/;
 
 export function isBackupFileName(value: unknown): value is string {
@@ -41,6 +52,7 @@ export interface BackupManifestV1 {
   serverId: string;
   serverName: string;
   worldDirectory: string;
+  worldParent?: 'worlds';
   files: BackupFileManifestEntry[];
 }
 
@@ -50,6 +62,7 @@ export interface BackupListItem {
   createdAt: string;
   readable: boolean;
   worldDirectory: string | null;
+  worldParent?: 'worlds';
 }
 
 export type BackupErrorCode =

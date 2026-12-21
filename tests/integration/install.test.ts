@@ -217,8 +217,11 @@ describe('installServer', () => {
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.server.ramMinMb).toBe(512);
-      expect(result.server.ramMaxMb).toBe(512);
+      expect(result.server.edition).toBe('java');
+      if (result.server.edition === 'java') {
+        expect(result.server.ramMinMb).toBe(512);
+        expect(result.server.ramMaxMb).toBe(512);
+      }
     }
   });
 

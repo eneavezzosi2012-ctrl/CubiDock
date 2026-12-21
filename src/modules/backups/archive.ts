@@ -11,9 +11,11 @@ import {
   MAX_BACKUP_MANIFEST_BYTES,
   MAX_BACKUP_TOTAL_BYTES,
   isBackupConfigFileName,
+  isBedrockBackupConfigFilePath,
   type BackupFileManifestEntry,
   type BackupManifestV1,
 } from '../../shared/backups';
+import { validateBedrockWorldName } from '../../shared/bedrock';
 import type { PathPlatform } from '../../shared/settings';
 import { isPathInside, validateRelativePath } from '../file-management/path-safety';
 import { openRegularFileNoFollow } from '../file-management/regular-file';
@@ -35,6 +37,14 @@ const RESERVED_WORLD_NAMES = new Set<string>([
   'crash-reports',
   'backups',
   'manifest.json',
+  'bedrock_server.exe',
+  'behavior_packs',
+  'resource_packs',
+  'definitions',
+  'structures',
+  'world_templates',
+  'worlds',
+  'config',
   ...BACKUP_CONFIG_FILE_NAMES.map((name) => name.toLowerCase()),
   '.cubidock-restore',
 ]);
@@ -70,18 +80,25 @@ export function validateBackupManifest(value: unknown): BackupManifestV1 | null 
   if (!isRecord(value)) {
     return null;
   }
-  if (
-    !hasExactKeys(value, [
-      'formatVersion',
-      'createdAt',
-      'serverId',
-      'serverName',
-      'worldDirectory',
-      'files',
-    ])
-  ) {
-    return null;
+  const baseKeys = [
+    'formatVersion',
+    'createdAt',
+    'serverId',
+    'serverName',
+    'worldDirectory',
+    'files',
+  ] as const;
+  const hasWorldParent = Object.prototype.hasOwnProperty.call(value, 'worldParent');
+  if (!hasWorldParent) {
+    if (!hasExactKeys(value, baseKeys)) {
+      return null;
+    }
+  } else {
+    if (!hasExactKeys(value, [...baseKeys, 'worldParent']) || value.worldParent !== 'worlds') {
+      return null;
+    }
   }
+  const worldParent = hasWorldParent ? ('worlds' as const) : undefined;
   if (value.formatVersion !== BACKUP_FORMAT_VERSION) {
     return null;
   }
@@ -105,21 +122,35 @@ export function validateBackupManifest(value: unknown): BackupManifestV1 | null 
   if (typeof value.worldDirectory !== 'string') {
     return null;
   }
-  const worldValidation = validateRelativePath(value.worldDirectory, { allowRoot: false });
-  if (
-    !worldValidation.ok ||
-    worldValidation.segments.length !== 1 ||
-    worldValidation.relative !== value.worldDirectory ||
-    isReservedWorldDirectoryName(value.worldDirectory)
-  ) {
-    return null;
+  if (worldParent === 'worlds') {
+    const issues: import('../../shared/settings').ValidationIssue[] = [];
+    const validated = validateBedrockWorldName(value.worldDirectory, 'worldDirectory', issues);
+    if (
+      validated === null ||
+      validated !== value.worldDirectory ||
+      value.worldDirectory.includes('/') ||
+      isReservedWorldDirectoryName(value.worldDirectory)
+    ) {
+      return null;
+    }
+  } else {
+    const worldValidation = validateRelativePath(value.worldDirectory, { allowRoot: false });
+    if (
+      !worldValidation.ok ||
+      worldValidation.segments.length !== 1 ||
+      worldValidation.relative !== value.worldDirectory ||
+      isReservedWorldDirectoryName(value.worldDirectory)
+    ) {
+      return null;
+    }
   }
   if (!Array.isArray(value.files) || value.files.length > MAX_BACKUP_ENTRIES) {
     return null;
   }
   const files: BackupFileManifestEntry[] = [];
   const seen = new Set<string>();
-  const worldPrefix = `${value.worldDirectory}/`;
+  const worldDirectoryPath = worldParent === 'worlds' ? `worlds/${value.worldDirectory}` : value.worldDirectory;
+  const worldPrefix = `${worldDirectoryPath}/`;
   for (const item of value.files) {
     if (!isRecord(item) || !hasExactKeys(item, ['path', 'size', 'sha256'])) {
       return null;
@@ -135,9 +166,13 @@ export function validateBackupManifest(value: unknown): BackupManifestV1 | null 
     ) {
       return null;
     }
+    const isAllowedConfig =
+      worldParent === 'worlds'
+        ? isBedrockBackupConfigFilePath(item.path)
+        : isBackupConfigFileName(item.path);
     if (
       item.path === BACKUP_MANIFEST_NAME ||
-      !(isBackupConfigFileName(item.path) || item.path.startsWith(worldPrefix))
+      !(isAllowedConfig || item.path.startsWith(worldPrefix))
     ) {
       return null;
     }
@@ -164,6 +199,7 @@ export function validateBackupManifest(value: unknown): BackupManifestV1 | null 
     serverId: value.serverId,
     serverName: value.serverName,
     worldDirectory: value.worldDirectory,
+    ...(worldParent === undefined ? {} : { worldParent }),
     files,
   };
 }
@@ -300,9 +336,13 @@ export async function verifyBackupArchive(
       return { ok: false, error: { code: 'corrupt_archive' } };
     }
   }
-  const worldPrefix = `${manifest.worldDirectory}/`;
+  const worldDirectoryPath =
+    manifest.worldParent === 'worlds'
+      ? `worlds/${manifest.worldDirectory}`
+      : manifest.worldDirectory;
+  const worldPrefix = `${worldDirectoryPath}/`;
   for (const directory of directories) {
-    if (directory !== manifest.worldDirectory && !directory.startsWith(worldPrefix)) {
+    if (directory !== worldDirectoryPath && !directory.startsWith(worldPrefix)) {
       return { ok: false, error: { code: 'corrupt_archive' } };
     }
   }
@@ -325,7 +365,11 @@ export async function extractBackupArchive(
   const stagingRoot = path.resolve(stagingDirectory);
   const manifestByPath = new Map(manifest.files.map((file) => [file.path, file]));
   const extractedFiles = new Set<string>();
-  const worldPrefix = `${manifest.worldDirectory}/`;
+  const worldDirectoryPath =
+    manifest.worldParent === 'worlds'
+      ? `worlds/${manifest.worldDirectory}`
+      : manifest.worldDirectory;
+  const worldPrefix = `${worldDirectoryPath}/`;
   const openHandles = new Set<Awaited<ReturnType<typeof open>>>();
   let failure: ExtractResult | null = null;
 
@@ -341,7 +385,7 @@ export async function extractBackupArchive(
             return null;
           }
           if (header.type === 'directory') {
-            if (header.path !== manifest.worldDirectory && !header.path.startsWith(worldPrefix)) {
+            if (header.path !== worldDirectoryPath && !header.path.startsWith(worldPrefix)) {
               throw new ArchiveError('unsafe_path', 'directory outside the world folder');
             }
             const target = resolveInside(stagingRoot, header.path);

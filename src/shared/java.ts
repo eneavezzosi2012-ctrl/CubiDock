@@ -15,14 +15,31 @@ export const OFFICIAL_LINKS = {
   eula: 'https://aka.ms/MinecraftEULA',
   adoptium: 'https://adoptium.net/',
   java: 'https://www.java.com/en/download/',
+  bedrockDownload: 'https://www.minecraft.net/en-us/download/server/bedrock',
+  bedrockEula: 'https://www.minecraft.net/eula',
+  bedrockPrivacy: 'https://go.microsoft.com/fwlink/?LinkId=521839',
 } as const;
 
 export type ExternalLinkId = keyof typeof OFFICIAL_LINKS;
 
-export const EXTERNAL_LINK_IDS: readonly ExternalLinkId[] = ['eula', 'adoptium', 'java'];
+export const EXTERNAL_LINK_IDS: readonly ExternalLinkId[] = [
+  'eula',
+  'adoptium',
+  'java',
+  'bedrockDownload',
+  'bedrockEula',
+  'bedrockPrivacy',
+];
 
 export function isExternalLinkId(value: unknown): value is ExternalLinkId {
-  return value === 'eula' || value === 'adoptium' || value === 'java';
+  return (
+    value === 'eula' ||
+    value === 'adoptium' ||
+    value === 'java' ||
+    value === 'bedrockDownload' ||
+    value === 'bedrockEula' ||
+    value === 'bedrockPrivacy'
+  );
 }
 
 export function parseJavaVersionOutput(output: string): JavaVersionInfo | null {

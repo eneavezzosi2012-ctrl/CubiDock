@@ -1,5 +1,5 @@
 import type { MetadataErrorCode } from './minecraft';
-import type { ServerRecordV1 } from './server-registry';
+import type { ServerRecord } from './server-registry';
 import type { ValidationIssue } from './settings';
 
 export type ServerStatus = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed';
@@ -20,6 +20,7 @@ export type LifecycleErrorCode =
   | 'not_running'
   | 'busy'
   | 'missing_jar'
+  | 'missing_bedrock_executable'
   | 'spawn_failed'
   | 'stop_failed';
 
@@ -73,7 +74,7 @@ export interface InstallError {
 }
 
 export type InstallServerResult =
-  | { ok: true; server: ServerRecordV1 }
+  | { ok: true; server: ServerRecord }
   | { ok: false; error: InstallError };
 
 export interface InstallServerRequest {

@@ -2,7 +2,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { validateConsoleCommand } from '../../shared/server-console';
-import type { ServerRecordV1 } from '../../shared/server-registry';
+import type { ServerRecord } from '../../shared/server-registry';
+import { bedrockStopCommand, prepareBedrockLaunch } from '../bedrock-runtime/lifecycle';
 import type {
   LifecycleResult,
   SendCommandResult,
@@ -129,7 +130,7 @@ export async function terminateProcessTree(
 }
 
 export function createServerProcess(
-  record: ServerRecordV1,
+  record: ServerRecord,
   options: ServerProcessOptions = {},
 ): ServerProcess {
   const stopTimeoutMs = options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS;
@@ -276,16 +277,40 @@ export function createServerProcess(
     if (status === 'stopping') {
       return { ok: false, error: { code: 'busy' } };
     }
-    let jarInfo;
-    try {
-      jarInfo = await lstat(path.join(record.directory, 'server.jar'));
-    } catch {
-      jarInfo = null;
-    }
-    if (jarInfo === null || jarInfo.isSymbolicLink() || !jarInfo.isFile()) {
-      lastError = 'server.jar is missing from the server directory.';
-      setStatus('stopped');
-      return { ok: false, error: { code: 'missing_jar' } };
+    let launchCommand: string;
+    let launchArgs: string[];
+    let launchCwd: string;
+    if (record.edition === 'bedrock') {
+      const prepared = await prepareBedrockLaunch(record);
+      if (!prepared.ok) {
+        lastError = prepared.message;
+        setStatus('stopped');
+        return { ok: false, error: { code: prepared.code } };
+      }
+      launchCommand = prepared.spec.command;
+      launchArgs = prepared.spec.args;
+      launchCwd = prepared.spec.cwd;
+    } else {
+      let jarInfo;
+      try {
+        jarInfo = await lstat(path.join(record.directory, 'server.jar'));
+      } catch {
+        jarInfo = null;
+      }
+      if (jarInfo === null || jarInfo.isSymbolicLink() || !jarInfo.isFile()) {
+        lastError = 'server.jar is missing from the server directory.';
+        setStatus('stopped');
+        return { ok: false, error: { code: 'missing_jar' } };
+      }
+      launchCommand = record.javaExecutablePath;
+      launchArgs = [
+        `-Xms${String(record.ramMinMb)}M`,
+        `-Xmx${String(record.ramMaxMb)}M`,
+        '-jar',
+        'server.jar',
+        'nogui',
+      ];
+      launchCwd = record.directory;
     }
 
     lastError = null;
@@ -297,14 +322,6 @@ export function createServerProcess(
     outputTail = [];
     lineBuffer = '';
     setStatus('starting');
-
-    const args = [
-      `-Xms${String(record.ramMinMb)}M`,
-      `-Xmx${String(record.ramMaxMb)}M`,
-      '-jar',
-      'server.jar',
-      'nogui',
-    ];
 
     return new Promise<LifecycleResult>((resolve) => {
       let settled = false;
@@ -318,8 +335,8 @@ export function createServerProcess(
 
       let spawned: ChildProcess;
       try {
-        spawned = spawnFn(record.javaExecutablePath, args, {
-          cwd: record.directory,
+        spawned = spawnFn(launchCommand, launchArgs, {
+          cwd: launchCwd,
           shell: false,
           detached: platform !== 'win32',
           windowsHide: true,
@@ -396,7 +413,7 @@ export function createServerProcess(
 
     try {
       if (current.stdin !== null && current.stdin.writable) {
-        current.stdin.write('stop\n');
+        current.stdin.write(record.edition === 'bedrock' ? bedrockStopCommand() : 'stop\n');
       }
     } catch {
       // The process may already be gone; the timeout path handles it.
@@ -537,7 +554,7 @@ export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntim
   const deleting = new Set<string>();
   const backingUp = new Set<string>();
 
-  function getOrCreate(record: ServerRecordV1): ServerProcess {
+  function getOrCreate(record: ServerRecord): ServerProcess {
     const existing = processes.get(record.id);
     if (existing !== undefined) {
       return existing;
@@ -556,7 +573,7 @@ export function createServerRuntime(options: ServerRuntimeOptions): ServerRuntim
     return processHandle;
   }
 
-  async function findRecord(serverId: string): Promise<ServerRecordV1 | null> {
+  async function findRecord(serverId: string): Promise<ServerRecord | null> {
     const servers = await options.serverStore.list();
     return servers.find((server) => server.id === serverId) ?? null;
   }

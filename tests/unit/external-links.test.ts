@@ -10,6 +10,9 @@ describe('external link allowlist', () => {
     expect(resolveExternalLink('eula')).toBe(OFFICIAL_LINKS.eula);
     expect(resolveExternalLink('adoptium')).toBe(OFFICIAL_LINKS.adoptium);
     expect(resolveExternalLink('java')).toBe(OFFICIAL_LINKS.java);
+    expect(resolveExternalLink('bedrockDownload')).toBe(OFFICIAL_LINKS.bedrockDownload);
+    expect(resolveExternalLink('bedrockEula')).toBe(OFFICIAL_LINKS.bedrockEula);
+    expect(resolveExternalLink('bedrockPrivacy')).toBe(OFFICIAL_LINKS.bedrockPrivacy);
   });
 
   it('rejects other URLs, schemes and spoofed hosts', () => {
@@ -37,6 +40,7 @@ describe('external link allowlist', () => {
     expect(resolveExternalLink('https://aka.ms/MinecraftEULA')).toBeNull();
     expect(resolveExternalLink('https://example.com/')).toBeNull();
     expect(resolveExternalLink('other')).toBeNull();
+    expect(resolveExternalLink('bedrock')).toBeNull();
     expect(resolveExternalLink(null)).toBeNull();
     expect(resolveExternalLink(42)).toBeNull();
   });
