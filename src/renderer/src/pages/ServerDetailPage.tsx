@@ -144,6 +144,7 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
       </div>
       <div className="server-meta server-meta-detail">
         <ServerMetaDetails
+          edition={server.edition}
           versionId={server.versionId}
           port={server.port}
           directory={server.directory}
@@ -241,7 +242,7 @@ export function ServerDetailPage({ serverId }: { serverId: string }) {
         {tab === 'console' && <ServerConsole serverId={server.id} status={snapshot.status} />}
         {tab === 'files' && <ServerFilesTab serverId={server.id} />}
         {tab === 'configuration' && (
-          <ServerConfigTab serverId={server.id} status={snapshot.status} />
+          <ServerConfigTab serverId={server.id} status={snapshot.status} edition={server.edition} />
         )}
         {tab === 'backups' && (
           <ServerBackupsPanel serverId={server.id} status={snapshot.status} />

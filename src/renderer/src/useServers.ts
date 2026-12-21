@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ServerRecordV1, ServerRecoveryNotice } from '../../shared/server-registry';
+import type { ServerRecord, ServerRecoveryNotice } from '../../shared/server-registry';
 import type { ServerRuntimeSnapshot } from '../../shared/server-runtime';
 
 export interface ServersViewState {
   status: 'loading' | 'ready' | 'error';
-  servers: ServerRecordV1[];
+  servers: ServerRecord[];
   statuses: Record<string, ServerRuntimeSnapshot>;
   recovery: ServerRecoveryNotice | null;
 }

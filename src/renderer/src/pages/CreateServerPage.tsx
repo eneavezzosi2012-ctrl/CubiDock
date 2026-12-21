@@ -5,7 +5,8 @@ import {
   type JavaRuntimeCandidate,
 } from '../../../shared/java';
 import type { MinecraftVersionDetails, MinecraftVersionSummary } from '../../../shared/minecraft';
-import type { ServerRecordV1 } from '../../../shared/server-registry';
+import type { BedrockAvailabilityResponse } from '../../../shared/bedrock';
+import type { ServerRecord } from '../../../shared/server-registry';
 import type { InstallError, InstallProgress } from '../../../shared/server-runtime';
 import {
   DIFFICULTIES,
@@ -23,6 +24,7 @@ import {
   type ServerConfigInput,
 } from '../../../shared/servers';
 import type { SettingsV1, ValidationIssue } from '../../../shared/settings';
+import { BedrockCreateWizard } from '../components/BedrockCreateWizard';
 import { t } from '../i18n';
 
 type WizardStep = 1 | 2 | 3 | 4 | 5;
@@ -141,10 +143,31 @@ export function CreateServerPage() {
   const [installStatus, setInstallStatus] = useState<'idle' | 'installing' | 'error' | 'done'>('idle');
   const [installProgress, setInstallProgress] = useState<InstallProgress | null>(null);
   const [installError, setInstallError] = useState<InstallError | { code: string; downloadCode?: string } | null>(null);
-  const [createdServer, setCreatedServer] = useState<ServerRecordV1 | null>(null);
+  const [createdServer, setCreatedServer] = useState<ServerRecord | null>(null);
   const [startStatus, setStartStatus] = useState<'idle' | 'starting' | 'started' | 'error'>('idle');
   const [startError, setStartError] = useState<string | null>(null);
+  const [edition, setEdition] = useState<'java' | 'bedrock'>('java');
+  const [bedrockAvailability, setBedrockAvailability] =
+    useState<BedrockAvailabilityResponse | null>(null);
   const installationRequestRef = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      let result: BedrockAvailabilityResponse | null;
+      try {
+        result = await window.cubidock.bedrock.availability();
+      } catch {
+        result = null;
+      }
+      if (!cancelled) {
+        setBedrockAvailability(result);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -457,6 +480,30 @@ export function CreateServerPage() {
     installStatus !== 'installing';
 
   const minRam = settings !== null ? Math.min(settings.ram.minRamMb, Number(form.ramMaxMb) || 0) : 0;
+  const bedrockSupported =
+    bedrockAvailability !== null && bedrockAvailability.ok && bedrockAvailability.supported;
+  const bedrockDescriptionKey = !bedrockSupported
+    ? bedrockAvailability !== null &&
+      bedrockAvailability.ok &&
+      !bedrockAvailability.supported &&
+      bedrockAvailability.reason === 'linux_p2'
+      ? 'createServer.edition.bedrockLinuxP2'
+      : bedrockAvailability !== null &&
+          bedrockAvailability.ok &&
+          !bedrockAvailability.supported &&
+          bedrockAvailability.reason === 'macos_unsupported'
+        ? 'createServer.edition.bedrockMacosUnsupported'
+        : 'createServer.edition.bedrockDisabled'
+    : 'createServer.edition.bedrockAvailable';
+
+  if (edition === 'bedrock' && bedrockSupported) {
+    return (
+      <BedrockCreateWizard
+        availability={bedrockAvailability}
+        onSelectJava={() => setEdition('java')}
+      />
+    );
+  }
 
   return (
     <>
@@ -486,17 +533,33 @@ export function CreateServerPage() {
             <h2 id="wizard-step-title">{t('createServer.edition.title')}</h2>
             <div className="choice-list">
               <label className="choice-option" htmlFor="edition-java">
-                <input id="edition-java" type="radio" name="edition" checked readOnly />
+                <input
+                  id="edition-java"
+                  type="radio"
+                  name="edition"
+                  checked={edition === 'java'}
+                  onChange={() => setEdition('java')}
+                />
                 <span>
                   <strong>{t('createServer.edition.java')}</strong>
                   <span className="help-text">{t('createServer.edition.javaDescription')}</span>
                 </span>
               </label>
-              <label className="choice-option disabled" htmlFor="edition-bedrock">
-                <input id="edition-bedrock" type="radio" name="edition" disabled />
+              <label
+                className={bedrockSupported ? 'choice-option' : 'choice-option disabled'}
+                htmlFor="edition-bedrock"
+              >
+                <input
+                  id="edition-bedrock"
+                  type="radio"
+                  name="edition"
+                  disabled={!bedrockSupported}
+                  checked={edition === 'bedrock'}
+                  onChange={() => setEdition('bedrock')}
+                />
                 <span>
                   <strong>{t('createServer.edition.bedrock')}</strong>
-                  <span className="help-text">{t('createServer.edition.bedrockDisabled')}</span>
+                  <span className="help-text">{t(bedrockDescriptionKey)}</span>
                 </span>
               </label>
             </div>
