@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -235,6 +235,25 @@ describe('Bedrock guided import integration', () => {
       serverStore: store,
     });
     expect(invalidZipPath).toMatchObject({ ok: false, error: { code: 'validation' } });
+  });
+
+  it('preserves a pre-existing empty target directory after a failed import', async () => {
+    const root = await makeTempDir();
+    const serverDir = path.join(root, 'existing-empty');
+    await mkdir(serverDir, { recursive: true });
+    const store = createServerStore({ directory: path.join(root, 'config'), platform: 'posix' });
+    const zip = await writeFixtureZip([{ name: 'server.properties', data: 'server-port=19132\n' }]);
+    const result = await importBedrockServer({
+      config: makeConfig(serverDir),
+      zipPath: zip.zipPath,
+      licenseAccepted: true,
+      platform: 'posix',
+      serverStore: store,
+    });
+    expect(result).toEqual({ ok: false, error: { code: 'missing_required_files' } });
+    const info = await lstat(serverDir).catch(() => null);
+    expect(info?.isDirectory()).toBe(true);
+    expect(await readdir(serverDir)).toEqual([]);
   });
 
   it('rejects a non-empty target directory and invalid configuration', async () => {

@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import {
   listBackups,
   restoreBackup,
 } from '../../src/modules/backups/backup-service';
-import type { BedrockServerRecord } from '../../src/shared/server-registry';
+import type { BedrockServerRecord, ServerRecordV1 } from '../../src/shared/server-registry';
 
 const tempDirs: string[] = [];
 
@@ -50,6 +50,39 @@ function makeRecord(directory: string): BedrockServerRecord {
     licenseAcceptedAt: '2026-12-21T09:00:00.000Z',
     createdAt: '2026-12-21T09:00:00.000Z',
   };
+}
+
+function makeJavaRecord(directory: string): ServerRecordV1 {
+  return {
+    id: '123e4567-e89b-12d3-a456-426614174000',
+    name: 'Java Backups',
+    edition: 'java',
+    versionId: '26.4.1',
+    versionType: 'release',
+    directory,
+    javaExecutablePath: '/usr/bin/java',
+    ramMinMb: 512,
+    ramMaxMb: 2048,
+    maxPlayers: 20,
+    gameMode: 'survival',
+    difficulty: 'easy',
+    worldName: 'javaworld',
+    port: 25565,
+    motd: 'Test',
+    onlineMode: true,
+    pvp: true,
+    viewDistance: 10,
+    whiteList: false,
+    createdAt: '2026-12-21T09:00:00.000Z',
+  };
+}
+
+async function setupJavaServer(): Promise<string> {
+  const dir = await makeTempDir();
+  await writeFile(path.join(dir, 'server.properties'), 'level-name=javaworld\nserver-port=25565\n', 'utf8');
+  await mkdir(path.join(dir, 'javaworld'), { recursive: true });
+  await writeFile(path.join(dir, 'javaworld/level.dat'), 'java-level-v1', 'utf8');
+  return dir;
 }
 
 async function setupBedrockServer(): Promise<string> {
@@ -153,5 +186,67 @@ describe('Bedrock backup integration', () => {
     expect(await readFile(path.join(dir, 'behavior_packs/keep.txt'), 'utf8')).toBe('behavior_packs-v1');
     expect((await lstat(restored.safetyBackup.fileName ? path.join(dir, 'backups', restored.safetyBackup.fileName) : '')).isFile()).toBe(true);
     expect((await readdir(path.join(dir, 'backups'))).length).toBe(2);
+  });
+
+  it('rejects cross-edition restore in both directions without touching files or creating a safety backup', async () => {
+    const javaDir = await setupJavaServer();
+    const javaRecord = makeJavaRecord(javaDir);
+    const bedrockDir = await setupBedrockServer();
+    const bedrockRecord = makeRecord(bedrockDir);
+
+    const javaBackup = await createBackup({
+      server: javaRecord,
+      status: 'stopped',
+      platform: 'posix',
+      now: FIXED_NOW,
+    });
+    expect(javaBackup.ok).toBe(true);
+    const bedrockBackup = await createBackup({
+      server: bedrockRecord,
+      status: 'stopped',
+      platform: 'posix',
+      now: () => new Date('2026-12-21T11:15:30.000Z'),
+    });
+    expect(bedrockBackup.ok).toBe(true);
+    if (!javaBackup.ok || !bedrockBackup.ok) {
+      return;
+    }
+
+    await copyFile(
+      path.join(bedrockDir, 'backups', bedrockBackup.backup.fileName),
+      path.join(javaDir, 'backups', bedrockBackup.backup.fileName),
+    );
+    await copyFile(
+      path.join(javaDir, 'backups', javaBackup.backup.fileName),
+      path.join(bedrockDir, 'backups', javaBackup.backup.fileName),
+    );
+
+    const bedrockIntoJava = await restoreBackup({
+      server: javaRecord,
+      status: 'stopped',
+      fileName: bedrockBackup.backup.fileName,
+      confirmed: true,
+      platform: 'posix',
+    });
+    expect(bedrockIntoJava).toEqual({ ok: false, error: { code: 'corrupt_archive' } });
+    expect(await readFile(path.join(javaDir, 'javaworld/level.dat'), 'utf8')).toBe('java-level-v1');
+    expect(await readFile(path.join(javaDir, 'server.properties'), 'utf8')).toContain('level-name=javaworld');
+    expect((await readdir(path.join(javaDir, 'backups'))).sort()).toEqual(
+      [javaBackup.backup.fileName, bedrockBackup.backup.fileName].sort(),
+    );
+
+    const javaIntoBedrock = await restoreBackup({
+      server: bedrockRecord,
+      status: 'stopped',
+      fileName: javaBackup.backup.fileName,
+      confirmed: true,
+      platform: 'posix',
+    });
+    expect(javaIntoBedrock).toEqual({ ok: false, error: { code: 'corrupt_archive' } });
+    expect(await readFile(path.join(bedrockDir, 'worlds/Bedrock level/level.dat'), 'utf8')).toBe('level-v1');
+    expect(await readFile(path.join(bedrockDir, 'server.properties'), 'utf8')).toContain('server-port=19132');
+    expect((await readdir(path.join(bedrockDir, 'backups'))).sort()).toEqual(
+      [javaBackup.backup.fileName, bedrockBackup.backup.fileName].sort(),
+    );
   });
 });

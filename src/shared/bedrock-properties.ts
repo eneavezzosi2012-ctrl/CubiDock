@@ -270,7 +270,7 @@ export function validateBedrockPropertyFields(
       issues.push({ field, code: 'invalid_value' });
       continue;
     }
-    fields[field] = field === 'serverName' ? normalized : normalized;
+    fields[field] = normalized;
   }
   if (issues.length > 0) {
     return { ok: false, issues };
@@ -332,10 +332,6 @@ export function parseBedrockProperties(text: string): ParsedBedrockProperties {
     }
     const raw = rawValues[key] as string;
     const normalized = normalizeBedrockPropertyValue(key, raw);
-    if (normalized === null && !(key === 'server-udp-ports' || key === 'server-portv6')) {
-      issues.push({ code: 'invalid_value', line: firstLineByKey.get(key) ?? null, key });
-      continue;
-    }
     if (normalized === null) {
       issues.push({ code: 'invalid_value', line: firstLineByKey.get(key) ?? null, key });
       continue;

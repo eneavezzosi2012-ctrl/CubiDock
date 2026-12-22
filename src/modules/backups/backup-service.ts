@@ -601,6 +601,10 @@ export async function restoreBackup(
     if (!verified.ok) {
       return fail('corrupt_archive');
     }
+    const archiveIsBedrock = verified.manifest.worldParent === 'worlds';
+    if (archiveIsBedrock !== (options.server.edition === 'bedrock')) {
+      return fail('corrupt_archive');
+    }
 
     let safety;
     try {

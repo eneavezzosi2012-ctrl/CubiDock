@@ -159,9 +159,19 @@ async function cleanupCreatedTarget(
   directory: string,
   result: { createdDirs: string[]; targetCreated: boolean },
 ): Promise<void> {
-  await rm(directory, { recursive: true, force: true }).catch(() => undefined);
-  for (const dir of result.createdDirs) {
-    await rmdir(dir).catch(() => undefined);
+  if (result.targetCreated) {
+    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+    for (const dir of result.createdDirs) {
+      await rmdir(dir).catch(() => undefined);
+    }
+    return;
+  }
+  const entries = await readdir(directory).catch(() => null);
+  if (entries === null) {
+    return;
+  }
+  for (const entry of entries) {
+    await rm(path.join(directory, entry), { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
