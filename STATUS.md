@@ -83,11 +83,20 @@
 - **P0 Windows gaps still NOT VERIFIED from earlier milestones:** Windows 10, Java 8/17 runtime runs on Windows, code signing/notarization, draft `v*` tag release job, P2 macOS/Linux workflows.
 - **Packaged Windows verification:** not executed locally (`--source` only); Windows NSIS build and installed smoke test remain for CI/owner Windows run.
 - **Bedrock wizard full flow and UI:** not exercised end-to-end on Linux because gating prevents entry; needs Windows UI verification (§F).
+- **Mild E2E timing flake under load:** on the owner's full E2E run, `monitoring.spec.ts` and `real-java-server.spec.ts` timed out once on metric polling and passed 2/2 on immediate re-run (48.3s). Track as a mild timing flake under load.
 
 ### 5. Questions for owner; next milestone and risks
 - **Questions for owner:** none blocking. Required before closing M8: (1) run `docs/WINDOWS_MANUAL_VERIFICATION.md` §F on a real Windows 10/11 x64 machine with a legitimate stable BDS ZIP and record results/hash; (2) independent review of branch `milestone/m8-bedrock-windows`.
 - **Proposed next milestone:** after owner verification/review and merge decision, **M9 — Networking / Playit.gg / update check** per `ROADMAP.md`; not started. Key risks to investigate: Playit.gg permitted integration method/tokens (R-011, do not reverse-engineer or embed tokens), official update-check endpoint/terms, dependency/license audit, and maintaining all remaining NOT VERIFIED boundaries honestly.
 - **Stop state:** branch `milestone/m8-bedrock-windows`, committed, no merge into `main`, no tag, no push.
+
+## M8 independent review fixes (2026-12-22)
+Commit `2c1a47f` on `milestone/m8-bedrock-windows`:
+- `restoreBackup` now rejects cross-edition archives (`manifest.worldParent === 'worlds'` mismatch against server edition) with `corrupt_archive` before creating a safety backup or touching live files; integration test covers both Bedrock-into-Java and Java-into-Bedrock and checks files and backup count are unchanged.
+- Failed Bedrock import into a pre-existing empty target directory now removes only the entries inside it and keeps the directory itself; integration test verifies the empty directory remains.
+- Removed the redundant `serverName` ternary and collapsed duplicate `normalized === null` checks in `src/shared/bedrock-properties.ts` with no behavior change.
+- Owner full E2E note recorded in §4: `monitoring.spec.ts` and `real-java-server.spec.ts` timed out once on metric polling and passed 2/2 on immediate re-run (48.3s); tracked as a mild timing flake under load. E2E was not re-run for these isolated fixes.
+- Re-ran exact checks on 2026-12-22: `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` exit 0 (27 files, 252/252 tests); `npm run test:integration` exit 0 (15 files, 71/71 tests; includes 2 new cross-edition/empty-target tests); `npm run build` exit 0 (51 modules transformed); `git diff --check` exit 0. `package.json`/`package-lock.json` unchanged; no merge, tag, or push.
 
 - **Current work:** P0 (M1–M7) is built and verified on Linux (Zorin OS 18.2 x64), Ubuntu CI, Windows CI, and Windows 11 x64 as of 2026-12-20. Branch `docs/p0-windows-verified` records the real verification results in `STATUS.md`, `COMPATIBILITY.md` and `RISKS.md` (documentation only). CubiDock is **not production-ready**.
 - **Current step:** P0 verification documentation complete; P0 is cleared to begin P1 (**M8 — Bedrock on Windows** per `ROADMAP.md`) in Plan mode. M8 was not started in this session.
