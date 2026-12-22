@@ -25,7 +25,9 @@ test('wizard walks through edition, version, configuration and installation step
     const bedrock = window.getByRole('radio', { name: /Minecraft Bedrock Dedicated Server/ });
     await expect(bedrock).toBeDisabled();
     await expect(
-      window.getByText('Not available yet. Bedrock support is planned for a later milestone.'),
+      window.getByText(
+        'Bedrock on Linux is planned for P2. It is not available in this version of CubiDock.',
+      ),
     ).toBeVisible();
     await window.getByRole('button', { name: 'Next' }).click();
 

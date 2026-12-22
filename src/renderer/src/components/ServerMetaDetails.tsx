@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 
 export interface ServerMetaDetailsProps {
+  edition: 'java' | 'bedrock';
   versionId: string;
   port: number;
   directory: string;
@@ -8,6 +9,7 @@ export interface ServerMetaDetailsProps {
 }
 
 export function ServerMetaDetails({
+  edition,
   versionId,
   port,
   directory,
@@ -16,7 +18,9 @@ export function ServerMetaDetails({
   return (
     <>
       <div className="meta-badges">
-        <span className="meta-pill">{t('servers.editionJava')}</span>
+        <span className="meta-pill">
+          {t(edition === 'bedrock' ? 'servers.editionBedrock' : 'servers.editionJava')}
+        </span>
         <span className="meta-pill">{t('servers.version', { version: versionId })}</span>
       </div>
       <dl className={`meta-details meta-details-${variant}`} data-testid="server-meta-details">

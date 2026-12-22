@@ -1,9 +1,12 @@
 # CubiDock — Clean Windows 10/11 x64 Manual Verification Checklist
 
-Status: **NOT VERIFIED**. Reason: no GitHub remote is configured, GitHub
-Actions has not been executed, and the development host is Linux without Wine
-or Windows. Every item below must be executed and recorded on a clean real
-Windows 10 or Windows 11 x64 machine before release or `m7-done` closure.
+Status: **NOT VERIFIED** for this M8 local-only run. Reason: the M8 development
+host is Linux without Wine or Windows, nothing was pushed, and no BDS download
+steps were added to CI (owner Q9). Earlier P0 items were verified on Windows 11
+x64 and in real GitHub Actions on 2026-12-20 (see `STATUS.md`), but section F
+below (Bedrock on Windows) is new in M8 and has never been executed on Windows.
+Every item below must be executed and recorded on a clean real Windows 10 or
+Windows 11 x64 machine before release or closing M8.
 
 Record the following with the results: Windows edition and build, machine/VM
 details, tester, date, installer filename, installer SHA-256, and any defects.
@@ -60,7 +63,7 @@ details, tester, date, installer filename, installer SHA-256, and any defects.
       Windows (server/download directories use Windows paths).
 - [ ] Create a Minecraft Java server with the 5-step wizard using a compatible
       installed Java runtime:
-  - [ ] Edition shows Bedrock disabled with explanation.
+  - [ ] Edition shows Java selected by default; Minecraft Bedrock Dedicated Server is selectable on Windows x64 (see section F for the Bedrock flow).
   - [ ] Version list loads from the official Mojang manifest over HTTPS.
   - [ ] Validation works for name, directory, RAM, port and other fields.
   - [ ] EULA requires explicit acceptance before install.
@@ -134,8 +137,87 @@ never executed. When the owner authorizes a remote/push and a `v*` tag:
       clean real Windows machine and update `STATUS.md` with exact commands and
       results.
 
+## F. Bedrock Dedicated Server on Windows x64 (M8 — NOT VERIFIED)
+
+Status: **NOT VERIFIED** — reason: M8 was developed on a Linux host without Wine
+or Windows, nothing was pushed, and BDS download/execution steps were
+deliberately not added to CI (owner Q9). Use a legitimate stable Bedrock
+Dedicated Server ZIP downloaded manually from the official page; never commit
+or bundle the ZIP or `bedrock_server.exe`.
+
+- [ ] On Windows 10/11 x64, open Create Server. Confirm the Edition step shows
+      Minecraft Java Edition selected by default and Minecraft Bedrock
+      Dedicated Server selectable with the Windows x64 explanation.
+- [ ] On a Linux desktop build (P2 preview or source dev run) confirm the
+      Bedrock option is disabled and shows "Bedrock on Linux is planned for
+      P2. It is not available in this version of CubiDock." On macOS confirm
+      it shows "Minecraft Bedrock Dedicated Server does not support macOS."
+- [ ] Download the official stable `bedrock-server-<version>.zip` manually from
+      `https://www.minecraft.net/en-us/download/server/bedrock` (Preview is
+      out of scope). Do not use undocumented endpoints or custom User-Agent
+      workarounds.
+- [ ] In the Bedrock Package step, confirm the three allowlisted link buttons
+      open the official download page, Minecraft EULA and Microsoft Privacy
+      Statement in the system browser. Confirm Next is blocked until the
+      license checkbox is checked, a ZIP is selected, and an optional SHA-256
+      is either empty or 64 hex characters.
+- [ ] Negative import checks: try a non-ZIP file (rejected as invalid ZIP), a
+      ZIP without `bedrock_server.exe` or `server.properties` (rejected,
+      target folder cleaned up), a wrong optional SHA-256 (rejected, nothing
+      unpacked), and a non-empty target directory (rejected, existing files
+      untouched). Confirm no EULA/license bypass exists via forged IPC (main
+      must return `license_required`).
+- [ ] Configuration step: confirm default `server-port` 19132 and empty
+      `server-udp-ports` (same as server port). Test single port, range
+      `19132-19142`, and `public:local` such as `19132:19133`; confirm invalid
+      values are rejected. Confirm legacy `server-portv6` in the template is
+      preserved after import and after Configuration saves.
+- [ ] Import the legitimate stable ZIP into a new or empty directory. Confirm
+      import succeeds, the server appears in My Servers with edition
+      "Minecraft Bedrock Dedicated Server", the local address shows the
+      configured UDP port, and `server.properties` contains the chosen
+      `server-port`, `server-udp-ports` (or commented optional), preserved
+      `server-portv6` (if present), and other chosen values.
+- [ ] Start the server from the wizard completion or My Servers. Confirm
+      `bedrock_server.exe` starts directly on Windows with no Java process,
+      status becomes `running`, and uptime starts counting. Stop it with Stop
+      and confirm the process exits cleanly through `stop\n` on stdin (if it
+      does not stop within the timeout, confirm the Windows tree termination
+      fallback works). Confirm no leftover `bedrock_server.exe` after stop or
+      app quit.
+- [ ] Console: confirm Bedrock output appears, `list` (or a supported Bedrock
+      command) reaches stdin, and Export log works.
+- [ ] Files tab: confirm `bedrock_server.exe` and `server.properties` are
+      protected (not editable/deletable), `backups/` stays protected, and
+      `allowlist.json` and `permissions.json` are editable allowed JSON files.
+- [ ] Configuration tab: edit Bedrock fields while stopped, save, confirm
+      comments/unknown keys/order/CRLF are preserved; confirm saving is
+      blocked while running or during a backup/restore; confirm a port below
+      1024 shows a warning.
+- [ ] Backups: create a backup while stopped; confirm it includes
+      `worlds/<level-name>` plus `server.properties`, `allowlist.json`,
+      `config/default/permissions.json` (and root `permissions.json` if
+      present), and excludes `bedrock_server.exe`, `behavior_packs/`,
+      `resource_packs/`, `definitions/`, `structures/`, `world_templates/`,
+      `logs/` and `backups/`. Modify world/config, restore with confirmation,
+      confirm safety backup, restored files and intact excluded files.
+- [ ] Monitoring: while running, confirm Players shows `Unavailable` (never
+      `0`), Windows process memory/CPU shows `Unavailable` per ADR-019, and
+      uptime reflects the real running time. While stopped all show
+      `Unavailable`.
+- [ ] Activity shows server created/started/stopped/config saved/backup events
+      for the Bedrock server; Open server directory works; delete server
+      (remove-only and delete-files with exact name) works with no outside
+      files touched.
+- [ ] Record exact Windows edition/build, tester, date, BDS ZIP filename and
+      user-computed SHA-256, and every pass/fail above in `STATUS.md` §M8
+      owner verification. Until then Windows Bedrock execution/UI stays
+      **NOT VERIFIED**.
+
 ## Recorded results
 
-No clean Windows 10/11 execution has been performed yet. All items above are
-**NOT VERIFIED**. Reason: **no git remote configured; GitHub Actions not
-executed; Linux host without Wine**.
+No clean Windows 10/11 execution of section F has been performed yet. All M8
+Bedrock Windows items above are **NOT VERIFIED**. Reason: **M8 local-only run on
+Linux host without Wine/Windows; no push; Windows `bedrock_server.exe` and
+Windows UI not executed**. Earlier P0 verification results are recorded in
+`STATUS.md` ("P0 Windows and CI verification", 2026-12-20).

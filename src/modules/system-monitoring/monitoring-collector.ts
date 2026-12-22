@@ -2,7 +2,7 @@ import type {
   MonitoringSnapshot,
   ServerMonitoringMetrics,
 } from '../../shared/monitoring';
-import type { ServerRecordV1 } from '../../shared/server-registry';
+import type { ServerRecord } from '../../shared/server-registry';
 import type { ServerRuntimeSnapshot } from '../../shared/server-runtime';
 import type { ServerRuntime } from '../server-management/lifecycle';
 import type { ServerStore } from '../server-management/server-store';
@@ -55,7 +55,7 @@ export function createMonitoringCollector(
 
     const servers = await options.serverStore
       .list()
-      .catch((): ServerRecordV1[] => []);
+      .catch((): ServerRecord[] => []);
     const runtimeSnapshots = await options.runtime
       .list()
       .catch((): ServerRuntimeSnapshot[] => []);
@@ -96,7 +96,7 @@ export function createMonitoringCollector(
             previousProcess.delete(pid);
           }
         }
-        if (status === 'running') {
+        if (status === 'running' && server.edition === 'java') {
           const players = await ping(server.port);
           if (players !== null) {
             metrics.playersOnline = players.online;

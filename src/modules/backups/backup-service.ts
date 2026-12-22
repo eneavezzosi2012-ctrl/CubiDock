@@ -4,8 +4,10 @@ import {
   BACKUP_CONFIG_FILE_NAMES,
   BACKUP_MANIFEST_NAME,
   BACKUPS_DIRECTORY_NAME,
+  BEDROCK_BACKUP_CONFIG_FILE_PATHS,
   isBackupConfigFileName,
   isBackupFileName,
+  isBedrockBackupConfigFilePath,
   type BackupCreateResult,
   type BackupDeleteResult,
   type BackupFileManifestEntry,
@@ -15,9 +17,14 @@ import {
   type BackupErrorCode,
   type BackupRestoreResult,
 } from '../../shared/backups';
-import type { ServerRecordV1 } from '../../shared/server-registry';
+import type { ServerRecord } from '../../shared/server-registry';
 import type { ServerStatus } from '../../shared/server-runtime';
 import { parseServerProperties } from '../../shared/server-properties';
+import {
+  BEDROCK_DEFAULT_WORLD_NAME,
+  validateBedrockWorldName,
+} from '../../shared/bedrock';
+import { parseBedrockProperties } from '../../shared/bedrock-properties';
 import { validateWorldName } from '../../shared/servers';
 import type { PathPlatform, ValidationIssue } from '../../shared/settings';
 import { validateRelativePath } from '../file-management/path-safety';
@@ -172,6 +179,53 @@ async function readWorldDirectoryName(serverDir: string): Promise<string> {
   return validated;
 }
 
+async function readBedrockLevelName(serverDir: string): Promise<string> {
+  const propertiesPath = path.join(serverDir, 'server.properties');
+  const opened = await openRegularFileNoFollow(propertiesPath);
+  if (!opened.ok) {
+    if (opened.reason === 'not_found') {
+      return BEDROCK_DEFAULT_WORLD_NAME;
+    }
+    if (opened.reason === 'symlink' || opened.reason === 'not_regular') {
+      throw new BackupFailure('unsupported_file');
+    }
+    throw new BackupFailure('io');
+  }
+  const handle = opened.handle;
+  let text: string;
+  try {
+    const buffer = await handle.readFile();
+    if (buffer.length > 1024 * 1024) {
+      throw new BackupFailure('unsupported_file');
+    }
+    text = buffer.toString('utf8');
+  } catch (error) {
+    if (error instanceof BackupFailure) {
+      throw error;
+    }
+    throw new BackupFailure('io');
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+  const parsed = parseBedrockProperties(text);
+  const rawWorld = parsed.rawValues['level-name'];
+  if (rawWorld === undefined) {
+    return BEDROCK_DEFAULT_WORLD_NAME;
+  }
+  const issues: ValidationIssue[] = [];
+  const validated = validateBedrockWorldName(rawWorld, 'level-name', issues);
+  if (
+    validated === null ||
+    validated !== rawWorld ||
+    validated.includes('/') ||
+    isReservedWorldDirectoryName(validated) ||
+    !validateRelativePath(validated, { allowRoot: false }).ok
+  ) {
+    throw new BackupFailure('invalid_world_name');
+  }
+  return validated;
+}
+
 async function scanWorldDirectory(
   absoluteDir: string,
   relativeDir: string,
@@ -216,12 +270,17 @@ async function scanWorldDirectory(
 async function collectBackupSources(
   serverDir: string,
   worldDirectory: string,
+  options: { worldParent?: 'worlds'; configPaths: readonly string[] },
 ): Promise<{ entries: ArchiveSourceEntry[]; files: BackupFileManifestEntry[] }> {
   const entries: ArchiveSourceEntry[] = [];
   const manifestFiles: BackupFileManifestEntry[] = [];
   const totals = { count: 0, bytes: 0 };
+  const worldRelativePath =
+    options.worldParent === 'worlds'
+      ? `${options.worldParent}/${worldDirectory}`
+      : worldDirectory;
 
-  for (const configName of BACKUP_CONFIG_FILE_NAMES) {
+  for (const configName of options.configPaths) {
     const absolute = path.join(serverDir, configName);
     let info;
     try {
@@ -240,7 +299,10 @@ async function collectBackupSources(
     manifestFiles.push(scanned.manifest);
   }
 
-  const worldAbsolute = path.join(serverDir, worldDirectory);
+  const worldAbsolute =
+    options.worldParent === 'worlds'
+      ? path.join(serverDir, options.worldParent, worldDirectory)
+      : path.join(serverDir, worldDirectory);
   let worldInfo;
   try {
     worldInfo = await lstat(worldAbsolute);
@@ -261,11 +323,11 @@ async function collectBackupSources(
     throw new BackupFailure('limit_exceeded');
   }
   entries.push({
-    path: worldDirectory,
+    path: worldRelativePath,
     type: 'directory',
     mtimeMs: worldInfo.mtimeMs,
   });
-  await scanWorldDirectory(worldAbsolute, worldDirectory, entries, manifestFiles, totals);
+  await scanWorldDirectory(worldAbsolute, worldRelativePath, entries, manifestFiles, totals);
   manifestFiles.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
   return { entries, files: manifestFiles };
 }
@@ -294,7 +356,7 @@ async function pickUniqueBackupName(backupsDir: string, date: Date): Promise<str
 }
 
 async function createBackupInternal(
-  server: ServerRecordV1,
+  server: ServerRecord,
   options: BackupServiceOptions,
 ): Promise<{ fileName: string; manifest: BackupManifestV1; item: BackupListItem }> {
   await ensureServerDirectory(server.directory);
@@ -302,8 +364,15 @@ async function createBackupInternal(
   if (backupsDir === null) {
     throw new BackupFailure('io');
   }
-  const worldDirectory = await readWorldDirectoryName(server.directory);
-  const sources = await collectBackupSources(server.directory, worldDirectory);
+  const isBedrock = server.edition === 'bedrock';
+  const worldDirectory = isBedrock
+    ? await readBedrockLevelName(server.directory)
+    : await readWorldDirectoryName(server.directory);
+  const worldParent = isBedrock ? ('worlds' as const) : undefined;
+  const sources = await collectBackupSources(server.directory, worldDirectory, {
+    ...(worldParent === undefined ? {} : { worldParent }),
+    configPaths: isBedrock ? BEDROCK_BACKUP_CONFIG_FILE_PATHS : BACKUP_CONFIG_FILE_NAMES,
+  });
   const now = (options.now ?? (() => new Date()))();
   const manifest: BackupManifestV1 = {
     formatVersion: 1,
@@ -311,6 +380,7 @@ async function createBackupInternal(
     serverId: server.id,
     serverName: server.name,
     worldDirectory,
+    ...(worldParent === undefined ? {} : { worldParent }),
     files: sources.files,
   };
   const manifestBuffer = Buffer.from(JSON.stringify(manifest), 'utf8');
@@ -350,6 +420,7 @@ async function createBackupInternal(
     createdAt: manifest.createdAt,
     readable: true,
     worldDirectory,
+    ...(worldParent === undefined ? {} : { worldParent }),
   };
   return { fileName, manifest, item };
 }
@@ -393,6 +464,7 @@ export async function listBackups(
           createdAt: manifest.createdAt,
           readable: true,
           worldDirectory: manifest.worldDirectory,
+          ...(manifest.worldParent === undefined ? {} : { worldParent: manifest.worldParent }),
         });
       } else {
         items.push({
@@ -417,7 +489,7 @@ export async function listBackups(
 }
 
 export async function createBackup(
-  options: { server: ServerRecordV1; status: ServerStatus } & BackupServiceOptions,
+  options: { server: ServerRecord; status: ServerStatus } & BackupServiceOptions,
 ): Promise<BackupCreateResult> {
   if (!statusAllowsBackup(options.status)) {
     return fail('server_active');
@@ -488,7 +560,7 @@ function lstatOrNull(target: string): Promise<Awaited<ReturnType<typeof lstat>> 
 
 export async function restoreBackup(
   options: {
-    server: ServerRecordV1;
+    server: ServerRecord;
     status: ServerStatus;
     fileName: string;
     confirmed: boolean;
@@ -529,6 +601,10 @@ export async function restoreBackup(
     if (!verified.ok) {
       return fail('corrupt_archive');
     }
+    const archiveIsBedrock = verified.manifest.worldParent === 'worlds';
+    if (archiveIsBedrock !== (options.server.edition === 'bedrock')) {
+      return fail('corrupt_archive');
+    }
 
     let safety;
     try {
@@ -553,15 +629,23 @@ export async function restoreBackup(
     }
     const manifest = extracted.manifest;
 
-    const targets: RestoreTarget[] = [
-      { name: manifest.worldDirectory, kind: 'directory' },
-    ];
+    const worldTargetPath =
+      manifest.worldParent === 'worlds'
+        ? `worlds/${manifest.worldDirectory}`
+        : manifest.worldDirectory;
+    const targets: RestoreTarget[] = [{ name: worldTargetPath, kind: 'directory' }];
     for (const file of manifest.files) {
-      if (isBackupConfigFileName(file.path)) {
+      if (
+        manifest.worldParent === 'worlds'
+          ? isBedrockBackupConfigFilePath(file.path)
+          : isBackupConfigFileName(file.path)
+      ) {
         targets.push({ name: file.path, kind: 'file' });
       }
     }
-    const expectedNames = new Set(targets.map((target) => target.name));
+    const expectedTopLevelNames = new Set(
+      targets.map((target) => target.name.split('/')[0] as string),
+    );
     let stagedNames: string[];
     try {
       stagedNames = await readdir(stagingDir);
@@ -570,8 +654,8 @@ export async function restoreBackup(
       return fail('restore_failed');
     }
     if (
-      stagedNames.length !== expectedNames.size ||
-      stagedNames.some((name) => !expectedNames.has(name))
+      stagedNames.length !== expectedTopLevelNames.size ||
+      stagedNames.some((name) => !expectedTopLevelNames.has(name))
     ) {
       await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
       return fail('restore_failed');
@@ -589,6 +673,30 @@ export async function restoreBackup(
     }
     const existingTargets = new Map<string, boolean>();
     for (const target of targets) {
+      const parentSegments = target.name.split('/').slice(0, -1);
+      let current = serverDir;
+      let parentSafe = true;
+      let parentMissing = false;
+      for (const segment of parentSegments) {
+        current = path.join(current, segment);
+        const parentInfo = await lstatOrNull(current);
+        if (parentInfo === null) {
+          parentMissing = true;
+          break;
+        }
+        if (parentInfo.isSymbolicLink() || !parentInfo.isDirectory()) {
+          parentSafe = false;
+          break;
+        }
+      }
+      if (!parentSafe) {
+        await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
+        return fail('restore_failed');
+      }
+      if (parentMissing) {
+        existingTargets.set(target.name, false);
+        continue;
+      }
       const info = await lstatOrNull(path.join(serverDir, target.name));
       if (info === null) {
         existingTargets.set(target.name, false);
@@ -612,8 +720,20 @@ export async function restoreBackup(
       for (const target of targets) {
         const targetPath = path.join(serverDir, target.name);
         const stagedPath = path.join(stagingDir, target.name);
+        const parentSegments = target.name.split('/').slice(0, -1);
+        let currentParent = serverDir;
+        for (const segment of parentSegments) {
+          currentParent = path.join(currentParent, segment);
+          const existingParent = await lstatOrNull(currentParent);
+          if (existingParent === null) {
+            await mkdir(currentParent, { mode: 0o700 });
+          } else if (existingParent.isSymbolicLink() || !existingParent.isDirectory()) {
+            throw new Error('unsafe restore parent');
+          }
+        }
         if (existingTargets.get(target.name) === true) {
           const rollbackPath = path.join(rollbackDir, target.name);
+          await mkdir(path.dirname(rollbackPath), { recursive: true, mode: 0o700 });
           await rename(targetPath, rollbackPath);
           movedOld.push({ targetPath, rollbackPath });
         }
@@ -655,6 +775,7 @@ export async function restoreBackup(
         createdAt: manifest.createdAt,
         readable: true,
         worldDirectory: manifest.worldDirectory,
+        ...(manifest.worldParent === undefined ? {} : { worldParent: manifest.worldParent }),
       },
       safetyBackup: safety.item,
     };

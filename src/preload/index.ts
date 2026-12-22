@@ -9,6 +9,7 @@ import type { CubiDockApi, DirectoryPurpose, FilePurpose } from '../shared/ipc';
 import type { MonitoringSnapshot } from '../shared/monitoring';
 import type { ServerDeleteRequest } from '../shared/server-delete';
 import type { ConsoleLine } from '../shared/server-console';
+import type { BedrockImportRequest } from '../shared/bedrock';
 import type {
   InstallProgress,
   InstallServerRequest,
@@ -98,6 +99,10 @@ const api: CubiDockApi = {
     list: () => ipcRenderer.invoke('activity:list'),
     onChanged: (listener: (events: ActivityEvent[]) => void) =>
       subscribe('activity:changed', listener),
+  },
+  bedrock: {
+    availability: () => ipcRenderer.invoke('bedrock:availability'),
+    import: (request: BedrockImportRequest) => ipcRenderer.invoke('bedrock:import', request),
   },
 };
 

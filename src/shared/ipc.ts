@@ -14,6 +14,12 @@ import type {
   FileSaveResult,
 } from './file-manager';
 import type { MonitoringGetResult, MonitoringSnapshot } from './monitoring';
+import type {
+  BedrockAvailabilityResponse,
+  BedrockImportRequest,
+  BedrockImportResponse,
+} from './bedrock';
+import type { BedrockPropertiesReadResult, BedrockPropertiesSaveResult } from './bedrock-properties';
 import type { ExternalLinkId, JavaRuntimeCandidate } from './java';
 import type { MinecraftVersionDetails, MinecraftVersionSummary } from './minecraft';
 import type {
@@ -21,7 +27,7 @@ import type {
   ServerPropertiesSaveResult,
 } from './server-properties';
 import type { ServerDeleteRequest, ServerDeleteResult } from './server-delete';
-import type { ServerRecordV1, ServerRecoveryNotice } from './server-registry';
+import type { ServerRecord, ServerRecoveryNotice } from './server-registry';
 import type {
   ConsoleExportResult,
   ConsoleHistoryResult,
@@ -79,10 +85,12 @@ export const IPC_CHANNELS = {
   monitoringSnapshot: 'monitoring:snapshot',
   activityList: 'activity:list',
   activityChanged: 'activity:changed',
+  bedrockAvailability: 'bedrock:availability',
+  bedrockImport: 'bedrock:import',
 } as const;
 
 export type DirectoryPurpose = 'server' | 'download';
-export type FilePurpose = 'java';
+export type FilePurpose = 'java' | 'bedrockZip';
 
 export type SettingsGetResult =
   | {
@@ -151,15 +159,23 @@ export type JavaValidateResult =
 export type ServersListResult =
   | {
       ok: true;
-      servers: ServerRecordV1[];
+      servers: ServerRecord[];
       statuses: ServerRuntimeSnapshot[];
       recovery: ServerRecoveryNotice | null;
     }
   | { ok: false; error: { code: 'forbidden' | 'io' } };
 
 export type ServersInstallResult =
-  | { ok: true; server: ServerRecordV1 }
+  | { ok: true; server: ServerRecord }
   | { ok: false; error: InstallError | { code: 'forbidden' } };
+
+export type ConfigGetResult =
+  | ServerPropertiesReadResult
+  | BedrockPropertiesReadResult;
+
+export type ConfigSaveResult =
+  | ServerPropertiesSaveResult
+  | BedrockPropertiesSaveResult;
 
 export type ServersLifecycleResult =
   | { ok: true; snapshot: ServerRuntimeSnapshot }
@@ -218,8 +234,12 @@ export interface CubiDockApi {
     delete(serverId: string, path: string, confirmed: boolean): Promise<FileDeleteResult>;
   };
   config: {
-    get(serverId: string): Promise<ServerPropertiesReadResult>;
-    save(serverId: string, fields: unknown): Promise<ServerPropertiesSaveResult>;
+    get(serverId: string): Promise<ConfigGetResult>;
+    save(serverId: string, fields: unknown): Promise<ConfigSaveResult>;
+  };
+  bedrock: {
+    availability(): Promise<BedrockAvailabilityResponse>;
+    import(request: BedrockImportRequest): Promise<BedrockImportResponse>;
   };
   links: {
     open(linkId: ExternalLinkId): Promise<OpenLinkResult>;

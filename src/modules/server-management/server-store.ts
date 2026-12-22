@@ -4,11 +4,11 @@ import { copyFile, mkdir, open, readFile, rename, unlink, type FileHandle } from
 import path from 'node:path';
 import {
   SERVER_REGISTRY_SCHEMA_VERSION,
+  migrateServerRegistry,
   validateServerRecord,
-  validateServerRegistry,
-  type ServerRecordV1,
+  type ServerRecord,
   type ServerRecoveryNotice,
-  type ServerRegistryV1,
+  type ServerRegistry,
 } from '../../shared/server-registry';
 
 export type { ServerRecoveryNotice } from '../../shared/server-registry';
@@ -23,13 +23,13 @@ export interface ServerStoreOptions {
 }
 
 export interface ServerStoreLoadResult {
-  registry: ServerRegistryV1;
+  registry: ServerRegistry;
   recovery: ServerRecoveryNotice | null;
   registryFilePath: string;
 }
 
 export type ServerStoreAddResult =
-  | { ok: true; server: ServerRecordV1; registry: ServerRegistryV1 }
+  | { ok: true; server: ServerRecord; registry: ServerRegistry }
   | {
       ok: false;
       error:
@@ -38,28 +38,28 @@ export type ServerStoreAddResult =
     };
 
 export type ServerStoreRemoveResult =
-  | { ok: true; server: ServerRecordV1 }
+  | { ok: true; server: ServerRecord }
   | { ok: false; error: { code: 'not_found' | 'io' } };
 
 export interface ServerStore {
   load(): Promise<ServerStoreLoadResult>;
-  list(): Promise<ServerRecordV1[]>;
+  list(): Promise<ServerRecord[]>;
   add(record: unknown): Promise<ServerStoreAddResult>;
   remove(serverId: string): Promise<ServerStoreRemoveResult>;
 }
 
-function cloneRecord(record: ServerRecordV1): ServerRecordV1 {
+function cloneRecord(record: ServerRecord): ServerRecord {
   return { ...record };
 }
 
-function cloneRegistry(registry: ServerRegistryV1): ServerRegistryV1 {
+function cloneRegistry(registry: ServerRegistry): ServerRegistry {
   return {
     schemaVersion: SERVER_REGISTRY_SCHEMA_VERSION,
     servers: registry.servers.map(cloneRecord),
   };
 }
 
-function emptyRegistry(): ServerRegistryV1 {
+function emptyRegistry(): ServerRegistry {
   return { schemaVersion: SERVER_REGISTRY_SCHEMA_VERSION, servers: [] };
 }
 
@@ -106,7 +106,7 @@ export function normalizeDirectory(value: string, platform: PathPlatform): strin
 export function createServerStore(options: ServerStoreOptions): ServerStore {
   const registryFilePath = path.join(options.directory, REGISTRY_FILE_NAME);
   const getNow = options.now ?? ((): Date => new Date());
-  let current: ServerRegistryV1 = emptyRegistry();
+  let current: ServerRegistry = emptyRegistry();
   let recovery: ServerRecoveryNotice | null = null;
   let loadPromise: Promise<void> | null = null;
   let writeQueue: Promise<void> = Promise.resolve();
@@ -121,6 +121,35 @@ export function createServerStore(options: ServerStoreOptions): ServerStore {
       backupPath,
       registryFilePath,
     };
+  }
+
+  async function writeAtomic(registry: ServerRegistry): Promise<boolean> {
+    try {
+      await mkdir(options.directory, { recursive: true });
+    } catch {
+      return false;
+    }
+    tempCounter += 1;
+    const tempPath = path.join(
+      options.directory,
+      `${REGISTRY_FILE_NAME}.tmp-${String(process.pid)}-${String(tempCounter)}-${randomBytes(4).toString('hex')}`,
+    );
+    let handle: FileHandle | null = null;
+    try {
+      handle = await open(tempPath, 'wx', 0o600);
+      await handle.writeFile(`${JSON.stringify(registry, null, 2)}\n`, 'utf8');
+      await handle.sync();
+      await handle.close();
+      handle = null;
+      await rename(tempPath, registryFilePath);
+      return true;
+    } catch {
+      if (handle !== null) {
+        await handle.close().catch(() => undefined);
+      }
+      await unlink(tempPath).catch(() => undefined);
+      return false;
+    }
   }
 
   async function loadInternal(): Promise<void> {
@@ -150,13 +179,18 @@ export function createServerStore(options: ServerStoreOptions): ServerStore {
       return;
     }
 
-    const checked = validateServerRegistry(parsed, options.platform);
+    const checked = migrateServerRegistry(parsed, options.platform);
     if (!checked.ok) {
       await handleCorruptFile();
       return;
     }
-    current = checked.value;
+    current = checked.value.registry;
     recovery = null;
+    if (checked.value.migratedFromV1) {
+      // Persist the migrated v2 registry so legacy Java data is preserved on disk.
+      // If the write fails, the in-memory v2 registry stays valid and the next write retries.
+      await writeAtomic(current);
+    }
   }
 
   async function ensureLoaded(): Promise<void> {
@@ -164,35 +198,6 @@ export function createServerStore(options: ServerStoreOptions): ServerStore {
       loadPromise = loadInternal();
     }
     await loadPromise;
-  }
-
-  async function writeAtomic(registry: ServerRegistryV1): Promise<boolean> {
-    try {
-      await mkdir(options.directory, { recursive: true });
-    } catch {
-      return false;
-    }
-    tempCounter += 1;
-    const tempPath = path.join(
-      options.directory,
-      `${REGISTRY_FILE_NAME}.tmp-${String(process.pid)}-${String(tempCounter)}-${randomBytes(4).toString('hex')}`,
-    );
-    let handle: FileHandle | null = null;
-    try {
-      handle = await open(tempPath, 'wx', 0o600);
-      await handle.writeFile(`${JSON.stringify(registry, null, 2)}\n`, 'utf8');
-      await handle.sync();
-      await handle.close();
-      handle = null;
-      await rename(tempPath, registryFilePath);
-      return true;
-    } catch {
-      if (handle !== null) {
-        await handle.close().catch(() => undefined);
-      }
-      await unlink(tempPath).catch(() => undefined);
-      return false;
-    }
   }
 
   async function addInternal(record: unknown): Promise<ServerStoreAddResult> {
@@ -220,7 +225,7 @@ export function createServerStore(options: ServerStoreOptions): ServerStore {
     ) {
       return { ok: false, error: { code: 'duplicate_directory' } };
     }
-    const next: ServerRegistryV1 = {
+    const next: ServerRegistry = {
       schemaVersion: SERVER_REGISTRY_SCHEMA_VERSION,
       servers: [...current.servers, candidate],
     };
@@ -242,7 +247,7 @@ export function createServerStore(options: ServerStoreOptions): ServerStore {
     if (removed === undefined) {
       return { ok: false, error: { code: 'not_found' } };
     }
-    const next: ServerRegistryV1 = {
+    const next: ServerRegistry = {
       schemaVersion: SERVER_REGISTRY_SCHEMA_VERSION,
       servers: current.servers.filter((server) => server.id !== serverId),
     };
@@ -263,7 +268,7 @@ export function createServerStore(options: ServerStoreOptions): ServerStore {
         registryFilePath,
       };
     },
-    async list(): Promise<ServerRecordV1[]> {
+    async list(): Promise<ServerRecord[]> {
       await ensureLoaded();
       return current.servers.map(cloneRecord);
     },

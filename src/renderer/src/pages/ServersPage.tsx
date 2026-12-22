@@ -113,6 +113,7 @@ export function ServersPage() {
                     </div>
                     <div className="server-meta">
                       <ServerMetaDetails
+                        edition={server.edition}
                         versionId={server.versionId}
                         port={server.port}
                         directory={server.directory}

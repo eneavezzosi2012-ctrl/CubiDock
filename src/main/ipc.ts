@@ -44,6 +44,11 @@ import {
   type ConsoleHub,
 } from '../modules/logging/console-hub';
 import type { MonitoringPoller } from '../modules/system-monitoring/monitoring-poller';
+import { importBedrockServer } from '../modules/bedrock-runtime/package-import';
+import {
+  readBedrockProperties,
+  saveBedrockProperties,
+} from '../modules/bedrock-runtime/properties-service';
 import { deleteServer } from '../modules/server-management/delete';
 import { installServer } from '../modules/server-management/install';
 import type { ServerRuntime } from '../modules/server-management/lifecycle';
@@ -59,10 +64,19 @@ import type {
   BackupListResult,
   BackupRestoreResult,
 } from '../shared/backups';
+import {
+  BEDROCK_IMPORT_REQUEST_KEYS,
+  getBedrockPlatformSupport,
+  type BedrockAvailabilityResponse,
+  type BedrockImportRequest,
+  type BedrockImportResponse,
+} from '../shared/bedrock';
 import { isBackupFileName } from '../shared/backups';
 import type { MonitoringGetResult } from '../shared/monitoring';
 import {
   IPC_CHANNELS,
+  type ConfigGetResult,
+  type ConfigSaveResult,
   type DirectoryPurpose,
   type FilePurpose,
   type JavaDetectResult,
@@ -93,11 +107,7 @@ import type {
 } from '../shared/server-console';
 import { validateConsoleCommand } from '../shared/server-console';
 import type { ServerDeleteResult } from '../shared/server-delete';
-import type {
-  ServerPropertiesReadResult,
-  ServerPropertiesSaveResult,
-} from '../shared/server-properties';
-import type { ServerRecordV1 } from '../shared/server-registry';
+import type { ServerRecord } from '../shared/server-registry';
 import type { InstallServerRequest, ServerStatus } from '../shared/server-runtime';
 import { validateVersionId } from '../shared/servers';
 import { isAbsolutePathForPlatform, type PathPlatform } from '../shared/settings';
@@ -136,6 +146,8 @@ export interface IpcHandlerDeps {
   installServerFn?: InstallServerFn;
   backupCreate?: typeof createBackup;
   backupRestore?: typeof restoreBackup;
+  importBedrockFn?: typeof importBedrockServer;
+  nodePlatform?: string;
   onServerDeleted?: (serverId: string) => void;
 }
 
@@ -162,7 +174,7 @@ function isDirectoryPurpose(value: unknown): value is DirectoryPurpose {
 }
 
 function isFilePurpose(value: unknown): value is FilePurpose {
-  return value === 'java';
+  return value === 'java' || value === 'bedrockZip';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -203,6 +215,8 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   const installFn = deps.installServerFn ?? installServer;
   const createBackupFn = deps.backupCreate ?? createBackup;
   const restoreBackupFn = deps.backupRestore ?? restoreBackup;
+  const importBedrockFn = deps.importBedrockFn ?? importBedrockServer;
+  const nodePlatform = deps.nodePlatform ?? process.platform;
   const consoleHub = deps.consoleHub ?? createConsoleHub();
   const activityLog =
     deps.activityLog ??
@@ -334,10 +348,14 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (args.length !== 1 || !isFilePurpose(args[0])) {
         return { ok: false, error: { code: 'validation' } };
       }
-      const options: OpenDialogOptions = {
-        title: 'Select Java executable',
-        properties: ['openFile'],
-      };
+      const options: OpenDialogOptions =
+        args[0] === 'java'
+          ? { title: 'Select Java executable', properties: ['openFile'] }
+          : {
+              title: 'Select Bedrock Dedicated Server ZIP',
+              properties: ['openFile'],
+              filters: [{ name: 'ZIP archives', extensions: ['zip'] }],
+            };
       try {
         const parentWindow = deps.getWindow();
         const result =
@@ -451,6 +469,92 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       return { ok: false, error: { code: 'io' } };
     }
   });
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.bedrockAvailability,
+    async (event): Promise<BedrockAvailabilityResponse> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      const support = getBedrockPlatformSupport(nodePlatform);
+      if (support.supported) {
+        return { ok: true, supported: true };
+      }
+      return { ok: true, supported: false, reason: support.reason };
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.bedrockImport,
+    async (event, ...args: unknown[]): Promise<BedrockImportResponse> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1 || !isRecord(args[0])) {
+        return {
+          ok: false,
+          error: { code: 'validation', issues: [{ path: '', code: 'invalid_object' }] },
+        };
+      }
+      const request = args[0];
+      for (const key of Object.keys(request)) {
+        if (!(BEDROCK_IMPORT_REQUEST_KEYS as readonly string[]).includes(key)) {
+          return {
+            ok: false,
+            error: { code: 'validation', issues: [{ path: key, code: 'unknown_field' }] },
+          };
+        }
+      }
+      for (const key of ['config', 'zipPath', 'licenseAccepted']) {
+        if (!Object.prototype.hasOwnProperty.call(request, key)) {
+          return {
+            ok: false,
+            error: { code: 'validation', issues: [{ path: key, code: 'missing_field' }] },
+          };
+        }
+      }
+      if (!getBedrockPlatformSupport(nodePlatform).supported) {
+        return { ok: false, error: { code: 'platform_unsupported' } };
+      }
+      if (request.licenseAccepted !== true) {
+        return { ok: false, error: { code: 'license_required' } };
+      }
+      const importRequest: BedrockImportRequest = {
+        config: request.config,
+        zipPath: request.zipPath,
+        licenseAccepted: request.licenseAccepted,
+        expectedSha256: request.expectedSha256,
+      };
+      try {
+        const result = await importBedrockFn({
+          config: importRequest.config,
+          zipPath: importRequest.zipPath,
+          licenseAccepted: importRequest.licenseAccepted,
+          expectedSha256: importRequest.expectedSha256,
+          platform: deps.platform,
+          serverStore: deps.serverStore,
+          now: deps.now,
+          onProgress: (progress) => {
+            const trusted = deps.getTrustedWebContents();
+            if (trusted !== null && !trusted.isDestroyed()) {
+              trusted.send(IPC_CHANNELS.serversInstallProgress, progress);
+            }
+          },
+        });
+        if (result.ok) {
+          await safeRecordActivity({
+            type: 'server_created',
+            serverId: result.server.id,
+            serverName: result.server.name,
+            detail: result.server.versionId,
+          });
+        }
+        return result;
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+    },
+  );
 
   deps.ipcMain.handle(
     IPC_CHANNELS.serversInstall,
@@ -729,7 +833,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
         protectedDirectories.push(deps.userDataDirectory);
       }
       try {
-        let existing: ServerRecordV1 | null = null;
+        let existing: ServerRecord | null = null;
         if (typeof request.serverId === 'string' && UUID_PATTERN.test(request.serverId)) {
           existing = await findServer(request.serverId).catch(() => null);
         }
@@ -767,7 +871,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   const resolveServer = async (
     serverId: unknown,
   ): Promise<
-    | { ok: true; record: ServerRecordV1 }
+    | { ok: true; record: ServerRecord }
     | { ok: false; error: { code: 'validation' | 'not_found' | 'io' } }
   > => {
     if (typeof serverId !== 'string' || !UUID_PATTERN.test(serverId)) {
@@ -787,7 +891,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   const resolveServerDirectory = async (
     serverId: unknown,
   ): Promise<
-    | { ok: true; directory: string; record: ServerRecordV1 }
+    | { ok: true; directory: string; record: ServerRecord }
     | { ok: false; error: { code: 'validation' | 'not_found' | 'io' } }
   > => {
     const resolved = await resolveServer(serverId);
@@ -876,7 +980,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
 
   deps.ipcMain.handle(
     IPC_CHANNELS.configGet,
-    async (event, ...args: unknown[]): Promise<ServerPropertiesReadResult> => {
+    async (event, ...args: unknown[]): Promise<ConfigGetResult> => {
       if (!isTrustedSender(event)) {
         return { ok: false, error: { code: 'forbidden' } };
       }
@@ -887,13 +991,16 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (!target.ok) {
         return { ok: false, error: { code: target.error.code } };
       }
+      if (target.record.edition === 'bedrock') {
+        return readBedrockProperties(target.directory, { platform: deps.platform });
+      }
       return readServerProperties(target.directory, { platform: deps.platform });
     },
   );
 
   deps.ipcMain.handle(
     IPC_CHANNELS.configSave,
-    async (event, ...args: unknown[]): Promise<ServerPropertiesSaveResult> => {
+    async (event, ...args: unknown[]): Promise<ConfigSaveResult> => {
       if (!isTrustedSender(event)) {
         return { ok: false, error: { code: 'forbidden' } };
       }
@@ -913,9 +1020,14 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (status !== 'stopped' && status !== 'crashed') {
         return { ok: false, error: { code: 'server_active' } };
       }
-      const saved = await saveServerProperties(target.directory, args[1], {
-        platform: deps.platform,
-      });
+      const saved =
+        target.record.edition === 'bedrock'
+          ? await saveBedrockProperties(target.directory, args[1], {
+              platform: deps.platform,
+            })
+          : await saveServerProperties(target.directory, args[1], {
+              platform: deps.platform,
+            });
       if (saved.ok) {
         await safeRecordActivity({
           type: 'config_saved',

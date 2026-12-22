@@ -89,7 +89,11 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
     await expect.poll(() => window.url()).toContain('#/create-server');
     await expect(window.getByRole('heading', { level: 1, name: 'Create Server' })).toBeVisible();
     await expect(window.getByRole('heading', { level: 2, name: 'Choose edition' })).toBeVisible();
-    await expect(window.getByText('Not available yet. Bedrock support is planned for a later milestone.')).toBeVisible();
+    await expect(
+      window.getByText(
+        'Bedrock on Linux is planned for P2. It is not available in this version of CubiDock.',
+      ),
+    ).toBeVisible();
     await expect(createLink).toHaveAttribute('aria-current', 'page');
     await expect(window.getByText('Server creation is not available yet', { exact: false })).toHaveCount(0);
 
@@ -150,6 +154,7 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
     expect(security.cubidockKeys).toEqual([
       'activity',
       'backups',
+      'bedrock',
       'config',
       'dialog',
       'files',

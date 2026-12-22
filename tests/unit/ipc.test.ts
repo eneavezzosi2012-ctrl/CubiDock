@@ -20,7 +20,7 @@ import { createServerStore } from '../../src/modules/server-management/server-st
 import { IPC_CHANNELS, type DirectoryPurpose, type FilePurpose } from '../../src/shared/ipc';
 import type { MinecraftVersionDetails } from '../../src/shared/minecraft';
 import type { MonitoringSnapshot } from '../../src/shared/monitoring';
-import type { ServerRecordV1 } from '../../src/shared/server-registry';
+import type { BedrockServerRecord, ServerRecordV1 } from '../../src/shared/server-registry';
 import type {
   InstallServerResult,
   SendCommandResult,
@@ -106,6 +106,27 @@ const RECORD: ServerRecordV1 = {
   createdAt: '2026-12-18T10:00:00.000Z',
 };
 
+const BEDROCK_RECORD: BedrockServerRecord = {
+  id: OTHER_SERVER_ID,
+  name: 'My Bedrock Server',
+  edition: 'bedrock',
+  versionId: '1.26.71.1',
+  versionType: 'release',
+  directory: path.join(DIR_DEFAULTS.defaultServerDirectory, 'my-bedrock-server'),
+  port: 19132,
+  udpPorts: '',
+  maxPlayers: 10,
+  gameMode: 'survival',
+  difficulty: 'easy',
+  worldName: 'Bedrock level',
+  serverName: 'Dedicated Server',
+  onlineMode: true,
+  allowList: true,
+  viewDistance: 32,
+  licenseAcceptedAt: '2026-12-21T09:00:00.000Z',
+  createdAt: '2026-12-21T09:00:00.000Z',
+};
+
 const MANIFEST_RESULT: MetadataResult<VersionManifest> = {
   ok: true,
   value: {
@@ -172,6 +193,7 @@ interface TestHarness {
   sentEvents: Array<{ channel: string; payload: unknown }>;
   runtimeCalls: Array<{ action: string; id: string }>;
   installCalls: unknown[];
+  importCalls: unknown[];
   consoleHub: ConsoleHub;
   setDialogResult(result: { canceled: boolean; filePaths: string[] }): void;
   setSaveDialogResult(result: { canceled: boolean; filePath?: string }): void;
@@ -199,7 +221,12 @@ interface TestHarness {
   dataDir: string;
 }
 
-async function makeHarness(): Promise<TestHarness> {
+async function makeHarness(
+  options: {
+    nodePlatform?: string;
+    importBedrockFn?: NonNullable<IpcHandlerDeps['importBedrockFn']>;
+  } = {},
+): Promise<TestHarness> {
   const dir = await makeTempDir();
   const handlers = new Map<string, Handler>();
   const dialogCalls: DialogCall[] = [];
@@ -209,6 +236,7 @@ async function makeHarness(): Promise<TestHarness> {
   const sentEvents: Array<{ channel: string; payload: unknown }> = [];
   const runtimeCalls: Array<{ action: string; id: string }> = [];
   const installCalls: unknown[] = [];
+  const importCalls: unknown[] = [];
   const consoleHub = createConsoleHub({
     now: () => new Date(2026, 11, 18, 9, 5, 7),
     onLine: (line) => sentEvents.push({ channel: IPC_CHANNELS.serversConsoleLine, payload: line }),
@@ -393,13 +421,21 @@ async function makeHarness(): Promise<TestHarness> {
     getWindow: () => null as unknown as BrowserWindow | null,
     isAllowedFrameUrl: (url) => url === ALLOWED_URL || url.startsWith(`${ALLOWED_URL}#`),
     platform: PLATFORM,
+    nodePlatform: options.nodePlatform ?? process.platform,
     metadataClient,
     javaDetection,
-    installServerFn: async (options) => {
-      installCalls.push(options);
-      options.onProgress?.({ phase: 'metadata' });
-      options.onProgress?.({ phase: 'done' });
+    installServerFn: async (installOptions) => {
+      installCalls.push(installOptions);
+      installOptions.onProgress?.({ phase: 'metadata' });
+      installOptions.onProgress?.({ phase: 'done' });
       return installResult;
+    },
+    importBedrockFn: async (importOptions) => {
+      importCalls.push(importOptions);
+      if (options.importBedrockFn !== undefined) {
+        return options.importBedrockFn(importOptions);
+      }
+      return { ok: false, error: { code: 'io' } };
     },
   };
   registerIpcHandlers(deps);
@@ -438,6 +474,7 @@ async function makeHarness(): Promise<TestHarness> {
     sentEvents,
     runtimeCalls,
     installCalls,
+    importCalls,
     consoleHub,
     dataDir: dir,
     setDialogResult(result) {
@@ -726,6 +763,25 @@ describe('dialog:select-file handler', () => {
       expect.objectContaining({ title: 'Select Java executable', properties: ['openFile'] }),
     );
 
+    harness.setDialogResult({ canceled: false, filePaths: [path.join(harness.dataDir, 'bedrock.zip')] });
+    const zipResult = await harness.invoke(
+      IPC_CHANNELS.dialogSelectFile,
+      harness.makeEvent(),
+      'bedrockZip' satisfies FilePurpose,
+    );
+    expect(zipResult).toEqual({
+      ok: true,
+      canceled: false,
+      path: path.join(harness.dataDir, 'bedrock.zip'),
+    });
+    expect(harness.dialogCalls[1]?.options).toEqual(
+      expect.objectContaining({
+        title: 'Select Bedrock Dedicated Server ZIP',
+        properties: ['openFile'],
+        filters: [{ name: 'ZIP archives', extensions: ['zip'] }],
+      }),
+    );
+
     harness.setDialogResult({ canceled: false, filePaths: ['relative/java'] });
     expect(
       await harness.invoke(IPC_CHANNELS.dialogSelectFile, harness.makeEvent(), 'java'),
@@ -992,6 +1048,15 @@ async function addRealServer(harness: TestHarness): Promise<string> {
   const serverDir = path.join(harness.dataDir, `server-${String(serverCounter)}`);
   await mkdir(serverDir, { recursive: true });
   const added = await harness.serverStore.add({ ...RECORD, directory: serverDir });
+  expect(added.ok).toBe(true);
+  return serverDir;
+}
+
+async function addBedrockServer(harness: TestHarness): Promise<string> {
+  serverCounter += 1;
+  const serverDir = path.join(harness.dataDir, `bedrock-${String(serverCounter)}`);
+  await mkdir(serverDir, { recursive: true });
+  const added = await harness.serverStore.add({ ...BEDROCK_RECORD, directory: serverDir });
   expect(added.ok).toBe(true);
   return serverDir;
 }
@@ -1362,6 +1427,95 @@ describe('files handlers', () => {
   });
 });
 
+describe('bedrock handlers', () => {
+  it('reports platform availability only to trusted senders', async () => {
+    const linuxHarness = await makeHarness({ nodePlatform: 'linux' });
+    expect(
+      await linuxHarness.invoke(IPC_CHANNELS.bedrockAvailability, linuxHarness.makeEvent()),
+    ).toEqual({ ok: true, supported: false, reason: 'linux_p2' });
+    expect(
+      await linuxHarness.invoke(
+        IPC_CHANNELS.bedrockAvailability,
+        linuxHarness.makeEvent({ sender: linuxHarness.otherSender }),
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+    const macHarness = await makeHarness({ nodePlatform: 'darwin' });
+    expect(
+      await macHarness.invoke(IPC_CHANNELS.bedrockAvailability, macHarness.makeEvent()),
+    ).toEqual({ ok: true, supported: false, reason: 'macos_unsupported' });
+    const winHarness = await makeHarness({ nodePlatform: 'win32' });
+    expect(
+      await winHarness.invoke(IPC_CHANNELS.bedrockAvailability, winHarness.makeEvent()),
+    ).toEqual({ ok: true, supported: true });
+  });
+
+  it('enforces trust, request shape, platform, license and calls the importer on success', async () => {
+    const blocked = await makeHarness({ nodePlatform: 'linux' });
+    const baseRequest = {
+      config: {},
+      zipPath: '/tmp/bedrock.zip',
+      licenseAccepted: true,
+    };
+    expect(
+      await blocked.invoke(
+        IPC_CHANNELS.bedrockImport,
+        blocked.makeEvent({ sender: blocked.otherSender }),
+        baseRequest,
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+    expect(
+      await blocked.invoke(IPC_CHANNELS.bedrockImport, blocked.makeEvent(), baseRequest, 'extra'),
+    ).toMatchObject({ ok: false, error: { code: 'validation' } });
+    expect(
+      await blocked.invoke(IPC_CHANNELS.bedrockImport, blocked.makeEvent(), {
+        ...baseRequest,
+        unknown: true,
+      }),
+    ).toMatchObject({ ok: false, error: { code: 'validation' } });
+    expect(
+      await blocked.invoke(IPC_CHANNELS.bedrockImport, blocked.makeEvent(), {
+        config: {},
+        zipPath: '/tmp/bedrock.zip',
+      }),
+    ).toMatchObject({ ok: false, error: { code: 'validation' } });
+    expect(
+      await blocked.invoke(IPC_CHANNELS.bedrockImport, blocked.makeEvent(), baseRequest),
+    ).toEqual({ ok: false, error: { code: 'platform_unsupported' } });
+    expect(blocked.importCalls).toHaveLength(0);
+
+    const win = await makeHarness({
+      nodePlatform: 'win32',
+      importBedrockFn: async () => ({ ok: true, server: BEDROCK_RECORD, zipInfo: { sha256: 'a'.repeat(64), versionId: '1.26.71.1', entries: 4, uncompressedBytes: 100 } }),
+    });
+    expect(
+      await win.invoke(IPC_CHANNELS.bedrockImport, win.makeEvent(), {
+        ...baseRequest,
+        licenseAccepted: false,
+      }),
+    ).toEqual({ ok: false, error: { code: 'license_required' } });
+    expect(win.importCalls).toHaveLength(0);
+    const imported = await win.invoke(IPC_CHANNELS.bedrockImport, win.makeEvent(), {
+      ...baseRequest,
+      expectedSha256: 'a'.repeat(64),
+    });
+    expect(imported).toMatchObject({ ok: true, server: { id: OTHER_SERVER_ID, edition: 'bedrock' } });
+    expect(win.importCalls).toHaveLength(1);
+    expect(win.importCalls[0]).toMatchObject({
+      platform: PLATFORM,
+      licenseAccepted: true,
+      expectedSha256: 'a'.repeat(64),
+    });
+    expect(win.sentEvents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          channel: IPC_CHANNELS.activityChanged,
+          payload: [expect.objectContaining({ type: 'server_created', serverId: OTHER_SERVER_ID })],
+        }),
+      ]),
+    );
+  });
+});
+
 describe('config handlers', () => {
   it('reads and validates server.properties and blocks saving while active', async () => {
     const harness = await makeHarness();
@@ -1429,6 +1583,120 @@ describe('config handlers', () => {
         VALID_PROPERTY_FIELDS,
       ),
     ).toEqual({ ok: false, error: { code: 'forbidden' } });
+  });
+});
+
+describe('Bedrock config and file protection handlers', () => {
+  it('dispatches config get/save to Bedrock server.properties and validates fields', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addBedrockServer(harness);
+    await writeFile(
+      path.join(serverDir, 'server.properties'),
+      [
+        'server-name=Dedicated Server',
+        'gamemode=survival',
+        'difficulty=easy',
+        'max-players=10',
+        'online-mode=true',
+        'allow-list=true',
+        'server-port=191',
+        '# server-udp-ports=',
+        'server-portv6=19133',
+        'level-name=Bedrock level',
+        'view-distance=32',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    const read = await harness.invoke(IPC_CHANNELS.configGet, harness.makeEvent(), OTHER_SERVER_ID);
+    expect(read).toMatchObject({
+      ok: true,
+      fields: expect.objectContaining({
+        port: '191',
+        portV6: '19133',
+        worldName: 'Bedrock level',
+        serverName: 'Dedicated Server',
+      }),
+      hasStructuralErrors: false,
+      warnings: [expect.objectContaining({ code: 'port_below_1024', key: 'server-port' })],
+    });
+    const fields = {
+      serverName: 'Updated Bedrock',
+      gameMode: 'creative',
+      difficulty: 'normal',
+      maxPlayers: '20',
+      onlineMode: 'false',
+      allowList: 'false',
+      port: '19140',
+      udpPorts: '19140-19150',
+      portV6: '19133',
+      worldName: 'Bedrock level',
+      viewDistance: '24',
+    };
+    expect(
+      await harness.invoke(IPC_CHANNELS.configSave, harness.makeEvent(), OTHER_SERVER_ID, fields),
+    ).toEqual({ ok: true });
+    const disk = await readFile(path.join(serverDir, 'server.properties'), 'utf8');
+    expect(disk).toContain('server-port=19140');
+    expect(disk).toContain('server-udp-ports=19140-19150');
+    expect(disk).toContain('server-portv6=19133');
+    expect(disk).toContain('server-name=Updated Bedrock');
+    expect(
+      await harness.invoke(IPC_CHANNELS.configSave, harness.makeEvent(), OTHER_SERVER_ID, {
+        ...fields,
+        port: '0',
+      }),
+    ).toEqual({ ok: false, error: { code: 'invalid_fields' } });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.configSave,
+        harness.makeEvent({ sender: harness.otherSender }),
+        OTHER_SERVER_ID,
+        fields,
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+  });
+
+  it('protects bedrock_server.exe and server.properties while allowing JSON edits', async () => {
+    const harness = await makeHarness();
+    const serverDir = await addRealServer(harness);
+    await writeFile(path.join(serverDir, 'bedrock_server.exe'), 'fixture', 'utf8');
+    await writeFile(path.join(serverDir, 'allowlist.json'), '[]\n', 'utf8');
+    await writeFile(path.join(serverDir, 'permissions.json'), '{}\n', 'utf8');
+    const listing = await harness.invoke(IPC_CHANNELS.filesList, harness.makeEvent(), SERVER_ID, '');
+    expect(listing).toMatchObject({
+      ok: true,
+      entries: expect.arrayContaining([
+        expect.objectContaining({ name: 'bedrock_server.exe', protected: true }),
+        expect.objectContaining({ name: 'allowlist.json', editable: true, protected: false }),
+        expect.objectContaining({ name: 'permissions.json', editable: true, protected: false }),
+      ]),
+    });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesRead, harness.makeEvent(), SERVER_ID, 'bedrock_server.exe'),
+    ).toEqual({ ok: false, error: { code: 'protected_file' } });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.filesDelete,
+        harness.makeEvent(),
+        SERVER_ID,
+        'bedrock_server.exe',
+        true,
+      ),
+    ).toEqual({ ok: false, error: { code: 'protected_file' } });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.filesSave,
+        harness.makeEvent(),
+        SERVER_ID,
+        'allowlist.json',
+        '[{"name":"Player"}]\n',
+      ),
+    ).toEqual({ ok: true });
+    expect(
+      await harness.invoke(IPC_CHANNELS.filesSave, harness.makeEvent(), SERVER_ID, 'permissions.json', '{}\n'),
+    ).toEqual({ ok: true });
+    expect(await readFile(path.join(serverDir, 'bedrock_server.exe'), 'utf8')).toBe('fixture');
   });
 });
 

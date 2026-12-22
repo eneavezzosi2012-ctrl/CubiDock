@@ -15,7 +15,12 @@ export const MAX_EDITABLE_FILE_BYTES = 256 * 1024;
 export const MAX_LIST_ENTRIES = 2000;
 export const MAX_RELATIVE_PATH_LENGTH = 1024;
 
-export const PROTECTED_FILE_NAMES = ['server.jar', 'eula.txt', 'server.properties'] as const;
+export const PROTECTED_FILE_NAMES = [
+  'server.jar',
+  'eula.txt',
+  'server.properties',
+  'bedrock_server.exe',
+] as const;
 export const PROTECTED_DIRECTORY_NAMES = ['backups'] as const;
 
 export type FileManagerErrorCode =
