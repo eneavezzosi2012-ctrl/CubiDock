@@ -39,6 +39,8 @@
 - [x] Step 14: `RISKS.md` finalized with M10 residual/release-status section: §9 gaps, unsigned/Smart App Control high risk with honest mitigation, signing option price/freshness note, Windows verification gaps, update check pre-release behavior, dev/build-only advisories, docs-only scope, Security reporting setting confirmation pending; next review moved to before any signed/stable release.
 - [x] Step 15: Cross-document consistency checks passed (links, disclaimer verbatim, repo URL, no emails, no unqualified production-ready claim, 39/39 IPC, preload clean, zero `shell: true`, docs-only diff gate) and full local baseline + E2E run; M10 Final Report below; committed on `milestone/m10-docs-release`; STOPPED for owner verification and independent review (no push, no merge, no tag, no release).
 
+**Independent-review polish (2026-12-24, docs-only commit on `milestone/m10-docs-release`):** 5 non-blocking review fixes applied — stale M7 CI wording in `docs/ARCHITECTURE.md`, removed wrong R-035 reference in `RISKS.md` (relabeled process), M8/M9 merged-on-`main` wording in `COMPATIBILITY.md`/`RISKS.md`, notices heading "every packaged build", and `npm run build` order in `CONTRIBUTING.md`; no code, tests, scripts, package files, workflows or LICENSE touched.
+
 ### M10 Final Report (2026-12-24)
 
 #### 1. Features and status labels (documentation deliverables)

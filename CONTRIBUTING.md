@@ -32,8 +32,8 @@ npm run lint
 npm run typecheck
 npm test                  # Vitest unit tests
 npm run test:integration  # Vitest integration tests (real files/processes/network where applicable)
-npm run test:e2e          # Playwright Electron E2E (build first; use xvfb-run on headless Linux)
 npm run build
+npm run test:e2e          # Playwright Electron E2E (build first; use xvfb-run on headless Linux)
 node scripts/verify-package.mjs --source
 node scripts/package-windows.mjs --check
 ```

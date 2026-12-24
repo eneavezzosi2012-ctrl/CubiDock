@@ -57,7 +57,7 @@ These components are included in, or bundled into, the distributed CubiDock appl
 | `scheduler` | 0.28.0 | MIT | Transitive dependency of `react-dom` (bundled) | Include MIT notice |
 | `electron` | 45.7.0 | MIT | Desktop runtime shell (packaged by electron-builder) | Include Electron MIT license AND the bundled Chromium/third-party notices |
 
-### Electron bundled notices (must ship with M7 packages)
+### Electron bundled notices (must ship with every packaged build)
 
 `node_modules/electron/dist/LICENSES.chromium.html` (5,608,861 bytes, SHA-256
 `c53638bf45845d195cc3db2c21163eb4b515e7c8e4dd2d3637881d4be235f1b8` on 2026-12-24)
