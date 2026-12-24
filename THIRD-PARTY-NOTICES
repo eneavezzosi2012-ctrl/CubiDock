@@ -298,3 +298,14 @@ sanitize-filename@1.6.5
   forbidden Minecraft server files/JARs. Packaged Windows notice and Chromium file
   verification (`--win-unpacked`) is **NOT VERIFIED** on this Linux host without a
   Windows NSIS build.
+- M9 re-audit (2026-12-24): no dependency was added or changed;
+  `package.json` and `package-lock.json` are unchanged since M7. Lock inventory
+  remains 430 entries (3 runtime + 427 dev). `npm audit --omit=dev --json` exits 0
+  with **0 runtime vulnerabilities**; `npm audit --json` exits 1 with **8
+  dev/build-only findings (1 High, 7 Moderate)** in `tar`, `minimatch`, `semver`
+  and dependent `electron-builder` chain packages; no `npm audit fix` or
+  overrides were run. See `RISKS.md` R-024 and `docs/SECURITY_AUDIT_M9.md`.
+- M9 features add no third-party code: the Playit.gg agent is downloaded by the
+  user from official sources and is not bundled or redistributed (Playit Terms
+  §3.4); the update check reads public GitHub Releases API metadata only; Playit
+  guides and Terms are opened as links in the user's browser.
