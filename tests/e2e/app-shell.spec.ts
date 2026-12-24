@@ -74,14 +74,19 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
     await expect(backupsLink).toHaveAttribute('aria-current', 'page');
     await expect(window.getByText('not available yet', { exact: false })).toHaveCount(0);
 
-    // Networking is still an honest placeholder with no controls.
+    // Networking is a real page now. On Linux it shows the guided Playit setup
+    // explanation with allowlisted official links and no managed start controls.
     const networkingLink = nav.getByRole('link', { name: 'Networking', exact: true });
     await networkingLink.click();
     await expect.poll(() => window.url()).toContain('#/networking');
     await expect(window.getByRole('heading', { level: 1, name: 'Networking' })).toBeVisible();
-    await expect(window.getByText('not available yet', { exact: false })).toBeVisible();
     await expect(networkingLink).toHaveAttribute('aria-current', 'page');
-    expect(await main.locator('button, input, select, textarea, a').count()).toBe(0);
+    await expect(window.getByTestId('networking-no-admin-note')).toBeVisible();
+    await expect(window.getByTestId('networking-agent')).toContainText('Guided setup');
+    await expect(window.getByTestId('networking-start')).toHaveCount(0);
+    await expect(window.getByTestId('networking-link-playitTunnels')).toBeVisible();
+    await expect(window.getByTestId('networking-link-playitBedrockGuide')).toBeVisible();
+    await expect(window.getByText('not available yet', { exact: false })).toHaveCount(0);
 
     // Create Server route shows the real wizard (step 1: Edition).
     const createLink = nav.getByRole('link', { name: 'Create Server', exact: true });
@@ -115,6 +120,10 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
     await expect(window.getByRole('heading', { level: 1, name: 'About CubiDock' })).toBeVisible();
     await expect(window.getByText(`Version ${packageJson.version}`, { exact: true })).toBeVisible();
     await expect(window.getByText(REQUIRED_DISCLAIMER, { exact: true })).toBeVisible();
+    await expect(window.getByTestId('update-panel')).toBeVisible();
+    await expect(window.getByTestId('update-check')).toBeEnabled();
+    // Manual check only: no result is present before the user clicks.
+    await expect(window.getByTestId('update-result')).toHaveCount(0);
 
     // Unknown hash falls back to Dashboard.
     await window.evaluate(() => {
@@ -144,6 +153,8 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
         backupsKeys: Object.keys(probe.cubidock?.backups ?? {}).sort(),
         monitoringKeys: Object.keys(probe.cubidock?.monitoring ?? {}).sort(),
         activityKeys: Object.keys(probe.cubidock?.activity ?? {}).sort(),
+        networkingKeys: Object.keys(probe.cubidock?.networking ?? {}).sort(),
+        updateKeys: Object.keys(probe.cubidock?.update ?? {}).sort(),
         csp: meta?.getAttribute('content') ?? '',
         lang: document.documentElement.lang,
         theme: document.documentElement.dataset.theme ?? '',
@@ -161,8 +172,10 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
       'java',
       'links',
       'monitoring',
+      'networking',
       'servers',
       'settings',
+      'update',
       'versions',
     ]);
     expect(security.settingsKeys).toEqual(['get', 'update']);
@@ -190,6 +203,16 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
     expect(security.backupsKeys).toEqual(['create', 'delete', 'list', 'restore']);
     expect(security.monitoringKeys).toEqual(['get', 'onSnapshot']);
     expect(security.activityKeys).toEqual(['list', 'onChanged']);
+    expect(security.networkingKeys).toEqual([
+      'configureBinary',
+      'connectionInfo',
+      'onStatusChanged',
+      'openLogin',
+      'start',
+      'status',
+      'stop',
+    ]);
+    expect(security.updateKeys).toEqual(['check', 'openRelease']);
     expect(security.csp).toBe(STRICT_CSP);
     expect(security.lang).toBe('en');
     expect(security.theme).toBe('light');

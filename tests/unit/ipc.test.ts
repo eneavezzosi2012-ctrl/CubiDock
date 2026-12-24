@@ -10,6 +10,13 @@ import {
   type MetadataClientLike,
 } from '../../src/main/ipc';
 import { createSettingsStore } from '../../src/modules/configuration/settings-store';
+import type { NetworkingManager } from '../../src/modules/networking/provider';
+import type { UpdateFetchResponseLike } from '../../src/modules/update-checking/release-check';
+import {
+  createUpdateService,
+  type UpdateService,
+} from '../../src/modules/update-checking/update-service';
+import type { NetworkingStatusSnapshot } from '../../src/shared/networking';
 import { createConsoleHub, type ConsoleHub } from '../../src/modules/logging/console-hub';
 import type { ServerRuntime } from '../../src/modules/server-management/lifecycle';
 import type {
@@ -225,6 +232,8 @@ async function makeHarness(
   options: {
     nodePlatform?: string;
     importBedrockFn?: NonNullable<IpcHandlerDeps['importBedrockFn']>;
+    networking?: NetworkingManager;
+    updateService?: UpdateService;
   } = {},
 ): Promise<TestHarness> {
   const dir = await makeTempDir();
@@ -437,6 +446,8 @@ async function makeHarness(
       }
       return { ok: false, error: { code: 'io' } };
     },
+    ...(options.networking !== undefined ? { networking: options.networking } : {}),
+    ...(options.updateService !== undefined ? { updateService: options.updateService } : {}),
   };
   registerIpcHandlers(deps);
 
@@ -557,6 +568,7 @@ describe('IPC registration', () => {
       IPC_CHANNELS.serversConsoleLine,
       IPC_CHANNELS.monitoringSnapshot,
       IPC_CHANNELS.activityChanged,
+      IPC_CHANNELS.networkingStatusChanged,
     ];
     const expected = Object.values(IPC_CHANNELS)
       .filter((channel) => !eventChannels.includes(channel))
@@ -2002,5 +2014,300 @@ describe('monitoring and activity handlers', () => {
     ]);
     expect(events[0]?.serverName).toBe('My Server');
     expect(events[2]?.detail).toBe('26.4.1');
+  });
+});
+
+const TEST_PLAYIT_BINARY_PATH =
+  PLATFORM === 'win32'
+    ? 'C:\\Users\\user\\Downloads\\playitd-windows-x86_64-signed.exe'
+    : '/opt/playit/playitd-windows-x86_64-signed.exe';
+
+const NETWORKING_SNAPSHOT: NetworkingStatusSnapshot = {
+  providerId: 'playit',
+  managedSupported: true,
+  configured: false,
+  binaryPath: null,
+  binarySha256: null,
+  expectedSha256: null,
+  phase: 'unconfigured',
+  daemonVersion: null,
+  loginLink: null,
+  tunnels: [],
+  pendingTunnels: [],
+  stats: null,
+  errorCode: null,
+};
+
+function makeFakeNetworking(): {
+  manager: NetworkingManager;
+  calls: Array<Record<string, unknown>>;
+  setStatus(next: NetworkingStatusSnapshot): void;
+} {
+  const calls: Array<Record<string, unknown>> = [];
+  let status: NetworkingStatusSnapshot = NETWORKING_SNAPSHOT;
+  const manager: NetworkingManager = {
+    getStatus: async (providerId) => {
+      calls.push({ method: 'getStatus', providerId });
+      return { ok: true, status };
+    },
+    start: async (providerId) => {
+      calls.push({ method: 'start', providerId });
+      return { ok: true, status };
+    },
+    stop: async (providerId) => {
+      calls.push({ method: 'stop', providerId });
+      return { ok: true, status };
+    },
+    getConnectionInfo: async (providerId) => {
+      calls.push({ method: 'getConnectionInfo', providerId });
+      return { ok: true, info: { tunnels: [], pendingTunnels: [], stats: null } };
+    },
+    configureBinary: async (providerId, binaryPath, expectedSha256) => {
+      calls.push({ method: 'configureBinary', providerId, binaryPath, expectedSha256 });
+      return { ok: true, status };
+    },
+    shutdownAll: async () => undefined,
+  };
+  return {
+    manager,
+    calls,
+    setStatus(next: NetworkingStatusSnapshot) {
+      status = next;
+    },
+  };
+}
+
+describe('networking and update handlers', () => {
+  it('rejects untrusted senders on all networking and update handlers', async () => {
+    const harness = await makeHarness();
+    const event = harness.makeEvent({ sender: harness.otherSender });
+    const calls: Array<[string, unknown[]]> = [
+      [IPC_CHANNELS.networkingStatus, ['playit']],
+      [IPC_CHANNELS.networkingStart, ['playit']],
+      [IPC_CHANNELS.networkingStop, ['playit']],
+      [IPC_CHANNELS.networkingConnectionInfo, ['playit']],
+      [IPC_CHANNELS.networkingOpenLogin, ['playit']],
+      [
+        IPC_CHANNELS.networkingConfigureBinary,
+        [{ providerId: 'playit', binaryPath: TEST_PLAYIT_BINARY_PATH }],
+      ],
+      [IPC_CHANNELS.updateCheck, []],
+      [IPC_CHANNELS.updateOpenRelease, ['v0.2.0']],
+    ];
+    for (const [channel, args] of calls) {
+      expect(await harness.invoke(channel, event, ...args), channel).toEqual({
+        ok: false,
+        error: { code: 'forbidden' },
+      });
+    }
+    expect(harness.shellCalls).toHaveLength(0);
+  });
+
+  it('validates networking and update requests strictly', async () => {
+    const fake = makeFakeNetworking();
+    const harness = await makeHarness({ networking: fake.manager });
+    const event = harness.makeEvent();
+    expect(await harness.invoke(IPC_CHANNELS.networkingStatus, event)).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(await harness.invoke(IPC_CHANNELS.networkingStatus, event, 'other')).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(await harness.invoke(IPC_CHANNELS.networkingStatus, event, 'playit', 'extra')).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(await harness.invoke(IPC_CHANNELS.networkingStart, event, 42)).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(await harness.invoke(IPC_CHANNELS.networkingStop, event)).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(await harness.invoke(IPC_CHANNELS.networkingConnectionInfo, event, 'nope')).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(await harness.invoke(IPC_CHANNELS.networkingOpenLogin, event, 'nope')).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    const badConfigs: unknown[] = [
+      null,
+      'x',
+      [],
+      {},
+      { providerId: 'playit' },
+      { providerId: 'other', binaryPath: TEST_PLAYIT_BINARY_PATH },
+      { providerId: 'playit', binaryPath: TEST_PLAYIT_BINARY_PATH, extra: true },
+      { providerId: 'playit', binaryPath: 'relative/playitd.exe' },
+      { providerId: 'playit', binaryPath: TEST_PLAYIT_BINARY_PATH, expectedSha256: 'zz' },
+      { providerId: 'playit', binaryPath: TEST_PLAYIT_BINARY_PATH, expectedSha256: 42 },
+    ];
+    for (const payload of badConfigs) {
+      expect(
+        await harness.invoke(IPC_CHANNELS.networkingConfigureBinary, event, payload),
+        JSON.stringify(payload),
+      ).toEqual({ ok: false, error: { code: 'validation' } });
+    }
+    expect(await harness.invoke(IPC_CHANNELS.updateCheck, event, 'extra')).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(await harness.invoke(IPC_CHANNELS.updateOpenRelease, event)).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(await harness.invoke(IPC_CHANNELS.updateOpenRelease, event, 42)).toEqual({
+      ok: false,
+      error: { code: 'validation' },
+    });
+    expect(fake.calls).toHaveLength(0);
+    expect(harness.shellCalls).toHaveLength(0);
+  });
+
+  it('forwards networking actions and validates login links before opening', async () => {
+    const fake = makeFakeNetworking();
+    const configured: NetworkingStatusSnapshot = {
+      ...NETWORKING_SNAPSHOT,
+      configured: true,
+      binaryPath: TEST_PLAYIT_BINARY_PATH,
+      binarySha256: 'a'.repeat(64),
+      phase: 'stopped',
+    };
+    const waitingWithLogin: NetworkingStatusSnapshot = {
+      ...configured,
+      phase: 'waiting_for_login',
+      loginLink: 'https://playit.gg/account/login/device-code-123',
+    };
+    fake.setStatus(configured);
+    const harness = await makeHarness({ networking: fake.manager });
+    const event = harness.makeEvent();
+    const configuredResult = await harness.invoke(IPC_CHANNELS.networkingConfigureBinary, event, {
+      providerId: 'playit',
+      binaryPath: TEST_PLAYIT_BINARY_PATH,
+      expectedSha256: 'B'.repeat(64),
+    });
+    expect(configuredResult).toEqual({ ok: true, status: configured });
+    expect(fake.calls).toContainEqual({
+      method: 'configureBinary',
+      providerId: 'playit',
+      binaryPath: TEST_PLAYIT_BINARY_PATH,
+      expectedSha256: 'b'.repeat(64),
+    });
+    expect(await harness.invoke(IPC_CHANNELS.networkingStatus, event, 'playit')).toEqual({
+      ok: true,
+      status: configured,
+    });
+    expect(await harness.invoke(IPC_CHANNELS.networkingStart, event, 'playit')).toEqual({
+      ok: true,
+      status: configured,
+    });
+    expect(await harness.invoke(IPC_CHANNELS.networkingStop, event, 'playit')).toEqual({
+      ok: true,
+      status: configured,
+    });
+    expect(await harness.invoke(IPC_CHANNELS.networkingConnectionInfo, event, 'playit')).toEqual({
+      ok: true,
+      info: { tunnels: [], pendingTunnels: [], stats: null },
+    });
+
+    fake.setStatus(waitingWithLogin);
+    expect(await harness.invoke(IPC_CHANNELS.networkingOpenLogin, event, 'playit')).toEqual({
+      ok: true,
+    });
+    expect(harness.shellCalls).toEqual(['https://playit.gg/account/login/device-code-123']);
+
+    const badLinks: Array<string | null> = [
+      null,
+      'http://playit.gg/account/login/x',
+      'https://evil.example/login',
+      'https://user:pass@playit.gg/login',
+      'https://playit.gg:444/login',
+      'javascript:alert(1)',
+    ];
+    for (const link of badLinks) {
+      fake.setStatus({ ...waitingWithLogin, loginLink: link });
+      expect(
+        await harness.invoke(IPC_CHANNELS.networkingOpenLogin, event, 'playit'),
+        String(link),
+      ).toEqual({ ok: false, error: { code: 'not_available' } });
+    }
+    expect(harness.shellCalls).toHaveLength(1);
+  });
+
+  it('checks releases and opens only the last fetched release tag', async () => {
+    const body = JSON.stringify([
+      {
+        tag_name: 'v0.2.0',
+        draft: false,
+        prerelease: false,
+        name: 'CubiDock 0.2.0',
+        published_at: '2026-12-20T10:00:00Z',
+        html_url: 'https://evil.example/release',
+      },
+    ]);
+    const updateService = createUpdateService({
+      installedVersion: '0.1.0',
+      fetchFn: async (): Promise<UpdateFetchResponseLike> => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        arrayBuffer: async () =>
+          new TextEncoder().encode(body).buffer.slice(0) as ArrayBuffer,
+      }),
+    });
+    const harness = await makeHarness({ updateService });
+    const event = harness.makeEvent();
+    expect(await harness.invoke(IPC_CHANNELS.updateCheck, event)).toEqual({
+      ok: true,
+      installedVersion: '0.1.0',
+      status: 'update_available',
+      release: {
+        tag: 'v0.2.0',
+        version: '0.2.0',
+        name: 'CubiDock 0.2.0',
+        publishedAt: '2026-12-20T10:00:00Z',
+      },
+    });
+    expect(await harness.invoke(IPC_CHANNELS.updateOpenRelease, event, 'v0.3.0')).toEqual({
+      ok: false,
+      error: { code: 'forbidden' },
+    });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.updateOpenRelease,
+        event,
+        'https://github.com/eneavezzosi2012-ctrl/CubiDock/releases/tag/v0.2.0',
+      ),
+    ).toEqual({ ok: false, error: { code: 'validation' } });
+    expect(harness.shellCalls).toHaveLength(0);
+    expect(await harness.invoke(IPC_CHANNELS.updateOpenRelease, event, 'v0.2.0')).toEqual({
+      ok: true,
+    });
+    expect(harness.shellCalls).toEqual([
+      'https://github.com/eneavezzosi2012-ctrl/CubiDock/releases/tag/v0.2.0',
+    ]);
+    harness.setShellError(new Error('failed to open'));
+    expect(await harness.invoke(IPC_CHANNELS.updateOpenRelease, event, 'v0.2.0')).toEqual({
+      ok: false,
+      error: { code: 'failed' },
+    });
+    expect(harness.shellCalls).toHaveLength(1);
+  });
+
+  it('rejects release URLs outside the allowlist even from the update service', async () => {
+    const updateService: UpdateService = {
+      check: async () => ({ ok: true, installedVersion: '0.1.0', status: 'no_releases' }),
+      openRelease: () => ({ ok: true, url: 'https://evil.example/release' }),
+    };
+    const harness = await makeHarness({ updateService });
+    expect(
+      await harness.invoke(IPC_CHANNELS.updateOpenRelease, harness.makeEvent(), 'v1.0.0'),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+    expect(harness.shellCalls).toHaveLength(0);
   });
 });

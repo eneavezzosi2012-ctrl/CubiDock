@@ -13,6 +13,30 @@ describe('external link allowlist', () => {
     expect(resolveExternalLink('bedrockDownload')).toBe(OFFICIAL_LINKS.bedrockDownload);
     expect(resolveExternalLink('bedrockEula')).toBe(OFFICIAL_LINKS.bedrockEula);
     expect(resolveExternalLink('bedrockPrivacy')).toBe(OFFICIAL_LINKS.bedrockPrivacy);
+    expect(resolveExternalLink('cubidockReleases')).toBe(OFFICIAL_LINKS.cubidockReleases);
+    expect(resolveExternalLink('playitTunnels')).toBe(OFFICIAL_LINKS.playitTunnels);
+    expect(resolveExternalLink('playitDownload')).toBe(OFFICIAL_LINKS.playitDownload);
+    expect(resolveExternalLink('playitJavaGuide')).toBe(OFFICIAL_LINKS.playitJavaGuide);
+    expect(resolveExternalLink('playitBedrockGuide')).toBe(OFFICIAL_LINKS.playitBedrockGuide);
+    expect(resolveExternalLink('playitTerms')).toBe(OFFICIAL_LINKS.playitTerms);
+  });
+
+  it('keeps the M9 official links on their expected HTTPS hosts', () => {
+    const expectedHosts: Record<string, string> = {
+      cubidockReleases: 'github.com',
+      playitTunnels: 'playit.gg',
+      playitDownload: 'playit.gg',
+      playitJavaGuide: 'playit.gg',
+      playitBedrockGuide: 'playit.gg',
+      playitTerms: 'playit.gg',
+    };
+    for (const [linkId, host] of Object.entries(expectedHosts)) {
+      const url = resolveExternalLink(linkId);
+      expect(url, linkId).not.toBeNull();
+      const parsed = new URL(url as string);
+      expect(parsed.protocol).toBe('https:');
+      expect(parsed.hostname).toBe(host);
+    }
   });
 
   it('rejects other URLs, schemes and spoofed hosts', () => {

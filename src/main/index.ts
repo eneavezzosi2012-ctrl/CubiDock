@@ -3,6 +3,10 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { createSettingsStore, type SettingsStore } from '../modules/configuration/settings-store';
 import { createActivityLog, type ActivityLog } from '../modules/logging/activity-log';
 import { createConsoleHub } from '../modules/logging/console-hub';
+import { createNetworkingManager } from '../modules/networking/manager';
+import { createPlayitProvider } from '../modules/networking/playit-provider';
+import type { NetworkingManager } from '../modules/networking/provider';
+import { createUpdateService } from '../modules/update-checking/update-service';
 import { createServerRuntime, type ServerRuntime } from '../modules/server-management/lifecycle';
 import { createServerStore, type ServerStore } from '../modules/server-management/server-store';
 import { createMonitoringCollector } from '../modules/system-monitoring/monitoring-collector';
@@ -12,7 +16,7 @@ import {
   type MonitoringPoller,
 } from '../modules/system-monitoring/monitoring-poller';
 import type { ActivityEventType } from '../shared/activity';
-import { APP_NAME } from '../shared/app-info';
+import { APP_NAME, APP_VERSION } from '../shared/app-info';
 import { IPC_CHANNELS } from '../shared/ipc';
 import type { ServerRuntimeSnapshot, ServerStatus } from '../shared/server-runtime';
 import type { PathPlatform } from '../shared/settings';
@@ -35,6 +39,7 @@ let serverStore: ServerStore | null = null;
 let serverRuntime: ServerRuntime | null = null;
 let activityLog: ActivityLog | null = null;
 let monitoringPoller: MonitoringPoller | null = null;
+let networkingManager: NetworkingManager | null = null;
 const previousStatuses = new Map<string, ServerStatus>();
 
 async function recordStatusActivity(
@@ -242,6 +247,21 @@ void app.whenReady().then(async () => {
     },
   });
 
+  networkingManager = createNetworkingManager([
+    createPlayitProvider({
+      baseDirectory: path.join(app.getPath('userData'), 'networking', 'playit'),
+      platform,
+      managedSupported: process.platform === 'win32',
+      onStatusChange: (snapshot) => {
+        const contents = mainWindow?.webContents;
+        if (contents !== undefined && !contents.isDestroyed()) {
+          contents.send(IPC_CHANNELS.networkingStatusChanged, snapshot);
+        }
+      },
+    }),
+  ]);
+  const updateService = createUpdateService({ installedVersion: APP_VERSION });
+
   registerIpcHandlers({
     ipcMain,
     dialog,
@@ -252,6 +272,8 @@ void app.whenReady().then(async () => {
     consoleHub: hub,
     activityLog,
     monitoringPoller,
+    networking: networkingManager,
+    updateService,
     userDataDirectory: app.getPath('userData'),
     onServerDeleted: (serverId) => {
       previousStatuses.delete(serverId);
@@ -284,6 +306,7 @@ app.on('before-quit', (event) => {
   void (async () => {
     try {
       await runtime?.shutdownAll();
+      await networkingManager?.shutdownAll();
     } catch {
       // Keep quitting even if a stop fails.
     } finally {

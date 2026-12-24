@@ -214,10 +214,59 @@ or bundle the ZIP or `bedrock_server.exe`.
       owner verification. Until then Windows Bedrock execution/UI stays
       **NOT VERIFIED**.
 
+## G. M9 networking (Playit.gg) and update check on Windows 10/11 x64 — NOT VERIFIED
+
+These checks require a real Windows 10/11 x64 machine, a Playit.gg account and
+network access. None of them have been executed yet; Linux automated tests use
+a real fake daemon child process speaking IPC v3 and the real GitHub Releases
+API, not the real Playit daemon.
+
+- [ ] Open Networking. Confirm the no-admin note, the official links (Playit
+      tunnel dashboard, download, Java guide, Bedrock guide, Terms), the Java
+      TCP explanation and the Bedrock NetherNet/WaterdogPE explanation are
+      shown; confirm CubiDock makes no router/firewall change and shows no
+      elevation prompt.
+- [ ] Download `playitd-windows-x86_64-signed.exe` yourself from the official
+      Playit source (CubiDock never bundles or downloads it). Optionally paste
+      the official release SHA-256 into the expected field.
+- [ ] Use "Select Playit daemon executable…" and pick the downloaded file.
+      Confirm the recorded SHA-256 matches `Get-FileHash -Algorithm SHA256`.
+      Then select a symlink/reparse point or replace the file with a modified
+      copy and confirm CubiDock refuses it (`binary_not_regular` or
+      `binary_hash_mismatch`) and does not start it.
+- [ ] Start the agent. Confirm no elevation prompt, status moves to "Waiting for
+      Playit login", and "Open Playit login link" opens the browser at a
+      `https://playit.gg/...` address. Daemon failures must show honest error
+      text, never raw logs or `playit.toml` contents.
+- [ ] Complete the Playit login in the browser. Confirm status becomes Running,
+      tunnels/pending tunnels and traffic stats appear, and the tunnel address
+      works for a Minecraft Java client (TCP). Simulate disconnection (stop the
+      daemon or cut network) and confirm disconnect/error detection is shown.
+- [ ] Stop the agent; confirm `playitd` exits and no leftover
+      `playitd-windows-x86_64-signed.exe` process remains in Task Manager.
+      Start again, then quit CubiDock and confirm the daemon process stops (no
+      leftover process).
+- [ ] Confirm `%APPDATA%\CubiDock\networking\playit\` contains `playit.toml`,
+      `playitd.log` and `binary.json`; confirm the UI and logs never display
+      `playit.toml` contents or raw daemon log lines.
+- [ ] If Windows Firewall shows a prompt (if any), confirm it is shown by
+      Windows itself and CubiDock makes no silent firewall changes.
+- [ ] About page: click "Check for updates". Confirm the installed version is
+      shown and the result is honest (currently no published releases → "No
+      stable release has been published yet"); confirm no download or install
+      occurs. If a release exists, confirm "Open release page" opens the
+      official GitHub release page for exactly that tag.
+- [ ] Record exact Windows edition/build, tester, date, Playit agent version
+      and SHA-256, and every pass/fail in `STATUS.md` §M9 owner verification.
+      Until then M9 Windows behavior and real Playit daemon runs stay **NOT
+      VERIFIED**.
+
 ## Recorded results
 
-No clean Windows 10/11 execution of section F has been performed yet. All M8
-Bedrock Windows items above are **NOT VERIFIED**. Reason: **M8 local-only run on
-Linux host without Wine/Windows; no push; Windows `bedrock_server.exe` and
-Windows UI not executed**. Earlier P0 verification results are recorded in
-`STATUS.md` ("P0 Windows and CI verification", 2026-12-20).
+No clean Windows 10/11 execution of section F (M8 Bedrock) or section G (M9
+networking/update check) has been performed yet. All M8 Bedrock and M9 Windows
+items above are **NOT VERIFIED**. Reason: **M8/M9 local-only development on a
+Linux host without Wine/Windows; no push; Windows `bedrock_server.exe`, Windows
+UI, and the real Windows Playit daemon not executed**. Earlier P0 verification
+results are recorded in `STATUS.md` ("P0 Windows and CI verification",
+2026-12-20).

@@ -5,7 +5,7 @@ import { AboutPage } from './pages/AboutPage';
 import { BackupsPage } from './pages/BackupsPage';
 import { CreateServerPage } from './pages/CreateServerPage';
 import { DashboardPage } from './pages/DashboardPage';
-import { NotAvailablePage } from './pages/NotAvailablePage';
+import { NetworkingPage } from './pages/NetworkingPage';
 import { PartnersPage } from './pages/PartnersPage';
 import { ServerDetailPage } from './pages/ServerDetailPage';
 import { ServersPage } from './pages/ServersPage';
@@ -28,12 +28,7 @@ function renderPage(
     case 'backups':
       return <BackupsPage />;
     case 'networking':
-      return (
-        <NotAvailablePage
-          titleKey="pages.networking.title"
-          messageKey="pages.networking.notAvailable"
-        />
-      );
+      return <NetworkingPage />;
     case 'settings':
       return <SettingsPage initialLoad={initialSettings} />;
     case 'partners':

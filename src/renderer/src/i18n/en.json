@@ -31,8 +31,7 @@
       "notAvailable": "Backups are not available yet. Creating, restoring and checking backups will come in a later milestone."
     },
     "networking": {
-      "title": "Networking",
-      "notAvailable": "Networking is not available yet. Tunnel providers will come in a later milestone."
+      "title": "Networking"
     },
     "partners": {
       "title": "Partners",
@@ -42,6 +41,129 @@
       "title": "About CubiDock",
       "version": "Version {version}",
       "disclaimer": "CubiDock is an independent project. It is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft."
+    }
+  },
+  "networking": {
+    "loading": "Loading networking status...",
+    "loadError": "Could not load networking status.",
+    "retry": "Retry",
+    "intro": "Share a Minecraft server with friends over the internet through Playit.gg tunnels. CubiDock uses the official Playit program and keeps your network settings under your control.",
+    "noAdminNote": "CubiDock never changes router or firewall settings and never requests administrator rights.",
+    "links": {
+      "tunnels": "Playit tunnel dashboard",
+      "download": "Download Playit for Windows",
+      "javaGuide": "Playit Java server guide",
+      "bedrockGuide": "Playit Bedrock guide",
+      "terms": "Playit Terms of Service"
+    },
+    "connection": {
+      "title": "Connection guide",
+      "account": "You need a Playit.gg account and a tunnel for each server. Create and manage tunnels on the Playit website.",
+      "javaTitle": "Minecraft Java Edition (TCP)",
+      "javaText": "Create a Minecraft Java tunnel that points to your server's local port (default 25565). Playit tunnels for Java servers use TCP. Players connect with the tunnel address shown by the Playit agent or on the Playit website.",
+      "bedrockTitle": "Minecraft Bedrock (UDP / NetherNet)",
+      "bedrockText": "Bedrock Dedicated Server cannot connect to Playit directly. Playit documents an experimental Minecraft Bedrock (NetherNet) tunnel that needs WaterdogPE, Java 17 or newer, a Bedrock server-port of 19142, and a tunnel host port of 19132 for players. This is guided information only: CubiDock does not install or configure WaterdogPE."
+    },
+    "agent": {
+      "title": "Playit agent",
+      "guidedTitle": "Guided setup (automatic agent control is Windows-only)",
+      "guidedText": "In this version CubiDock starts and stops the official Playit agent automatically only on Windows x64. On this platform, use the official Playit program yourself:",
+      "guidedStep1": "Create a Playit.gg account and add a tunnel for your server on the Playit website.",
+      "guidedStep2": "Download and run the official Playit program from playit.gg on the machine that hosts the server.",
+      "guidedStep3": "Follow the Playit login link, wait until the tunnel is online, and share the tunnel address with players.",
+      "guidedBedrockNote": "For Bedrock, follow the Playit Bedrock (NetherNet) guide. Bedrock needs WaterdogPE, and CubiDock does not configure it.",
+      "binaryTitle": "Official Playit daemon",
+      "binaryHelp": "Download playitd-windows-x86_64-signed.exe from the official Playit GitHub release page, then select it here. CubiDock computes its SHA-256, stores it, and verifies the file again before every start. The Playit program is not bundled with CubiDock.",
+      "binaryNone": "No Playit daemon selected.",
+      "binaryPath": "Selected file: {path}",
+      "binaryHash": "Recorded SHA-256: {hash}",
+      "select": "Select Playit daemon executable…",
+      "selecting": "Waiting for file selection...",
+      "selectError": "Could not open the file picker.",
+      "expectedLabel": "Official SHA-256 from the release page (optional)",
+      "expectedHelp": "Optional: paste the SHA-256 shown for the official release asset to compare. Leave empty to trust the hash recorded at selection time.",
+      "invalidHash": "Enter a SHA-256 hash with exactly 64 hexadecimal characters, or leave the field empty.",
+      "verify": "Verify and save binary",
+      "verifying": "Verifying file...",
+      "binarySaved": "Playit daemon verified and saved.",
+      "statusTitle": "Agent status",
+      "status": {
+        "guided_only": "Guided setup only on this platform",
+        "unconfigured": "Not configured",
+        "stopped": "Stopped",
+        "starting": "Starting",
+        "waiting_for_login": "Waiting for Playit login",
+        "invalid_secret": "The Playit secret is invalid",
+        "over_limit": "Playit disabled this agent because of account limits",
+        "running": "Running",
+        "stopping": "Stopping",
+        "error": "Error"
+      },
+      "version": "Agent version: {version}",
+      "start": "Start agent",
+      "stop": "Stop agent",
+      "startingAction": "Starting...",
+      "stoppingAction": "Stopping...",
+      "loginPending": "Complete the Playit login in your browser. The agent continues automatically after the login.",
+      "openLogin": "Open Playit login link",
+      "tunnelsTitle": "Tunnels",
+      "noTunnels": "No tunnels yet. Create a tunnel in your Playit account for this server.",
+      "tunnelAddress": "Address: {address}",
+      "tunnelDestination": "Local target: {destination}",
+      "tunnelDisabled": "Disabled: {reason}",
+      "pendingTunnelsTitle": "Pending tunnels",
+      "stats": "Traffic: {bytesIn} in / {bytesOut} out · active connections TCP {tcp} / UDP {udp}",
+      "secretNote": "Login secrets and agent logs stay in CubiDock's local networking folder and are never shown here.",
+      "errors": {
+        "forbidden": "This action is not allowed.",
+        "validation": "The request was not valid.",
+        "not_supported": "This provider does not support this action.",
+        "platform_unsupported": "Automatic Playit agent control is available on Windows x64 only.",
+        "not_configured": "Select and verify the official Playit daemon first.",
+        "binary_missing": "The selected Playit daemon file was not found.",
+        "binary_not_regular": "The selected Playit daemon is not a regular file. Symbolic links are not allowed.",
+        "binary_hash_mismatch": "The Playit daemon SHA-256 does not match the recorded hash. CubiDock did not start it.",
+        "io": "The operation failed.",
+        "already_running": "The Playit agent is already running.",
+        "not_running": "The Playit agent is not running.",
+        "spawn_failed": "Could not start the Playit agent process.",
+        "ipc_version_mismatch": "The Playit agent uses an unsupported IPC protocol version.",
+        "protocol_error": "The Playit agent sent an unexpected message. It was stopped.",
+        "daemon_error": "The Playit agent stopped or reported an error.",
+        "timeout": "The Playit agent did not respond in time.",
+        "generic": "The networking action failed."
+      },
+      "openLoginErrors": {
+        "not_available": "No Playit login link is available yet. Start the agent and wait for the login prompt.",
+        "forbidden": "This action is not allowed.",
+        "validation": "The request was not valid.",
+        "failed": "Could not open the login link."
+      }
+    }
+  },
+  "update": {
+    "title": "Updates",
+    "description": "Check the official CubiDock GitHub repository for a newer release. CubiDock checks only when you click the button and never downloads or installs updates automatically.",
+    "check": "Check for updates",
+    "checking": "Checking for updates...",
+    "installed": "Installed version: {version}",
+    "available": "Update available: {version} (installed: {installed}). Download it manually from the official GitHub release page.",
+    "upToDate": "You have the latest release ({version}).",
+    "noReleases": "No stable release has been published yet.",
+    "openRelease": "Open release page",
+    "opening": "Opening...",
+    "openError": "Could not open the release page. Run Check for updates again and retry.",
+    "prereleaseNote": "Only stable releases are checked; pre-releases are ignored. CubiDock never downloads or installs updates automatically.",
+    "errors": {
+      "forbidden": "This action is not allowed.",
+      "validation": "The request was not valid.",
+      "network": "Could not reach GitHub. Check your internet connection and try again.",
+      "timeout": "GitHub did not respond in time. Try again later.",
+      "not_found": "Release information is not available. The repository may be private or missing.",
+      "rate_limited": "GitHub API rate limit reached. Try again later.",
+      "http": "GitHub returned an unexpected response. Try again later.",
+      "invalid_data": "The release information from GitHub had an unexpected format.",
+      "internal": "The update check failed."
     }
   },
   "monitoring": {
