@@ -25,7 +25,12 @@
 **M10 progress (approved plan, 15 steps):**
 - [x] Step 1: Branch `milestone/m10-docs-release` created from `main` at `m9-done`; owner answers recorded; ADR-029 added (last ADR checked: ADR-028); fact sheet recorded above.
 - [x] Step 2: Live read-only GitHub repository check recorded (public, Apache-2.0, default `main`, 0 releases).
-- [ ] Step 3–15: in progress.
+- [x] Step 3: `LICENSE` checked read-only: full Apache-2.0 text intact (205 lines, "Apache License / Version 2.0, January 2004" heading, standard appendix, `Copyright 2026 CubiDock Contributors`); no change needed.
+- [x] Step 4: `README.md` rewritten from the real implementation: verbatim disclaimer checked byte-for-byte against `BRIEF.md §1` and `src/renderer/src/i18n/en.json`, exact repo URL, `pre-release` / unsigned status, Smart App Control note without advising users to disable OS security, quick start, implemented P0/P1 features, honest limitations, docs links, plain README with no external badge images.
+- [x] Step 5: `PRIVACY.md` draft written (date 2026-12-24): no telemetry, no ads, no accounts, local-only storage, exact network connections checked against all `https://` occurrences in `src/` (Mojang metadata/download hosts, manual GitHub Releases API only, user-configured Playit daemon, official links opened by user), no invented email, GitHub repo reference and note that additional contact details may be added before a stable release.
+- [x] Step 6: `SECURITY.md` written per owner Q1: GitHub Private Vulnerability Reporting on `https://github.com/eneavezzosi2012-ctrl/CubiDock` only, no public email, owner note that the setting must be confirmed enabled in GitHub repository settings before public release (not claimed enabled).
+- [x] Step 7: `CONTRIBUTING.md` written: workflow from `AGENT_RULES.md`/`PROMPTS.md`, dev setup, test commands, code style, docs rules, third-party rules, Apache-2.0 license; all listed npm scripts verified present in `package.json` (`dev`, `lint`, `typecheck`, `test`, `test:integration`, `test:e2e`, `build`).
+- [ ] Step 8–15: in progress.
 
 ## M9 IMPLEMENTED — awaiting owner verification and independent review (2026-12-24)
 **Current work:** Milestone 9 — Networking, Playit.gg, and update check (P1) on branch `milestone/m9-networking-update` from `main` at tag `m8-done` (`a21eb7c`). Plan approved by owner on 2026-12-24; implementation, tests, docs and full local verification completed and committed. Local-only during development (Q7): no push, no merge into `main`, no tag `m9-done` until owner verification and independent review pass. CubiDock is **not production-ready**.
