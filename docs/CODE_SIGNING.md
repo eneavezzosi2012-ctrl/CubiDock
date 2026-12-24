@@ -1,11 +1,13 @@
 # CubiDock — Code Signing and macOS Notarization Guide
 
-Date: 2026-12-20 (M7). Status: **documentation only**. CubiDock builds are
-currently **UNSIGNED** (`NotSigned`). No certificate, signing account, cloud
-signing service, Apple Developer account or CI secret is configured or
-purchased. This file is planning guidance, not legal or purchasing advice.
+Date: 2026-12-20 (M7), updated 2026-12-24 (M10: verified free and low-cost options).
+Status: **documentation only**. CubiDock builds are currently **UNSIGNED**
+(`NotSigned`). No certificate, signing account, cloud signing service, Apple
+Developer account or CI secret is configured or purchased. This file is planning
+guidance, not legal or purchasing advice. M10 makes no packaging or signing change
+(owner Q2): the NSIS unsigned path stays unchanged.
 
-## Current state (M7)
+## Current state (M7–M10)
 
 - Windows installers are named
   `CubiDock-<version>-windows-x64-unsigned-setup.exe` and release notes are
@@ -87,6 +89,80 @@ Sources:
 - Keep `permissions: contents: read` by default. The draft-release job is the
   only job with `contents: write`; add signing permissions only where needed.
 - No code signing secrets exist in this repository today.
+
+## Free and low-cost options for this project (verified live 2026-12-24)
+
+These options were checked on official primary sources on 2026-12-24. Prices and
+eligibility can change; confirm them at the source before you apply or buy.
+
+### 1. Microsoft Store MSIX — free individual registration, Store re-signs
+
+- **Cost:** free. Microsoft's current onboarding has no registration fee for
+  Individual or Company accounts (the former $19 Individual fee is waived).
+- **What it signs:** the Microsoft Store re-signs MSIX/AppX packages with a
+  Microsoft certificate after certification. No CA certificate, `.pfx`, token or
+  HSM is needed for MSIX Store submissions. An MSI/EXE installer submitted to the
+  Store must still be Authenticode-signed by the publisher, so the current NSIS
+  installer path is **not** covered by Store re-signing.
+- **Eligibility notes:** Individual accounts are for independent developers,
+  hobbyists, students and non-commercial projects; identity verification uses a
+  government-issued photo ID and a selfie. The app must pass Store certification.
+- **For CubiDock:** this would require a new MSIX packaging target, Store
+  submission metadata and likely Store policy review. It is **NOT CONFIGURED** and
+  needs owner approval and a new ADR before any packaging change.
+- **Sources (accessed 2026-12-24):**
+  - <https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account>
+  - <https://learn.microsoft.com/en-us/windows/apps/publish/whats-new-individual-developer>
+  - <https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements?pivots=store-installer-msix>
+  - <https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options>
+
+### 2. SignPath Foundation — free code signing for eligible open-source projects
+
+- **Cost:** free for qualifying open-source projects (SignPath.io OSS subscription
+  and, when applicable, a certificate issued to SignPath Foundation).
+- **Conditions (summary from the official terms):** OSI-approved open-source
+  license without commercial dual-licensing for all components; no proprietary code;
+  actively maintained; already released in the form to be signed; functionality
+  documented on the download page; sign your own binaries only; no hacking tools;
+  respects user privacy and security; MFA for SignPath and repository access; clear
+  Author/Reviewer/Approver roles; a **code signing policy** published on the project
+  home page; build must be automated and verifiable in CI; every release needs manual
+  approval; signed binaries need enforced product name/version metadata. When the
+  certificate is issued to SignPath Foundation, SignPath Foundation is shown as the
+  publisher.
+- **Key storage:** the private key stays in SignPath's HSM; SignPath verifies that
+  the binary was built from the repository source.
+- **For CubiDock:** the repository already builds in GitHub Actions and uses
+  Apache-2.0. Missing items before an application: a published release (the repo had
+  0 releases on 2026-12-24 and M10 does not publish one), CI integration with
+  SignPath, role assignment and a public `docs/CODE_SIGNING_POLICY.md`. Writing that
+  policy is **deferred to post-M10** (owner Q3). Signing is **NOT CONFIGURED**.
+- **Sources (accessed 2026-12-24):**
+  - <https://signpath.org/terms>
+  - <https://signpath.org/>
+  - Apply: <https://signpath.org/apply>
+
+### 3. Certum Open Source Code Signing in the Cloud — low-cost paid option
+
+- **Observed price on the official Certum store page (2026-12-24):** `$58.00 gross`
+  / `$58.00 net` for the Open Source Code Signing in the Cloud product (SimplySign
+  cloud certificate). Confirm the current price, currency and taxes at checkout.
+- **Details from the official page:** certificate data uses natural person data with
+  the prefix "Open Source Developer"; trusted by Microsoft and usable to build
+  SmartScreen reputation; keys stored in the cloud (FIPS 140-2 level 3 or CC EAL 4+);
+  requires the SimplySign mobile and desktop apps; usage limit of 5,000 signatures
+  per month.
+- **For CubiDock:** paid, not free; requires an individual (natural person) identity
+  and SimplySign setup. It signs the existing NSIS installer path directly, but is
+  **NOT PURCHASED / NOT CONFIGURED**.
+- **Source (accessed 2026-12-24):**
+  - <https://certum.store/open-source-code-signing-on-simplysign.html>
+
+### Options not re-verified live in M10
+
+The Azure Artifact Signing and general OV/EV prices below were checked on
+2026-12-20 and are **NOT RE-VERIFIED** on 2026-12-24. Treat those numbers as dated
+estimates and confirm them at the official pages before use.
 
 ## Future macOS notarization (P2, NOT IMPLEMENTED, NOT TESTED)
 

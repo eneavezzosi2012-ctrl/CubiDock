@@ -1,40 +1,48 @@
-# CubiDock — Third-Party Notices (M7 working inventory)
+# CubiDock — Third-Party Notices (final for v0.1.0 pre-release)
 
-Status: updated in Milestone 7 (Windows installer and CI, 2026-12-20) from the real
-post-install `package-lock.json` and `node_modules` tree. It is not the final
-release notice (M10 will finalize complete license texts and distribution review).
-CubiDock itself is licensed under Apache-2.0 (see `LICENSE`).
+Status: finalized in Milestone 10 (2026-12-24) from the current `package-lock.json`,
+the installed `node_modules` tree and fresh `npm audit` output. No dependency or
+lockfile change occurred after M7 (`electron-builder@26.18.1`), so the inventory is
+unchanged from the M7/M9 audit. CubiDock itself is licensed under Apache-2.0 (see
+`LICENSE`). CubiDock is an independent project. It is not an official Minecraft product
+and is not approved by or associated with Mojang or Microsoft.
 This file is a technical license inventory, not legal advice.
 
 ## Dependency counts and scope
 
-Source: `package-lock.json` (lockfile v3, exact versions pinned) and the installed
-`node_modules` tree on the Linux development host (Zorin OS 18.2 x64), checked 2026-12-20
-after installing `electron-builder@26.18.1` as an exact devDependency.
+Source: `package-lock.json` (lockfile v3, exact versions pinned), the installed
+`node_modules` tree on the Linux development host (Zorin OS 18.2 x64), and fresh `npm audit`
+output, all re-checked on 2026-12-24 with project-local Node v24.24.0 / npm 11.21.3
+(`.tooling/node/bin`). No dependency was added or changed after M7.
 
 - `package-lock.json` contains **430** package entries (lockfile package paths):
   **3** runtime/production entries (`dev` flag not set) and **427** dev entries
   (`dev: true`). Nested duplicate installs of the same `name@version` are separate
   lockfile entries; Section B lists 411 unique `name@version` pairs across 426
   dev/build-only entries.
-- The installed Linux `node_modules` tree contains **403** installed package paths
-  (350 top-level package names plus 53 nested installs). The remaining **27** locked
-  entries are optional platform-specific packages not installed on Linux:
-  15 `@rolldown/binding-*` platform binaries for other OS/CPU targets (the
-  `linux-x64-gnu` binding is installed), 10 `lightningcss-*` platform binaries for
-  other OS/CPU targets (the `linux-x64-gnu` binary is installed), `fsevents@2.3.3`
-  (macOS only) and `napi-windows-process-start-time@0.1.0` (Windows only).
-  403 installed + 27 optional = 430 lock entries.
-- Of the 403 installed paths, **4** are runtime/redistributed components (`react`,
-  `react-dom`, `scheduler`, `electron`) and **399** are dev/build-only installed paths.
+- **Why 3 runtime npm dependencies vs 4 redistributed MIT components:** the lockfile
+  marks **3** third-party packages as production dependencies: `react@19.3.1`,
+  `react-dom@19.3.1` and `scheduler@0.28.0` (all MIT). `electron@45.7.0` (MIT) is
+  declared in `devDependencies` (standard for Electron apps) but the Electron runtime
+  **is redistributed** inside the packaged app. The 3 runtime dependencies plus Electron
+  therefore give **4 redistributed MIT packages** (Section A). In addition, Electron
+  contains Chromium and other third-party components whose notices are in
+  `node_modules/electron/dist/LICENSES.chromium.html` (5,608,861 bytes, SHA-256
+  `c53638bf45845d195cc3db2c21163eb4b515e7c8e4dd2d3637881d4be235f1b8` on 2026-12-24);
+  that file ships unmodified with the packaged app. No other package is redistributed.
+- The installed Linux `node_modules` tree inventory from M7 is unchanged: **403**
+  installed package paths (350 top-level package names plus 53 nested installs). The
+  remaining **27** locked entries are optional platform-specific packages not installed
+  on Linux: 15 `@rolldown/binding-*` platform binaries, 10 `lightningcss-*` platform
+  binaries, `fsevents@2.3.3` (macOS only) and `napi-windows-process-start-time@0.1.0`
+  (Windows only). 403 installed + 27 optional = 430 lock entries. Of the installed
+  paths, 4 are redistributed components (Section A) and 399 are dev/build-only.
 - `npm audit` metadata reports 4 prod dependencies, 427 dev and 430 total; this
   includes the root project (`cubidock`) in the prod count. The 3 third-party runtime
   packages are listed in Section A.
 
-**Important:** `electron@45.7.0` is declared in `devDependencies` (standard for Electron
-apps) but it **is redistributed** inside the packaged desktop app. It is listed in
-Section A, not Section B. `electron-builder@26.18.1` and its tools are dev/build-only
-and are not bundled into the app.
+**Important:** `electron-builder@26.18.1`, its tools and all other dev/build-only
+packages are not bundled into the app.
 
 ## Section A — Runtime / redistributed components
 
@@ -49,17 +57,19 @@ These components are included in, or bundled into, the distributed CubiDock appl
 | `scheduler` | 0.28.0 | MIT | Transitive dependency of `react-dom` (bundled) | Include MIT notice |
 | `electron` | 45.7.0 | MIT | Desktop runtime shell (packaged by electron-builder) | Include Electron MIT license AND the bundled Chromium/third-party notices |
 
-### Electron bundled notices (must ship with M7 packages)
+### Electron bundled notices (must ship with every packaged build)
 
-`node_modules/electron/dist/LICENSES.chromium.html` (5,608,861 bytes on 2026-12-20)
+`node_modules/electron/dist/LICENSES.chromium.html` (5,608,861 bytes, SHA-256
+`c53638bf45845d195cc3db2c21163eb4b515e7c8e4dd2d3637881d4be235f1b8` on 2026-12-24)
 contains the Chromium and Electron third-party license texts. It is **not** copied
-into this file to keep it readable, but it **must ship, unmodified, with the packaged
-app in M7**. M7 `package.json` `extraResources` ships `LICENSE`,
-`THIRD-PARTY-NOTICES` and `LICENSES.chromium.html` into the installed `resources/`
-folder. `scripts/verify-package.mjs --win-unpacked <dir>` compares all three packaged
-files byte-for-byte (including SHA-256 output for `LICENSES.chromium.html`) against
-the source tree. Local source preflight only is verified; packaged Windows output is
-**NOT VERIFIED** (Linux host without Windows/Wine and no remote CI).
+into this file to keep it readable, but it **must ship, unmodified, with every packaged
+build**. `package.json` `extraResources` ships `LICENSE`, `THIRD-PARTY-NOTICES` and
+`LICENSES.chromium.html` into the installed `resources/` folder.
+`scripts/verify-package.mjs --win-unpacked <dir>` compares all three packaged files
+byte-for-byte (including SHA-256 output for `LICENSES.chromium.html`) against the source
+tree; this passed in real Windows CI on 2026-12-20. Local source preflight
+(`--source`) passed on 2026-12-24; packaged `--win-unpacked` output is **NOT VERIFIED**
+on this Linux host without a Windows build.
 
 Electron's own license is `node_modules/electron/LICENSE` (MIT, Copyright (c) Electron
 contributors, Copyright (c) 2013-2020 GitHub Inc.).
@@ -129,11 +139,14 @@ React DOM, Scheduler and Electron are in Section A).
 Its build-only toolchain includes MIT packages `app-builder-lib@26.18.1`,
 `builder-util@26.18.1`, `builder-util-runtime@9.7.1`, `dmg-builder@26.18.1`,
 `electron-publish@26.18.1` and `electron-builder-squirrel-windows@26.18.1` (all listed under
-MIT below). Dev/build-only audit advisory note: `npm audit --omit=dev` reports
-0 runtime vulnerabilities; full `npm audit` reports 13 dev/build-only findings
-(1 High `tar@7.5.24`, 12 Moderate via `minimatch`, `glob`, `semver` and dependent build tools;
-accepted by owner Q1, see `RISKS.md` R-024 and `DECISIONS.md` ADR-023). No `npm audit fix`,
-overrides or other package version changes were applied.
+MIT below). Dev/build-only audit advisory note (fresh output, 2026-12-24):
+`npm audit --omit=dev --json` exits 0 with **0 runtime vulnerabilities**; full
+`npm audit --json` exits 1 with **8 dev/build-only findings (1 High, 7 Moderate)**:
+High `tar`; Moderate `minimatch`, `semver`, `@electron/universal`, `app-builder-lib`,
+`dmg-builder`, `electron-builder`, `electron-builder-squirrel-windows`. These are
+build-tool only and not bundled in the app; accepted by owner Q1, see `RISKS.md` R-024
+and `DECISIONS.md` ADR-023. No `npm audit fix`, overrides or other package version
+changes were applied.
 
 License counts across Section B's 426 lockfile entries: MIT 315, ISC 37, Apache-2.0 24,
 MPL-2.0 12, BlueOak-1.0.0 11, BSD-3-Clause 11, BSD-2-Clause 10, MIT OR CC0-1.0 1,
@@ -262,12 +275,17 @@ sanitize-filename@1.6.5
 - No GPL, AGPL, LGPL or proprietary-licensed packages were found in the lockfile on
   2026-12-20.
 - Full license texts for every npm package are available in each package's
-  `node_modules/<package>/LICENSE*` file. The final notices file for release (M10) should
-  include the complete license texts for redistributed components, plus Electron's
-  `LICENSES.chromium.html`.
-- The Electron runtime contains Chromium and other third-party components; their notices
-  are in `node_modules/electron/dist/LICENSES.chromium.html` and must ship with M7
-  packages.
+  `node_modules/<package>/LICENSE*` file. This file includes the complete MIT license
+  texts for the 4 redistributed components (`react`, `react-dom`, `scheduler`, `electron`).
+  The Electron runtime contains Chromium and other third-party components; their notices
+  are in `node_modules/electron/dist/LICENSES.chromium.html` and ship with every packaged
+  build. Dev/build-only packages are not redistributed with the app.
+- Non-bundled third-party software: the Minecraft Java server `server.jar` and the
+  Bedrock Dedicated Server ZIP (including `bedrock_server.exe`) are downloaded by the
+  user from official sources and are never bundled or redistributed (`BRIEF.md` §5.5/§5.6).
+  The Playit.gg agent (`playitd`) is downloaded by the user from official Playit sources
+  and is never bundled, auto-downloaded or redistributed (Playit Terms §3.4; ADR-027).
+  CubiDock is not affiliated with Mojang, Microsoft or Playit.gg.
 
 ## Verification
 
@@ -298,14 +316,25 @@ sanitize-filename@1.6.5
   forbidden Minecraft server files/JARs. Packaged Windows notice and Chromium file
   verification (`--win-unpacked`) is **NOT VERIFIED** on this Linux host without a
   Windows NSIS build.
-- M9 re-audit (2026-12-24): no dependency was added or changed;
-  `package.json` and `package-lock.json` are unchanged since M7. Lock inventory
-  remains 430 entries (3 runtime + 427 dev). `npm audit --omit=dev --json` exits 0
-  with **0 runtime vulnerabilities**; `npm audit --json` exits 1 with **8
-  dev/build-only findings (1 High, 7 Moderate)** in `tar`, `minimatch`, `semver`
-  and dependent `electron-builder` chain packages; no `npm audit fix` or
-  overrides were run. See `RISKS.md` R-024 and `docs/SECURITY_AUDIT_M9.md`.
-- M9 features add no third-party code: the Playit.gg agent is downloaded by the
+- M10 final verification (2026-12-24, project-local Node v24.24.0 / npm 11.21.3;
+  no dependency or lockfile change since M7): `package.json` and `package-lock.json`
+  diff against `m9-done` is empty. Fresh lockfile count: 430 entries (3 runtime +
+  427 dev), Section B 426 entries / 411 unique `name@version`, Section B licenses:
+  MIT 315, ISC 37, Apache-2.0 24, MPL-2.0 12, BlueOak-1.0.0 11, BSD-3-Clause 11,
+  BSD-2-Clause 10, MIT OR CC0-1.0 1, WTFPL OR MIT 1, 0BSD 1, Python-2.0 1, WTFPL 1,
+  WTFPL OR ISC 1. Versions checked in `node_modules`: `react` 19.3.1 MIT, `react-dom`
+  19.3.1 MIT, `scheduler` 0.28.0 MIT, `electron` 45.7.0 MIT, `electron-builder`
+  26.18.1 MIT. Fresh `npm audit --omit=dev --json`: exit 0, 0 vulnerabilities. Fresh
+  `npm audit --json`: exit 1, 8 dev/build-only findings (1 High `tar`; 7 Moderate
+  `minimatch`, `semver`, `@electron/universal`, `app-builder-lib`, `dmg-builder`,
+  `electron-builder`, `electron-builder-squirrel-windows`). No `npm audit fix`,
+  overrides or version changes; see `RISKS.md` R-024 and `docs/SECURITY_AUDIT_M9.md`.
+- M9/M10 features add no third-party code: the Playit.gg agent is downloaded by the
   user from official sources and is not bundled or redistributed (Playit Terms
   §3.4); the update check reads public GitHub Releases API metadata only; Playit
-  guides and Terms are opened as links in the user's browser.
+  guides, Terms and other official links are opened in the user's browser.
+- `node scripts/verify-package.mjs --source` (2026-12-24) confirms required notices,
+  `LICENSE`, icon and Electron `LICENSES.chromium.html` presence and scans repository
+  files for forbidden Minecraft server files/JARs. Packaged Windows notice and
+  Chromium file verification (`--win-unpacked`) passed in Windows CI on 2026-12-20;
+  it is **NOT VERIFIED** on this Linux host without a Windows build.
