@@ -18,6 +18,12 @@ export const OFFICIAL_LINKS = {
   bedrockDownload: 'https://www.minecraft.net/en-us/download/server/bedrock',
   bedrockEula: 'https://www.minecraft.net/eula',
   bedrockPrivacy: 'https://go.microsoft.com/fwlink/?LinkId=521839',
+  cubidockReleases: 'https://github.com/eneavezzosi2012-ctrl/CubiDock/releases',
+  playitTunnels: 'https://playit.gg/account/tunnels',
+  playitDownload: 'https://playit.gg/download/windows',
+  playitJavaGuide: 'https://playit.gg/support/how-to-setup-a-mc-server',
+  playitBedrockGuide: 'https://playit.gg/support/minecraft-bedrock-nethernet',
+  playitTerms: 'https://playit.gg/terms',
 } as const;
 
 export type ExternalLinkId = keyof typeof OFFICIAL_LINKS;
@@ -29,6 +35,12 @@ export const EXTERNAL_LINK_IDS: readonly ExternalLinkId[] = [
   'bedrockDownload',
   'bedrockEula',
   'bedrockPrivacy',
+  'cubidockReleases',
+  'playitTunnels',
+  'playitDownload',
+  'playitJavaGuide',
+  'playitBedrockGuide',
+  'playitTerms',
 ];
 
 export function isExternalLinkId(value: unknown): value is ExternalLinkId {
@@ -38,7 +50,13 @@ export function isExternalLinkId(value: unknown): value is ExternalLinkId {
     value === 'java' ||
     value === 'bedrockDownload' ||
     value === 'bedrockEula' ||
-    value === 'bedrockPrivacy'
+    value === 'bedrockPrivacy' ||
+    value === 'cubidockReleases' ||
+    value === 'playitTunnels' ||
+    value === 'playitDownload' ||
+    value === 'playitJavaGuide' ||
+    value === 'playitBedrockGuide' ||
+    value === 'playitTerms'
   );
 }
 

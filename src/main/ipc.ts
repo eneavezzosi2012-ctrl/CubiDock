@@ -44,6 +44,14 @@ import {
   type ConsoleHub,
 } from '../modules/logging/console-hub';
 import type { MonitoringPoller } from '../modules/system-monitoring/monitoring-poller';
+import { createNetworkingManager } from '../modules/networking/manager';
+import { createPlayitProvider } from '../modules/networking/playit-provider';
+import type { NetworkingManager } from '../modules/networking/provider';
+import { isAllowedReleasePageUrl } from '../modules/update-checking/release-check';
+import {
+  createUpdateService,
+  type UpdateService,
+} from '../modules/update-checking/update-service';
 import { importBedrockServer } from '../modules/bedrock-runtime/package-import';
 import {
   readBedrockProperties,
@@ -100,6 +108,13 @@ import type {
   FileSaveResult,
 } from '../shared/file-manager';
 import { isExternalLinkId } from '../shared/java';
+import {
+  NETWORKING_CONFIGURE_BINARY_KEYS,
+  isNetworkingProviderId,
+  normalizeSha256Hex,
+  validatePlayitLoginUrl,
+  type NetworkingProviderId,
+} from '../shared/networking';
 import type {
   ConsoleExportResult,
   ConsoleHistoryResult,
@@ -112,6 +127,7 @@ import type { InstallServerRequest, ServerStatus } from '../shared/server-runtim
 import { validateVersionId } from '../shared/servers';
 import { isAbsolutePathForPlatform, type PathPlatform } from '../shared/settings';
 import { resolveExternalLink } from './external-links';
+import { APP_VERSION } from '../shared/app-info';
 
 export interface MetadataClientLike {
   fetchVersionManifest: typeof fetchVersionManifest;
@@ -147,6 +163,8 @@ export interface IpcHandlerDeps {
   backupCreate?: typeof createBackup;
   backupRestore?: typeof restoreBackup;
   importBedrockFn?: typeof importBedrockServer;
+  networking?: NetworkingManager;
+  updateService?: UpdateService;
   nodePlatform?: string;
   onServerDeleted?: (serverId: string) => void;
 }
@@ -174,7 +192,7 @@ function isDirectoryPurpose(value: unknown): value is DirectoryPurpose {
 }
 
 function isFilePurpose(value: unknown): value is FilePurpose {
-  return value === 'java' || value === 'bedrockZip';
+  return value === 'java' || value === 'bedrockZip' || value === 'playitBinary';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -217,6 +235,27 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   const restoreBackupFn = deps.backupRestore ?? restoreBackup;
   const importBedrockFn = deps.importBedrockFn ?? importBedrockServer;
   const nodePlatform = deps.nodePlatform ?? process.platform;
+  const networking =
+    deps.networking ??
+    createNetworkingManager([
+      createPlayitProvider({
+        baseDirectory: path.join(
+          deps.userDataDirectory ?? path.join(os.tmpdir(), 'cubidock-networking'),
+          'networking',
+          'playit',
+        ),
+        platform: deps.platform,
+        managedSupported: nodePlatform === 'win32',
+        onStatusChange: (snapshot) => {
+          const trusted = deps.getTrustedWebContents();
+          if (trusted !== null && !trusted.isDestroyed()) {
+            trusted.send(IPC_CHANNELS.networkingStatusChanged, snapshot);
+          }
+        },
+      }),
+    ]);
+  const updateService =
+    deps.updateService ?? createUpdateService({ installedVersion: APP_VERSION });
   const consoleHub = deps.consoleHub ?? createConsoleHub();
   const activityLog =
     deps.activityLog ??
@@ -348,14 +387,22 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       if (args.length !== 1 || !isFilePurpose(args[0])) {
         return { ok: false, error: { code: 'validation' } };
       }
-      const options: OpenDialogOptions =
-        args[0] === 'java'
-          ? { title: 'Select Java executable', properties: ['openFile'] }
-          : {
-              title: 'Select Bedrock Dedicated Server ZIP',
-              properties: ['openFile'],
-              filters: [{ name: 'ZIP archives', extensions: ['zip'] }],
-            };
+      let options: OpenDialogOptions;
+      if (args[0] === 'java') {
+        options = { title: 'Select Java executable', properties: ['openFile'] };
+      } else if (args[0] === 'bedrockZip') {
+        options = {
+          title: 'Select Bedrock Dedicated Server ZIP',
+          properties: ['openFile'],
+          filters: [{ name: 'ZIP archives', extensions: ['zip'] }],
+        };
+      } else {
+        options = {
+          title: 'Select Playit daemon executable',
+          properties: ['openFile'],
+          filters: [{ name: 'Windows executables', extensions: ['exe'] }],
+        };
+      }
       try {
         const parentWindow = deps.getWindow();
         const result =
@@ -1245,6 +1292,182 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       }
       try {
         await deps.shell.openExternal(url);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: { code: 'failed' } };
+      }
+    },
+  );
+
+  const resolveNetworkingProvider = (args: unknown[]): NetworkingProviderId | null =>
+    args.length === 1 && isNetworkingProviderId(args[0]) ? args[0] : null;
+
+  deps.ipcMain.handle(IPC_CHANNELS.networkingStatus, async (event, ...args: unknown[]) => {
+    if (!isTrustedSender(event)) {
+      return { ok: false, error: { code: 'forbidden' } };
+    }
+    const providerId = resolveNetworkingProvider(args);
+    if (providerId === null) {
+      return { ok: false, error: { code: 'validation' } };
+    }
+    try {
+      return await networking.getStatus(providerId);
+    } catch {
+      return { ok: false, error: { code: 'io' } };
+    }
+  });
+
+  deps.ipcMain.handle(IPC_CHANNELS.networkingStart, async (event, ...args: unknown[]) => {
+    if (!isTrustedSender(event)) {
+      return { ok: false, error: { code: 'forbidden' } };
+    }
+    const providerId = resolveNetworkingProvider(args);
+    if (providerId === null) {
+      return { ok: false, error: { code: 'validation' } };
+    }
+    try {
+      return await networking.start(providerId);
+    } catch {
+      return { ok: false, error: { code: 'daemon_error' } };
+    }
+  });
+
+  deps.ipcMain.handle(IPC_CHANNELS.networkingStop, async (event, ...args: unknown[]) => {
+    if (!isTrustedSender(event)) {
+      return { ok: false, error: { code: 'forbidden' } };
+    }
+    const providerId = resolveNetworkingProvider(args);
+    if (providerId === null) {
+      return { ok: false, error: { code: 'validation' } };
+    }
+    try {
+      return await networking.stop(providerId);
+    } catch {
+      return { ok: false, error: { code: 'daemon_error' } };
+    }
+  });
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.networkingConnectionInfo,
+    async (event, ...args: unknown[]) => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      const providerId = resolveNetworkingProvider(args);
+      if (providerId === null) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      try {
+        return await networking.getConnectionInfo(providerId);
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+    },
+  );
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.networkingConfigureBinary,
+    async (event, ...args: unknown[]) => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1 || !isRecord(args[0])) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const request = args[0];
+      for (const key of Object.keys(request)) {
+        if (!(NETWORKING_CONFIGURE_BINARY_KEYS as readonly string[]).includes(key)) {
+          return { ok: false, error: { code: 'validation' } };
+        }
+      }
+      if (
+        !Object.prototype.hasOwnProperty.call(request, 'providerId') ||
+        !Object.prototype.hasOwnProperty.call(request, 'binaryPath')
+      ) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      if (
+        !isNetworkingProviderId(request.providerId) ||
+        typeof request.binaryPath !== 'string' ||
+        !isAbsolutePathForPlatform(request.binaryPath, deps.platform)
+      ) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      let expectedSha256: string | null = null;
+      if (request.expectedSha256 !== undefined && request.expectedSha256 !== null) {
+        expectedSha256 = normalizeSha256Hex(request.expectedSha256);
+        if (expectedSha256 === null) {
+          return { ok: false, error: { code: 'validation' } };
+        }
+      }
+      try {
+        return await networking.configureBinary(
+          request.providerId,
+          request.binaryPath,
+          expectedSha256,
+        );
+      } catch {
+        return { ok: false, error: { code: 'io' } };
+      }
+    },
+  );
+
+  deps.ipcMain.handle(IPC_CHANNELS.networkingOpenLogin, async (event, ...args: unknown[]) => {
+    if (!isTrustedSender(event)) {
+      return { ok: false, error: { code: 'forbidden' } };
+    }
+    const providerId = resolveNetworkingProvider(args);
+    if (providerId === null) {
+      return { ok: false, error: { code: 'validation' } };
+    }
+    try {
+      const result = await networking.getStatus(providerId);
+      if (!result.ok) {
+        return { ok: false, error: { code: 'not_available' } };
+      }
+      const url = validatePlayitLoginUrl(result.status.loginLink);
+      if (url === null) {
+        return { ok: false, error: { code: 'not_available' } };
+      }
+      await deps.shell.openExternal(url);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: { code: 'failed' } };
+    }
+  });
+
+  deps.ipcMain.handle(IPC_CHANNELS.updateCheck, async (event, ...args: unknown[]) => {
+    if (!isTrustedSender(event)) {
+      return { ok: false, error: { code: 'forbidden' } };
+    }
+    if (args.length !== 0) {
+      return { ok: false, error: { code: 'validation' } };
+    }
+    try {
+      return await updateService.check();
+    } catch {
+      return { ok: false, error: { code: 'internal' } };
+    }
+  });
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.updateOpenRelease,
+    async (event, ...args: unknown[]): Promise<OpenLinkResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 1 || typeof args[0] !== 'string') {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      const resolved = updateService.openRelease(args[0]);
+      if (!resolved.ok) {
+        return { ok: false, error: { code: resolved.error.code } };
+      }
+      if (!isAllowedReleasePageUrl(resolved.url)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      try {
+        await deps.shell.openExternal(resolved.url);
         return { ok: true };
       } catch {
         return { ok: false, error: { code: 'failed' } };

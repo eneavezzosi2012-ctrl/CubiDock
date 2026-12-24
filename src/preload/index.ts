@@ -11,6 +11,11 @@ import type { ServerDeleteRequest } from '../shared/server-delete';
 import type { ConsoleLine } from '../shared/server-console';
 import type { BedrockImportRequest } from '../shared/bedrock';
 import type {
+  NetworkingConfigureBinaryRequest,
+  NetworkingProviderId,
+  NetworkingStatusSnapshot,
+} from '../shared/networking';
+import type {
   InstallProgress,
   InstallServerRequest,
   ServerRuntimeSnapshot,
@@ -103,6 +108,26 @@ const api: CubiDockApi = {
   bedrock: {
     availability: () => ipcRenderer.invoke('bedrock:availability'),
     import: (request: BedrockImportRequest) => ipcRenderer.invoke('bedrock:import', request),
+  },
+  networking: {
+    status: (providerId: NetworkingProviderId) =>
+      ipcRenderer.invoke('networking:status', providerId),
+    start: (providerId: NetworkingProviderId) =>
+      ipcRenderer.invoke('networking:start', providerId),
+    stop: (providerId: NetworkingProviderId) =>
+      ipcRenderer.invoke('networking:stop', providerId),
+    connectionInfo: (providerId: NetworkingProviderId) =>
+      ipcRenderer.invoke('networking:connection-info', providerId),
+    configureBinary: (request: NetworkingConfigureBinaryRequest) =>
+      ipcRenderer.invoke('networking:configure-binary', request),
+    openLogin: (providerId: NetworkingProviderId) =>
+      ipcRenderer.invoke('networking:open-login', providerId),
+    onStatusChanged: (listener: (snapshot: NetworkingStatusSnapshot) => void) =>
+      subscribe('networking:status-changed', listener),
+  },
+  update: {
+    check: () => ipcRenderer.invoke('update:check'),
+    openRelease: (tag: string) => ipcRenderer.invoke('update:open-release', tag),
   },
 };
 

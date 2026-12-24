@@ -42,11 +42,21 @@ import type {
   ServerRuntimeSnapshot,
 } from './server-runtime';
 import type {
+  NetworkingConfigureBinaryRequest,
+  NetworkingConnectionInfoResult,
+  NetworkingOpenLoginResult,
+  NetworkingProviderId,
+  NetworkingResult,
+  NetworkingStatusSnapshot,
+  NetworkingStatusResult,
+} from './networking';
+import type {
   RecoveryNotice,
   SettingsPatch,
   SettingsV1,
   ValidationIssue,
 } from './settings';
+import type { UpdateCheckResult } from './update';
 
 export const IPC_CHANNELS = {
   settingsGet: 'settings:get',
@@ -87,10 +97,19 @@ export const IPC_CHANNELS = {
   activityChanged: 'activity:changed',
   bedrockAvailability: 'bedrock:availability',
   bedrockImport: 'bedrock:import',
+  networkingStatus: 'networking:status',
+  networkingStart: 'networking:start',
+  networkingStop: 'networking:stop',
+  networkingConnectionInfo: 'networking:connection-info',
+  networkingConfigureBinary: 'networking:configure-binary',
+  networkingOpenLogin: 'networking:open-login',
+  networkingStatusChanged: 'networking:status-changed',
+  updateCheck: 'update:check',
+  updateOpenRelease: 'update:open-release',
 } as const;
 
 export type DirectoryPurpose = 'server' | 'download';
-export type FilePurpose = 'java' | 'bedrockZip';
+export type FilePurpose = 'java' | 'bedrockZip' | 'playitBinary';
 
 export type SettingsGetResult =
   | {
@@ -240,6 +259,19 @@ export interface CubiDockApi {
   bedrock: {
     availability(): Promise<BedrockAvailabilityResponse>;
     import(request: BedrockImportRequest): Promise<BedrockImportResponse>;
+  };
+  networking: {
+    status(providerId: NetworkingProviderId): Promise<NetworkingStatusResult>;
+    start(providerId: NetworkingProviderId): Promise<NetworkingResult>;
+    stop(providerId: NetworkingProviderId): Promise<NetworkingResult>;
+    connectionInfo(providerId: NetworkingProviderId): Promise<NetworkingConnectionInfoResult>;
+    configureBinary(request: NetworkingConfigureBinaryRequest): Promise<NetworkingResult>;
+    openLogin(providerId: NetworkingProviderId): Promise<NetworkingOpenLoginResult>;
+    onStatusChanged(listener: (snapshot: NetworkingStatusSnapshot) => void): () => void;
+  };
+  update: {
+    check(): Promise<UpdateCheckResult>;
+    openRelease(tag: string): Promise<OpenLinkResult>;
   };
   links: {
     open(linkId: ExternalLinkId): Promise<OpenLinkResult>;
