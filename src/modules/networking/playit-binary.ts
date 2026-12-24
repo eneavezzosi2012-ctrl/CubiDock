@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
-import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
+import { mkdir, open, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import {
   PLAYIT_BINARY_RECORD_FILE_NAME,
@@ -56,18 +56,30 @@ export async function hashRegularFileSha256(filePath: string): Promise<HashRegul
   }
 }
 
+const MAX_BINARY_RECORD_BYTES = 16 * 1024;
+
 export async function loadPlayitBinaryRecord(
   baseDirectory: string,
 ): Promise<PlayitBinaryRecordV1 | null> {
   const filePath = path.join(baseDirectory, PLAYIT_BINARY_RECORD_FILE_NAME);
-  let text: string;
-  try {
-    text = await readFile(filePath, 'utf8');
-  } catch {
+  const opened = await openRegularFileNoFollow(filePath);
+  if (!opened.ok) {
     return null;
   }
-  if (text.length > 16 * 1024) {
+  let text: string;
+  try {
+    if (opened.stat.size > MAX_BINARY_RECORD_BYTES) {
+      return null;
+    }
+    const buffer = await opened.handle.readFile();
+    if (buffer.length > MAX_BINARY_RECORD_BYTES) {
+      return null;
+    }
+    text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
     return null;
+  } finally {
+    await opened.handle.close().catch(() => undefined);
   }
   let parsed: unknown;
   try {

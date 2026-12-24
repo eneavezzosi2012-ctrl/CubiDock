@@ -59,6 +59,8 @@ interface DaemonRuntime {
   nextRequestId: number;
   pending: Map<number, PendingRequest>;
   helloWaiter: ((outcome: HelloOutcome) => void) | null;
+  pendingHello: HelloOutcome | null;
+  helloSeen: boolean;
   failureCode: NetworkingErrorCode | null;
   stopRequested: boolean;
   exited: boolean;
@@ -277,6 +279,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
       rt.spawnSettled = true;
       rt.resolveSpawn(false);
     }
+    rt.pendingHello = null;
     if (rt.helloWaiter !== null) {
       const waiter = rt.helloWaiter;
       rt.helloWaiter = null;
@@ -338,6 +341,8 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
       nextRequestId: 1,
       pending: new Map(),
       helloWaiter: null,
+      pendingHello: null,
+      helloSeen: false,
       failureCode: null,
       stopRequested: false,
       exited: false,
@@ -388,6 +393,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
       }
       return Promise.resolve();
     }
+    rt.pendingHello = null;
     if (rt.helloWaiter !== null) {
       const waiter = rt.helloWaiter;
       rt.helloWaiter = null;
@@ -518,16 +524,22 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
         continue;
       }
       if (parsed.kind === 'hello') {
-        const waiter = rt.helloWaiter;
-        if (waiter === null) {
+        if (rt.helloSeen) {
           protocolFailure(rt, 'protocol_error');
           return;
         }
-        rt.helloWaiter = null;
-        if (parsed.protocol.ipcVersion !== PLAYIT_IPC_VERSION) {
-          waiter({ ok: false, code: 'ipc_version_mismatch' });
+        rt.helloSeen = true;
+        const outcome: HelloOutcome =
+          parsed.protocol.ipcVersion !== PLAYIT_IPC_VERSION
+            ? { ok: false, code: 'ipc_version_mismatch' }
+            : { ok: true };
+        const waiter = rt.helloWaiter;
+        if (waiter === null) {
+          // The daemon can emit hello before start() reaches waitForHello().
+          rt.pendingHello = outcome;
         } else {
-          waiter({ ok: true });
+          rt.helloWaiter = null;
+          waiter(outcome);
         }
         continue;
       }
@@ -540,6 +552,11 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
   }
 
   function waitForHello(rt: DaemonRuntime): Promise<HelloOutcome> {
+    if (rt.pendingHello !== null) {
+      const outcome = rt.pendingHello;
+      rt.pendingHello = null;
+      return Promise.resolve(outcome);
+    }
     if (rt.exited) {
       return Promise.resolve({ ok: false, code: rt.failureCode ?? 'daemon_error' });
     }

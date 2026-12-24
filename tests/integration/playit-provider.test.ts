@@ -69,6 +69,35 @@ rl.on('line', (line) => {
 rl.on('close', () => process.exit(0));
 `;
 
+const EARLY_HELLO_SCRIPT = `#!/bin/sh
+printf '%s\\n' '{"message_kind":"hello","data":{"protocol":{"ipc_version":3,"capabilities":["stream_events"]}}}'
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"subscribe"'*)
+      printf '%s\\n' '{"message_kind":"response","data":{"ipc_version":3,"request_id":1,"response":{"type":"subscribe","data":{"protocol":{"ipc_version":3,"capabilities":["stream_events"]},"snapshot":{"status":{"phase":"starting","version":"2.1.1","has_secret":false},"lifecycle":{"state":"starting"},"stats":{"bytes_in":0,"bytes_out":0,"active_tcp":0,"active_udp":0}}}}}}'
+      ;;
+    *'"type":"stop"'*)
+      printf '%s\\n' '{"message_kind":"response","data":{"ipc_version":3,"request_id":2,"response":{"type":"stop","data":{"accepted":true}}}}'
+      exit 0
+      ;;
+  esac
+done
+`;
+
+const DUP_HELLO_SCRIPT = `${FAKE_DAEMON_HEADER}
+send({ message_kind: 'hello', data: { protocol: protocol } });
+send({ message_kind: 'hello', data: { protocol: protocol } });
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const message = JSON.parse(line);
+  const type = message.request ? message.request.type : null;
+  if (type === 'subscribe') {
+    response(message.request_id, 'subscribe', subscribeSnapshot({ state: 'starting' }));
+  }
+});
+setInterval(() => {}, 1000);
+`;
+
 const BAD_VERSION_SCRIPT = `${FAKE_DAEMON_HEADER}
 send({ message_kind: 'hello', data: { protocol: { ipc_version: 2, capabilities: [] } } });
 setInterval(() => {}, 1000);
@@ -502,6 +531,35 @@ describePosix('Playit provider stdio IPC v3 (real child process)', () => {
       status: { phase: 'error', errorCode: 'timeout' },
     });
     await waitForProcessExit(await waitForPidFile(silentDir));
+  });
+
+  it('accepts a hello that arrives before waitForHello and rejects a duplicate hello', async () => {
+    const root = await makeTempDir();
+
+    const earlyBase = path.join(root, 'early-base');
+    const earlyDir = path.join(root, 'early-bin');
+    const earlyBin = await writeScript(earlyDir, 'playitd.exe', EARLY_HELLO_SCRIPT);
+    const early = makeProvider(earlyBase, { ipcTimeoutMs: 500, stopTimeoutMs: 500 });
+    expect(await early.configureBinary?.(earlyBin, null)).toMatchObject({ ok: true });
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect(await early.start()).toMatchObject({
+        ok: true,
+        status: { phase: 'starting', daemonVersion: '2.1.1', errorCode: null },
+      });
+      expect(await early.stop()).toMatchObject({ ok: true, status: { phase: 'stopped' } });
+    }
+
+    const dupBase = path.join(root, 'dup-base');
+    const dupDir = path.join(root, 'dup-bin');
+    const dupBin = await writeScript(dupDir, 'playitd.exe', DUP_HELLO_SCRIPT);
+    const dup = makeProvider(dupBase, { ipcTimeoutMs: 500, stopTimeoutMs: 400 });
+    expect(await dup.configureBinary?.(dupBin, null)).toMatchObject({ ok: true });
+    expect(await dup.start()).toEqual({ ok: false, error: { code: 'protocol_error' } });
+    expect(await dup.getStatus()).toMatchObject({
+      ok: true,
+      status: { phase: 'error', errorCode: 'protocol_error' },
+    });
+    await waitForProcessExit(await waitForPidFile(dupDir));
   });
 
   it('detects an unexpected daemon exit', async () => {

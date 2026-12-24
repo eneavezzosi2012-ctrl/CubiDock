@@ -194,5 +194,5 @@ export function validatePlayitLoginUrl(value: unknown): string | null {
   if (parsed.hostname !== 'playit.gg' && parsed.hostname !== 'www.playit.gg') {
     return null;
   }
-  return value;
+  return parsed.href;
 }

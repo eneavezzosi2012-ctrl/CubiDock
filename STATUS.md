@@ -27,6 +27,13 @@
 - [x] Step 10: Documentation synced: `DECISIONS.md` ADR-027/ADR-028 + M9 implementation notes; `COMPATIBILITY.md` M9 primary-source table and feature compatibility table plus updated networking provider table; `docs/ARCHITECTURE.md` M9 layout/flows/security/limitations; `docs/WINDOWS_MANUAL_VERIFICATION.md` §G M9 Windows checklist (NOT VERIFIED) and recorded results updated.
 - [x] Step 11: Full local verification passed on 2026-12-24 (lint, typecheck, unit 30 files 280/280, integration 17 files 81/81, build 53 modules, E2E 22/22 in 1.3m, verify-package --source 270 files, package-windows --check, audits, static checks, no leftovers, clean diff; details below); M9 Final Report written; committed on `milestone/m9-networking-update`; STOPPED for owner verification and independent review (no merge, no tag `m9-done`, no push).
 
+**Independent-review fixes (2026-12-24, on `milestone/m9-networking-update`):**
+- Fixed early-`hello` race in `src/modules/networking/playit-provider.ts`: `DaemonRuntime` now stores `pendingHello` and `helloSeen`; a `hello` that arrives before `waitForHello()` is consumed immediately, and a second unexpected `hello` is rejected as `protocol_error`.
+- `src/modules/networking/playit-binary.ts` (`loadPlayitBinaryRecord`): reads `binary.json` through `openRegularFileNoFollow()` with the 16 KiB cap (both `stat.size` and buffer length) instead of plain `readFile`.
+- `src/shared/networking.ts` (`validatePlayitLoginUrl`): returns `parsed.href` instead of the raw input string.
+- Added integration regression in `tests/integration/playit-provider.test.ts`: an early `hello` from a fast fake daemon is accepted over repeated start/stop cycles, and a duplicate `hello` is rejected as `protocol_error` (`playit-provider` 10/10; integration total 17 files 82/82).
+- Re-ran on 2026-12-24: `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` exit 0, 30 files 280/280; `npm run test:integration` exit 0, 17 files 82/82; `npm run build` exit 0, 53 modules; `git diff --check` exit 0. Still not merged, not tagged, not pushed.
+
 ## M9 Final Report (2026-12-24)
 
 ### 1. Features and status labels
