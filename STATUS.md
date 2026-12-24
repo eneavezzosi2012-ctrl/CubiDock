@@ -1,5 +1,32 @@
 # CubiDock — Project Status
 
+## M10 IN PROGRESS — Documentation and final release preparation (2026-12-24)
+**Current work:** Milestone 10 — Documentation and final release preparation (P0/P1) on branch `milestone/m10-docs-release` from `main` at tag `m9-done` (`a6a99f5`). Plan approved by owner on 2026-12-24 with answers Q1–Q6. Docs-only: no changes to `package.json`, `package-lock.json`, `src/`, `scripts/`, `.github/`, tests, or packaging/signing config. CubiDock is **`pre-release`**, NOT production-ready.
+
+**Owner answers (Q1–Q6, 2026-12-24):**
+- Q1 (SECURITY.md): GitHub Private Vulnerability Reporting on `https://github.com/eneavezzosi2012-ctrl/CubiDock` only; no public email; do not claim the setting is already enabled; owner must confirm it in repository settings before public release.
+- Q2 (scope): docs-only; no packaging/signing config changes.
+- Q3 (CODE_SIGNING_POLICY.md): deferred to post-M10; mention only as a future step in `docs/CODE_SIGNING.md`.
+- Q4 (v0.1.0 pre-release): document the procedure only; no push, merge, tag, or publish.
+- Q5 (PRIVACY.md): no invented email; reference the GitHub repository; note that contact details may be added before a stable release; include the draft date.
+- Q6 (README): plain README, no external badge images.
+
+**M10 fact sheet (read-only, 2026-12-24):**
+- Branch: `milestone/m10-docs-release` from `main` at `m9-done` (`a6a99f5`, clean tree). Last ADR before M10: ADR-028 (new: ADR-029).
+- Repository live check: `GET https://api.github.com/repos/eneavezzosi2012-ctrl/CubiDock` (2026-12-24) → public (`private: false`), `Apache-2.0`, default branch `main`, URL `https://github.com/eneavezzosi2012-ctrl/CubiDock`; `releases?per_page=10` → `0` published releases.
+- Versions from `package.json`: version `0.1.0`, Electron `45.7.0`, React `19.3.1`, Vite `8.4.4`, Vitest `5.1.2`, electron-builder `26.18.1`, TypeScript `5.9.3`, Playwright `1.66.0`, Node engine `>=22.12.0`, Electron `devDependencies`.
+- Lockfile (`node` v24.24.0): 431 keys = root + 430 package entries; 3 runtime (`react`, `react-dom`, `scheduler`, all MIT; `scheduler@0.28.0`); 427 dev entries (including `electron@45.7.0`, MIT, redistributed), Section B = 426 dev/build-only entries, 411 unique `name@version` pairs. Section B licenses (fresh): MIT 315, ISC 37, Apache-2.0 24, MPL-2.0 12, BlueOak-1.0.0 11, BSD-3-Clause 11, BSD-2-Clause 10, MIT OR CC0-1.0 1, WTFPL OR MIT 1, 0BSD 1, Python-2.0 1, WTFPL 1, WTFPL OR ISC 1. Redistributed components = 4 MIT packages (3 runtime + Electron) + Electron `LICENSES.chromium.html` (5,608,861 bytes, SHA-256 `c53638bf45845d195cc3db2c21163eb4b515e7c8e4dd2d3637881d4be235f1b8`).
+- Audits (fresh, local npm 11.21.3): `npm audit --omit=dev --json` exit 0, 0 vulnerabilities; `npm audit --json` exit 1, 8 dev/build-only findings (1 High `tar`, 7 Moderate: `minimatch`, `semver`, `@electron/universal`, `app-builder-lib`, `dmg-builder`, `electron-builder`, `electron-builder-squirrel-windows`); no `npm audit fix`.
+- IPC: `src/main/ipc.ts` has 39 `ipcMain.handle` and 39 `isTrustedSender(event)`.
+- Outbound URLs in all of `src/` (all `https://` occurrences): `piston-meta.mojang.com` (metadata); official link allowlist in `src/shared/java.ts` (`aka.ms/MinecraftEULA`, `adoptium.net`, `www.java.com`, Minecraft Bedrock download/EULA, Microsoft Privacy Statement forward link, CubiDock GitHub releases, Playit tunnels/download/Java guide/Bedrock guide/Terms); `src/shared/bedrock.ts` duplicates the Bedrock download/EULA/privacy URLs; `src/modules/update-checking/release-check.ts` (`api.github.com` releases API exact URL and `github.com/eneavezzosi2012-ctrl/CubiDock/releases[/tag/]`); EULA line in `src/modules/server-management/install.ts`. Server download URLs come from the validated manifest (`piston-data.mojang.com`, `launcher.mojang.com`).
+- Routes: `dashboard`, `servers` (plus `#/servers/<uuid>`), `create-server`, `backups`, `networking`, `settings`, `partners`, `about`. About disclaimer string matches `BRIEF.md §1` verbatim in `src/renderer/src/i18n/en.json`.
+- E2E available in this environment: `xvfb-run` at `/usr/bin/xvfb-run`.
+
+**M10 progress (approved plan, 15 steps):**
+- [x] Step 1: Branch `milestone/m10-docs-release` created from `main` at `m9-done`; owner answers recorded; ADR-029 added (last ADR checked: ADR-028); fact sheet recorded above.
+- [x] Step 2: Live read-only GitHub repository check recorded (public, Apache-2.0, default `main`, 0 releases).
+- [ ] Step 3–15: in progress.
+
 ## M9 IMPLEMENTED — awaiting owner verification and independent review (2026-12-24)
 **Current work:** Milestone 9 — Networking, Playit.gg, and update check (P1) on branch `milestone/m9-networking-update` from `main` at tag `m8-done` (`a21eb7c`). Plan approved by owner on 2026-12-24; implementation, tests, docs and full local verification completed and committed. Local-only during development (Q7): no push, no merge into `main`, no tag `m9-done` until owner verification and independent review pass. CubiDock is **not production-ready**.
 
