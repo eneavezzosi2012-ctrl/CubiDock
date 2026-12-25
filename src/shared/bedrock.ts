@@ -18,9 +18,8 @@ export type BedrockDifficulty = (typeof BEDROCK_DIFFICULTIES)[number];
 export const BEDROCK_DIFFICULTY_DEFAULT: BedrockDifficulty = 'easy';
 
 export const BEDROCK_EXECUTABLE_NAME = 'bedrock_server.exe';
-export const BEDROCK_DOWNLOAD_URL = 'https://www.minecraft.net/en-us/download/server/bedrock';
-export const BEDROCK_EULA_URL = 'https://www.minecraft.net/eula';
-export const BEDROCK_PRIVACY_URL = 'https://go.microsoft.com/fwlink/?LinkId=521839';
+export const BEDROCK_WORLD_NAME_MAX_LENGTH = 128;
+export const BEDROCK_SERVER_NAME_MAX_LENGTH = 256;
 
 export type BedrockPlatformSupport =
   | { supported: true }
@@ -34,10 +33,6 @@ export function getBedrockPlatformSupport(nodePlatform: string): BedrockPlatform
     return { supported: false, reason: 'macos_unsupported' };
   }
   return { supported: false, reason: 'linux_p2' };
-}
-
-export function isBedrockSupportedOnPathPlatform(platform: PathPlatform): boolean {
-  return platform === 'win32';
 }
 
 export interface BedrockConfigInput {
@@ -98,7 +93,7 @@ export function validateBedrockWorldName(
   }
   if (
     value.length === 0 ||
-    value.length > 128 ||
+    value.length > BEDROCK_WORLD_NAME_MAX_LENGTH ||
     value === '.' ||
     value === '..' ||
     value.trim() !== value ||
@@ -127,7 +122,7 @@ export function validateBedrockServerName(
   const trimmed = value.trim();
   if (
     trimmed.length === 0 ||
-    trimmed.length > 256 ||
+    trimmed.length > BEDROCK_SERVER_NAME_MAX_LENGTH ||
     trimmed.includes(';') ||
     hasControlCharacters(trimmed)
   ) {

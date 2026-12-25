@@ -28,21 +28,6 @@ export const OFFICIAL_LINKS = {
 
 export type ExternalLinkId = keyof typeof OFFICIAL_LINKS;
 
-export const EXTERNAL_LINK_IDS: readonly ExternalLinkId[] = [
-  'eula',
-  'adoptium',
-  'java',
-  'bedrockDownload',
-  'bedrockEula',
-  'bedrockPrivacy',
-  'cubidockReleases',
-  'playitTunnels',
-  'playitDownload',
-  'playitJavaGuide',
-  'playitBedrockGuide',
-  'playitTerms',
-];
-
 export function isExternalLinkId(value: unknown): value is ExternalLinkId {
   return (
     value === 'eula' ||

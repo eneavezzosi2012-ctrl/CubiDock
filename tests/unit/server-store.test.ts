@@ -194,6 +194,27 @@ describe('server store add', () => {
     );
     expect(duplicateDir).toMatchObject({ ok: false, error: { code: 'duplicate_directory' } });
 
+    const duplicateTrailingSlash = await store.add(
+      makeRecord({
+        id: '423e4567-e89b-12d3-a456-426614174000',
+        name: 'Trailing Slash',
+        directory: '/home/user/Documents/CubiDock/servers/my-server/',
+      }),
+    );
+    expect(duplicateTrailingSlash).toMatchObject({
+      ok: false,
+      error: { code: 'duplicate_directory' },
+    });
+
+    const duplicateDotDot = await store.add(
+      makeRecord({
+        id: '523e4567-e89b-12d3-a456-426614174000',
+        name: 'Dot Dot',
+        directory: '/home/user/Documents/CubiDock/servers/other/../my-server',
+      }),
+    );
+    expect(duplicateDotDot).toMatchObject({ ok: false, error: { code: 'duplicate_directory' } });
+
     expect((await store.list()).length).toBe(1);
   });
 

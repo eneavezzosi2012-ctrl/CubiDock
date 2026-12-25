@@ -194,6 +194,9 @@ async function readBedrockLevelName(serverDir: string): Promise<string> {
   const handle = opened.handle;
   let text: string;
   try {
+    if (opened.stat.size > 1024 * 1024) {
+      throw new BackupFailure('unsupported_file');
+    }
     const buffer = await handle.readFile();
     if (buffer.length > 1024 * 1024) {
       throw new BackupFailure('unsupported_file');

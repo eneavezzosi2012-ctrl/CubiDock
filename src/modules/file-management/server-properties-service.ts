@@ -161,6 +161,10 @@ export async function saveServerProperties(
       return { ok: false, error: { code: 'not_file' } };
     }
     handle = await open(tempPath, 'wx', 0o600);
+    if (process.platform !== 'win32') {
+      // Keep the existing file permissions across the atomic rename.
+      await handle.chmod(current.mode & 0o777);
+    }
     await handle.writeFile(updated.content, 'utf8');
     await handle.sync();
     await handle.close();

@@ -32,29 +32,3 @@ export interface MonitoringSnapshot {
 export type MonitoringGetResult =
   | { ok: true; snapshot: MonitoringSnapshot }
   | { ok: false; error: { code: 'forbidden' | 'io' } };
-
-export function unavailableSystemMetrics(): SystemMetrics {
-  return {
-    cpuPercent: null,
-    memoryTotalBytes: null,
-    memoryUsedBytes: null,
-    diskTotalBytes: null,
-    diskUsedBytes: null,
-    systemUptimeSeconds: null,
-  };
-}
-
-export function unavailableServerMetrics(
-  serverId: string,
-  status: ServerStatus,
-): ServerMonitoringMetrics {
-  return {
-    serverId,
-    status,
-    processMemoryBytes: null,
-    processCpuPercent: null,
-    uptimeSeconds: null,
-    playersOnline: null,
-    playersMax: null,
-  };
-}

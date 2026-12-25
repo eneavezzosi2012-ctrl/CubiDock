@@ -227,6 +227,14 @@ describe('Bedrock guided import integration', () => {
       serverStore: store,
     });
     expect(duplicateDir).toEqual({ ok: false, error: { code: 'duplicate_directory' } });
+    const duplicateDirNormalized = await importBedrockServer({
+      config: makeConfig(`${firstDir}/`, { name: 'Trailing Slash Bedrock' }),
+      zipPath: zip.zipPath,
+      licenseAccepted: true,
+      platform: 'posix',
+      serverStore: store,
+    });
+    expect(duplicateDirNormalized).toEqual({ ok: false, error: { code: 'duplicate_directory' } });
     const invalidZipPath = await importBedrockServer({
       config: makeConfig(path.join(root, 'third'), { name: 'Third Bedrock' }),
       zipPath: 'relative.zip',
