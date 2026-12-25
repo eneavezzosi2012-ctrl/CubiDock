@@ -602,6 +602,34 @@ describePosix('Playit provider stdio IPC v3 (real child process)', () => {
     await waitForProcessExit(pid);
   });
 
+  it('resets a stale phase to unconfigured when the binary record is missing', async () => {
+    const root = await makeTempDir();
+    const base = path.join(root, 'base');
+    const binDir = path.join(root, 'bin');
+    const binaryPath = await writeScript(binDir, 'playitd.exe', NORMAL_SCRIPT);
+    const provider = makeProvider(base);
+    expect(await provider.configureBinary?.(binaryPath, null)).toMatchObject({ ok: true });
+    await writeFile(binaryPath, `${NORMAL_SCRIPT}\n// tampered`, 'utf8');
+    expect(await provider.start()).toEqual({ ok: false, error: { code: 'binary_hash_mismatch' } });
+    expect(await provider.getStatus()).toMatchObject({
+      ok: true,
+      status: { phase: 'error', errorCode: 'binary_hash_mismatch' },
+    });
+
+    await rm(path.join(base, 'binary.json'));
+    expect(await provider.getStatus()).toMatchObject({
+      ok: true,
+      status: {
+        phase: 'unconfigured',
+        configured: false,
+        errorCode: null,
+        tunnels: [],
+        pendingTunnels: [],
+        stats: null,
+      },
+    });
+  });
+
   it('ignores login links outside playit.gg', async () => {
     const root = await makeTempDir();
     const base = path.join(root, 'base');

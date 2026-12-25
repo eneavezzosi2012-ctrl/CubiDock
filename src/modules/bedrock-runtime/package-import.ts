@@ -20,7 +20,7 @@ import {
   type ValidationIssue,
 } from '../../shared/settings';
 import { openRegularFileNoFollow } from '../file-management/regular-file';
-import type { ServerStore } from '../server-management/server-store';
+import { normalizeDirectory, type ServerStore } from '../server-management/server-store';
 import { BedrockZipError, extractBedrockZip, type ZipErrorCode } from './zip';
 
 export interface BedrockImportOptions {
@@ -245,12 +245,8 @@ export async function importBedrockServer(
     if (
       existing.some(
         (server) =>
-          (options.platform === 'win32'
-            ? path.win32.resolve(server.directory).toLowerCase()
-            : server.directory) ===
-          (options.platform === 'win32'
-            ? path.win32.resolve(config.directory).toLowerCase()
-            : config.directory),
+          normalizeDirectory(server.directory, options.platform) ===
+          normalizeDirectory(config.directory, options.platform),
       )
     ) {
       return fail('duplicate_directory');

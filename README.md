@@ -16,7 +16,7 @@ CubiDock is an independent project. It is not an official Minecraft product and 
 - **Minecraft Bedrock Dedicated Server on Windows x64 (P1):** guided official import of a ZIP you download from the official Minecraft page, explicit license acknowledgement, optional SHA-256 comparison, safe ZIP extraction, Bedrock configuration, console, files, backups and monitoring.
 - **Networking with Playit.gg (P1):** on Windows x64, CubiDock can manage a Playit daemon that you download yourself from the official Playit source and select in the app. CubiDock stores and re-verifies its SHA-256 before each start. Other platforms show a guided setup. Bedrock networking is guided information only (WaterdogPE + experimental NetherNet tunnel). CubiDock never changes router or firewall settings and never asks for administrator rights.
 - **Update check (P1):** manual "Check for updates" on the About page. It compares the installed version with the latest stable release on GitHub. It does not download or install anything.
-- **App basics:** Dashboard with real counts and recent activity, Light/Dark theme, Settings with validation and safe defaults, English UI with an i18n-ready structure, honest "not available yet" states, and a neutral empty Partners page.
+- **App basics:** Dashboard with the app version, real counts (total, running, stopped, crashed) and recent activity, Light/Dark theme, Settings with validation and safe defaults, English UI with an i18n-ready structure, honest "not available yet" states for the deferred Settings items (notifications and log management), and a neutral empty Partners page.
 
 CubiDock does not include telemetry, ads, accounts or cloud services. See [PRIVACY.md](PRIVACY.md).
 
@@ -34,6 +34,8 @@ npm run dev
 ```
 
 Other scripts: `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:integration`, `npm run test:e2e`, `npm run build`.
+
+Windows `npm run dev` from source is **NOT VERIFIED**; the launcher now starts `tsc` through Node with its JS entrypoint instead of a `.cmd` shim, but it was only run on Linux.
 
 Windows x64 installer (unsigned, build on Windows):
 
@@ -60,7 +62,7 @@ See [docs/RELEASE_INSTRUCTIONS.md](docs/RELEASE_INSTRUCTIONS.md) for the release
 ## Limitations
 
 - **Pre-release and unsigned.** No code signing is configured. Windows 11 Smart App Control may block the installer. Do not expect a stable or production-ready app.
-- **Windows verification is incomplete.** The app is built and verified on Windows 11 x64 and Windows CI for the P0 Java workflows only. Windows 10 is NOT VERIFIED. Real Windows `bedrock_server.exe` runs and real Windows `playitd.exe` runs are NOT VERIFIED. Java 8/17 runtime runs on Windows are NOT VERIFIED.
+- **Windows verification is incomplete.** The app is built and verified on Windows 11 x64 and Windows CI for the P0 Java workflows only. Windows 10 is NOT VERIFIED. Real Windows `bedrock_server.exe` runs and real Windows `playitd.exe` runs are NOT VERIFIED. Java 8/17 runtime runs on Windows are NOT VERIFIED. Windows `npm run dev` from source is NOT VERIFIED.
 - **macOS and Linux desktop builds are not release targets (P2).** They are not built and not tested as releases. Linux is used for development and CI only.
 - **Bedrock on Linux is planned for P2.** Bedrock Dedicated Server does not support macOS.
 - **Automatic Java runtime download is not included.** Detection and guided official links only.
@@ -68,6 +70,8 @@ See [docs/RELEASE_INSTRUCTIONS.md](docs/RELEASE_INSTRUCTIONS.md) for the release
 - **Windows process memory and CPU metrics show `Unavailable`.** Linux `/proc` metrics only. Bedrock player count also shows `Unavailable` (never `0`).
 - **Running-server backups and restores are not allowed.** Create and restore backups while the server is stopped or crashed.
 - **English only.** The UI has an i18n-ready structure, but no other language is available.
+- **Deferred Settings items.** Desktop notifications and log management (log retention) are not available yet; the Settings page says so and has no controls for them. Existing `settings.json` files keep the `notifications` and `logRetentionDays` fields for compatibility.
+- **Java `level-name` with spaces is rejected.** The Configuration tab accepts only 1–64 characters matching `[A-Za-z0-9][A-Za-z0-9._-]*`; a world name with spaces blocks saving. `server.properties` is protected in the Files tab. This is a known limitation for post-v0.1.0 (see `DECISIONS.md` ADR-030).
 - **Partners page is an empty placeholder.** No sponsors, affiliate links or partnerships exist.
 - **Dependency advisories:** `npm audit --omit=dev` reports 0 runtime vulnerabilities. Full `npm audit` reports dev/build-only findings in the build toolchain (`electron-builder` chain); these packages are not bundled in the app. See [RISKS.md](RISKS.md) R-024.
 

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { validateConsoleCommand } from '../../shared/server-console';
 import type { ServerRecord } from '../../shared/server-registry';
 import { bedrockStopCommand, prepareBedrockLaunch } from '../bedrock-runtime/lifecycle';
@@ -73,32 +74,36 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
+export function killWindowsProcessTree(pid: number, spawnFn: SpawnFn = spawn): Promise<void> {
+  // Windows tree termination via taskkill with an argument array. NOT VERIFIED on this Linux host.
+  return new Promise<void>((resolve) => {
+    const killer = spawnFn('taskkill', ['/PID', String(pid), '/T', '/F'], {
+      shell: false,
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    const timer = setTimeout(() => {
+      killer.kill();
+      resolve();
+    }, 5_000);
+    killer.on('error', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    killer.on('exit', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 export async function terminateProcessTree(
   pid: number,
   platform: PathPlatform,
   graceMs = DEFAULT_TERMINATE_GRACE_MS,
 ): Promise<void> {
   if (platform === 'win32') {
-    // Windows tree termination via taskkill. NOT VERIFIED on this Linux host.
-    await new Promise<void>((resolve) => {
-      const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
-        shell: false,
-        windowsHide: true,
-        stdio: 'ignore',
-      });
-      const timer = setTimeout(() => {
-        killer.kill();
-        resolve();
-      }, 5_000);
-      killer.on('error', () => {
-        clearTimeout(timer);
-        resolve();
-      });
-      killer.on('exit', () => {
-        clearTimeout(timer);
-        resolve();
-      });
-    });
+    await killWindowsProcessTree(pid);
     return;
   }
 
@@ -155,6 +160,10 @@ export function createServerProcess(
   let stopForced = false;
   let outputTail: string[] = [];
   let lineBuffer = '';
+  let stdoutDecoder = new StringDecoder('utf8');
+  let stderrDecoder = new StringDecoder('utf8');
+  let stdoutFlushed = false;
+  let stderrFlushed = false;
   let pendingStop: { resolve: () => void; timer: NodeJS.Timeout } | null = null;
   const stoppedWaiters: Array<() => void> = [];
 
@@ -208,18 +217,46 @@ export function createServerProcess(
     options.onOutput?.(bounded, stream);
   }
 
-  function handleOutput(chunk: Buffer, stream: 'stdout' | 'stderr'): void {
-    lineBuffer += chunk.toString('utf8');
+  function handleOutputText(text: string, stream: 'stdout' | 'stderr'): void {
+    if (text.length === 0) {
+      return;
+    }
+    lineBuffer += text;
     const lines = lineBuffer.split(/\r?\n/);
     lineBuffer = lines.pop() ?? '';
     for (const line of lines) {
       emitOutputLine(line, stream);
     }
     if (lineBuffer.length > MAX_OUTPUT_LINE_CHARS) {
-      // Bound memory for server output that never emits a newline.
+      // Bound memory for server output that never emits a newline. The cut uses
+      // the same [truncated] marker as a terminated long line.
       const overflow = lineBuffer;
       lineBuffer = '';
-      emitOutputLine(overflow.slice(0, MAX_OUTPUT_LINE_CHARS), stream);
+      emitOutputLine(overflow.slice(0, MAX_OUTPUT_LINE_CHARS + 1), stream);
+    }
+  }
+
+  function handleOutput(chunk: Buffer, stream: 'stdout' | 'stderr'): void {
+    const decoder = stream === 'stdout' ? stdoutDecoder : stderrDecoder;
+    handleOutputText(decoder.write(chunk), stream);
+  }
+
+  function flushOutputStream(stream: 'stdout' | 'stderr'): void {
+    const alreadyFlushed = stream === 'stdout' ? stdoutFlushed : stderrFlushed;
+    if (alreadyFlushed) {
+      return;
+    }
+    if (stream === 'stdout') {
+      stdoutFlushed = true;
+    } else {
+      stderrFlushed = true;
+    }
+    const decoder = stream === 'stdout' ? stdoutDecoder : stderrDecoder;
+    handleOutputText(decoder.end(), stream);
+    if (lineBuffer.length > 0) {
+      const pending = lineBuffer;
+      lineBuffer = '';
+      emitOutputLine(pending, stream);
     }
   }
 
@@ -255,6 +292,8 @@ export function createServerProcess(
     exitCode = code;
     exitSignal = signal;
     pid = null;
+    flushOutputStream('stdout');
+    flushOutputStream('stderr');
     detachChild();
     const wasStopping = stopRequested || status === 'stopping';
     stopRequested = false;
@@ -321,6 +360,10 @@ export function createServerProcess(
     stopForced = false;
     outputTail = [];
     lineBuffer = '';
+    stdoutDecoder = new StringDecoder('utf8');
+    stderrDecoder = new StringDecoder('utf8');
+    stdoutFlushed = false;
+    stderrFlushed = false;
     setStatus('starting');
 
     return new Promise<LifecycleResult>((resolve) => {
@@ -343,7 +386,7 @@ export function createServerProcess(
           stdio: ['pipe', 'pipe', 'pipe'],
         });
       } catch (error) {
-        lastError = error instanceof Error ? error.message : 'Could not start the Java process.';
+        lastError = error instanceof Error ? error.message : 'Could not start the server process.';
         setStatus('stopped');
         settle({ ok: false, error: { code: 'spawn_failed', message: lastError } });
         return;
@@ -352,7 +395,11 @@ export function createServerProcess(
       pid = spawned.pid ?? null;
 
       spawned.stdout?.on('data', (chunk: Buffer) => handleOutput(chunk, 'stdout'));
+      spawned.stdout?.on('end', () => flushOutputStream('stdout'));
+      spawned.stdout?.on('close', () => flushOutputStream('stdout'));
       spawned.stderr?.on('data', (chunk: Buffer) => handleOutput(chunk, 'stderr'));
+      spawned.stderr?.on('end', () => flushOutputStream('stderr'));
+      spawned.stderr?.on('close', () => flushOutputStream('stderr'));
       spawned.stdin?.on('error', () => undefined);
 
       spawned.on('spawn', () => {

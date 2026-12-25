@@ -1,3 +1,4 @@
+import { APP_VERSION } from '../../../shared/app-info';
 import { formatDuration, formatLocalDateTime, formatPercent, formatUsage } from '../format';
 import { t } from '../i18n';
 import { useActivity } from '../useActivity';
@@ -36,18 +37,26 @@ export function DashboardPage() {
 
   const total = state.servers.length;
   let running = 0;
+  let stopped = 0;
+  let crashed = 0;
   for (const server of state.servers) {
     const snapshot = state.statuses[server.id] ?? stoppedSnapshot(server.id);
     if (snapshot.status === 'running') {
       running += 1;
+    } else if (snapshot.status === 'stopped') {
+      stopped += 1;
+    } else if (snapshot.status === 'crashed') {
+      crashed += 1;
     }
   }
-  const stopped = total - running;
   const system = monitoring?.system ?? null;
 
   return (
     <>
       <h1 className="page-title">{t('dashboard.title')}</h1>
+      <p className="dashboard-version" data-testid="dashboard-version">
+        {t('pages.about.version', { version: APP_VERSION })}
+      </p>
       <div className="stat-grid">
         <div className="stat-card">
           <span className="stat-label">{t('dashboard.total')}</span>
@@ -67,6 +76,14 @@ export function DashboardPage() {
             {stopped}
           </span>
         </div>
+        {crashed > 0 && (
+          <div className="stat-card">
+            <span className="stat-label">{t('dashboard.crashed')}</span>
+            <span className="stat-value" data-testid="dashboard-crashed">
+              {crashed}
+            </span>
+          </div>
+        )}
       </div>
       {total === 0 ? (
         <p className="page-text">{t('dashboard.empty')}</p>

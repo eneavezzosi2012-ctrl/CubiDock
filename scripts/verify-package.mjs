@@ -45,10 +45,14 @@ function isForbiddenServerPath(entry) {
     base === 'level.dat' ||
     base === 'level.dat_old' ||
     base === 'session.lock' ||
+    base === 'ops.json' ||
+    base === 'whitelist.json' ||
+    /^banned-[^/]*\.json$/.test(base) ||
     base === 'bedrock_server' ||
     base === 'bedrock_server.exe' ||
     base === 'bedrock_server.pdb' ||
     base === 'bedrock_server_symbols.pdb' ||
+    /^bedrock-server[^/]*\.zip$/.test(base) ||
     base.endsWith('.mca') ||
     base.endsWith('.mcr')
   ) {
@@ -57,6 +61,9 @@ function isForbiddenServerPath(entry) {
   return segments.some(
     (segment) =>
       segment === 'world' ||
+      segment === 'worlds' ||
+      segment === 'mods' ||
+      segment === 'plugins' ||
       segment === 'libraries' ||
       segment === 'bedrock-server' ||
       segment === 'bedrock_server',

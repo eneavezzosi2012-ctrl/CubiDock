@@ -100,7 +100,8 @@ export function normalizeDirectory(value: string, platform: PathPlatform): strin
   if (platform === 'win32') {
     return path.win32.resolve(value).toLowerCase();
   }
-  return value;
+  // POSIX: strip trailing separators and collapse '.' / '..' segments.
+  return path.posix.resolve(value);
 }
 
 export function createServerStore(options: ServerStoreOptions): ServerStore {

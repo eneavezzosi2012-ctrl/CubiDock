@@ -1,12 +1,16 @@
 # CubiDock — Clean Windows 10/11 x64 Manual Verification Checklist
 
-Status: **NOT VERIFIED** for this M8 local-only run. Reason: the M8 development
-host is Linux without Wine or Windows, nothing was pushed, and no BDS download
-steps were added to CI (owner Q9). Earlier P0 items were verified on Windows 11
-x64 and in real GitHub Actions on 2026-12-20 (see `STATUS.md`), but section F
-below (Bedrock on Windows) is new in M8 and has never been executed on Windows.
-Every item below must be executed and recorded on a clean real Windows 10 or
-Windows 11 x64 machine before release or closing M8.
+Status: **§F and §G are NOT VERIFIED.** Reason: the development host is Linux
+without Wine or Windows, and no Bedrock download/execution steps were added to
+CI (owner Q9). The P0 items (§A–§D) were verified on Windows 11 x64 and in real
+GitHub Actions on 2026-12-20 (see `STATUS.md`), and the GitHub Actions P0 jobs
+(`checks` and `windows-package`) ran green for the merged P0/P1 code, but
+section F (Bedrock on Windows) and section G (Playit and update check on
+Windows) have never been executed on Windows. M10 is merged on `main` (tag
+`m10-done`, `82d9298`) and pushed to `origin/main`; only the draft-release `v*`
+job and sections F and G remain unverified. Every item below must be executed
+and recorded on a clean real Windows 10 or Windows 11 x64 machine before a
+stable release.
 
 Record the following with the results: Windows edition and build, machine/VM
 details, tester, date, installer filename, installer SHA-256, and any defects.
@@ -86,8 +90,15 @@ details, tester, date, installer filename, installer SHA-256, and any defects.
       metrics and uptime may show `Unavailable` (documented limitation), never
       a fake zero. Player count shows `Unavailable` when stopped and real
       numbers only when running.
-- [ ] Networking page shows the honest "not available yet" placeholder (no
-      dummy controls). About page shows the CubiDock disclaimer.
+- [ ] Settings shows honest "not available yet" text (no controls) for
+      notifications and log management, and the deferred defaults are not
+      editable.
+- [ ] Networking page shows the real page: no-admin note, official Playit
+      links, Java TCP explanation, Bedrock NetherNet/WaterdogPE guidance, and
+      guided setup on non-Windows or when unconfigured (no dummy controls). On
+      Windows x64 with a selected binary, the managed controls appear (see
+      section G). About page shows the CubiDock disclaimer, version and the
+      manual update-check panel with no result before the first click.
 - [ ] Delete a test server using remove-only, then another with delete-files
       requiring the exact typed name; confirm outside files remain intact.
 
@@ -108,19 +119,23 @@ details, tester, date, installer filename, installer SHA-256, and any defects.
 - [ ] If a silent install was tested, confirm `/S` and `/D=<path>` worked with a
       path containing `CubiDock` and no spaces.
 
-## E. GitHub Actions and draft release verification (after a remote is authorized)
+## E. GitHub Actions and draft release verification
 
-Status: **NOT VERIFIED** — no git remote configured; nothing pushed; workflow
-never executed. When the owner authorizes a remote/push and a `v*` tag:
+Status: the GitHub Actions P0 run (`checks` on `ubuntu-latest` and
+`windows-package` on `windows-latest`) was verified on 2026-12-20 and ran green
+for the merged code; M10 is pushed to `origin/main`. Only the draft-release
+`v*` job is **NOT VERIFIED** until a `v0.1.0` tag is pushed. For the release
+tag run:
 
-- [ ] Push the branch/commit and confirm the Ubuntu job passes: Node `24.24.0`,
-      Java 25 Temurin, lint, typecheck, unit tests, integration tests with real
-      Mojang network, build, real official-server E2E under Xvfb, and source
-      package verification.
-- [ ] Confirm the Windows job passes: lint, typecheck, unit tests, build,
-      packaging preflight, unsigned NSIS package, packaged verification,
-      SHA-256 checksums, release notes, Authenticode `NotSigned` check, and
-      silent install/launch/uninstall smoke test.
+- [ ] Confirm the Ubuntu `checks` job passes on the tagged commit: Node
+      `24.24.0`, Java 25 Temurin, lint, typecheck, unit tests, integration
+      tests with real Mojang network, build, real official-server E2E under
+      Xvfb, and source package verification.
+- [ ] Confirm the Windows `windows-package` job passes on the tagged commit:
+      lint, typecheck, unit tests, build, packaging preflight, unsigned NSIS
+      package, packaged verification, SHA-256 checksums, release notes,
+      Authenticode `NotSigned` check, and silent install/launch/uninstall smoke
+      test.
 - [ ] Inspect every `uses:` line in `.github/workflows/ci.yml` and confirm each
       action is still pinned to the intended 40-character commit SHA.
 - [ ] Download the workflow artifacts and confirm exact names:
@@ -139,9 +154,9 @@ never executed. When the owner authorizes a remote/push and a `v*` tag:
 
 ## F. Bedrock Dedicated Server on Windows x64 (M8 — NOT VERIFIED)
 
-Status: **NOT VERIFIED** — reason: M8 was developed on a Linux host without Wine
-or Windows, nothing was pushed, and BDS download/execution steps were
-deliberately not added to CI (owner Q9). Use a legitimate stable Bedrock
+Status: **NOT VERIFIED** — reason: the host is Linux without Wine or Windows,
+and BDS download/execution steps were deliberately not added to CI (owner Q9).
+M8 is merged on `main` (tag `m8-done`). Use a legitimate stable Bedrock
 Dedicated Server ZIP downloaded manually from the official page; never commit
 or bundle the ZIP or `bedrock_server.exe`.
 
@@ -265,8 +280,10 @@ API, not the real Playit daemon.
 
 No clean Windows 10/11 execution of section F (M8 Bedrock) or section G (M9
 networking/update check) has been performed yet. All M8 Bedrock and M9 Windows
-items above are **NOT VERIFIED**. Reason: **M8/M9 local-only development on a
-Linux host without Wine/Windows; no push; Windows `bedrock_server.exe`, Windows
-UI, and the real Windows Playit daemon not executed**. Earlier P0 verification
+items above are **NOT VERIFIED**. Reason: **Linux development host without
+Wine/Windows; Windows `bedrock_server.exe`, Windows UI, and the real Windows
+Playit daemon not executed**. The GitHub Actions P0 jobs were verified on
+2026-12-20; the draft-release `v*` job remains **NOT VERIFIED**. P0 verification
 results are recorded in `STATUS.md` ("P0 Windows and CI verification",
-2026-12-20).
+2026-12-20), and the 2026-12-25 audit fix pass (Windows `scripts/dev.mjs` launch,
+`taskkill` daemon fallback) was not executed on Windows either.

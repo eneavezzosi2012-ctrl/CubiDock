@@ -14,7 +14,7 @@ guidance, not legal or purchasing advice. M10 makes no packaging or signing chan
   named `CubiDock-<version>-UNSIGNED-RELEASE-NOTES.md`.
 - The package script disables automatic certificate discovery
   (`CSC_IDENTITY_AUTO_DISCOVERY=false`) and passes `--publish never`.
-- CI (when a remote exists) checks that the installer Authenticode status is
+- CI (`windows-package` job in `.github/workflows/ci.yml`) checks that the installer Authenticode status is
   exactly `NotSigned`. Windows SmartScreen warnings are expected.
 - Never call an unsigned build "production-ready" (`AGENT_RULES.md` §9).
 

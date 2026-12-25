@@ -17,6 +17,7 @@ import {
   type NetworkingTunnelInfo,
 } from '../../shared/networking';
 import { isAbsolutePathForPlatform, type PathPlatform } from '../../shared/settings';
+import { killWindowsProcessTree } from '../server-management/lifecycle';
 import { PlayitLineFramer, encodePlayitRequest, parsePlayitLine } from './playit-ipc';
 import type {
   PlayitEvent,
@@ -95,6 +96,23 @@ function mapTunnel(tunnel: PlayitTunnelState): NetworkingTunnelInfo {
     isDisabled: tunnel.isDisabled,
     disabledReason: tunnel.disabledReason,
   };
+}
+
+export async function forceKillDaemonProcess(
+  child: { pid?: number | null; kill(signal?: NodeJS.Signals): boolean },
+  platform: PathPlatform,
+  windowsTreeKill: (pid: number) => Promise<void> = killWindowsProcessTree,
+): Promise<void> {
+  if (platform === 'win32' && typeof child.pid === 'number') {
+    // On Windows child.kill() does not terminate the whole process tree.
+    await windowsTreeKill(child.pid).catch(() => undefined);
+    return;
+  }
+  try {
+    child.kill('SIGKILL');
+  } catch {
+    // Ignore kill errors.
+  }
 }
 
 function errorCodeFrom(error: unknown, fallback: NetworkingErrorCode): NetworkingErrorCode {
@@ -413,11 +431,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
     return (async () => {
       const exited = await waitForExit(rt, Math.min(stopTimeoutMs, 3000));
       if (!exited) {
-        try {
-          rt.child.kill('SIGKILL');
-        } catch {
-          // Ignore kill errors.
-        }
+        await forceKillDaemonProcess(rt.child, platform);
         await waitForExit(rt, 1000);
       }
       if (runtime === rt) {
@@ -611,9 +625,16 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
       } else {
         await refreshBinaryRecord();
         if (!state.configured) {
-          if (state.phase === 'stopped' || state.phase === 'unconfigured') {
+          // A missing binary record resets stale phases (for example error) to
+          // unconfigured, except while a start or shutdown is still in progress.
+          if (
+            state.phase !== 'running' &&
+            state.phase !== 'starting' &&
+            !startingInProgress
+          ) {
             state.phase = 'unconfigured';
             state.errorCode = null;
+            clearDaemonFields();
           }
         } else if (state.phase === 'unconfigured') {
           state.phase = 'stopped';
@@ -778,11 +799,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
       exited = await waitForExit(rt, 2000);
     }
     if (!exited) {
-      try {
-        rt.child.kill('SIGKILL');
-      } catch {
-        // Ignore kill errors.
-      }
+      await forceKillDaemonProcess(rt.child, platform);
       exited = await waitForExit(rt, 1000);
     }
     if (!exited) {
@@ -829,11 +846,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
       exited = await waitForExit(rt, 1500);
     }
     if (!exited) {
-      try {
-        rt.child.kill('SIGKILL');
-      } catch {
-        // Ignore kill errors.
-      }
+      await forceKillDaemonProcess(rt.child, platform);
       await waitForExit(rt, 1000);
     }
     if (runtime === rt) {

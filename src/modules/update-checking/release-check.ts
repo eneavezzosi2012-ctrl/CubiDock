@@ -6,8 +6,6 @@ import type { UpdateCheckResult, UpdateReleaseInfo } from '../../shared/update';
 //   404 for private/missing resources, Accept and X-GitHub-Api-Version headers).
 export const CUBIDOCK_RELEASES_API_URL =
   'https://api.github.com/repos/eneavezzosi2012-ctrl/CubiDock/releases?per_page=10&page=1';
-export const CUBIDOCK_RELEASES_PAGE_URL =
-  'https://github.com/eneavezzosi2012-ctrl/CubiDock/releases';
 export const CUBIDOCK_RELEASE_TAG_BASE_URL =
   'https://github.com/eneavezzosi2012-ctrl/CubiDock/releases/tag/';
 export const GITHUB_API_VERSION = '2026-03-10';

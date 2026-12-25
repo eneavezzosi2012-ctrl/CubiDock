@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { APP_DISCLAIMER, APP_NAME } from '../../src/shared/app-info';
+import {
+  BEDROCK_SERVER_NAME_MAX_LENGTH,
+  BEDROCK_WORLD_NAME_MAX_LENGTH,
+} from '../../src/shared/bedrock';
 import en from '../../src/renderer/src/i18n/en.json';
 import { getLanguage, setLanguage, t } from '../../src/renderer/src/i18n';
 
@@ -33,11 +37,25 @@ describe('i18n dictionary', () => {
     expect(en.app.name).toBe(APP_NAME);
   });
 
-  it('has non-empty placeholder and settings text', () => {
-    expect(en.pages.dashboard.notAvailable).toContain('not available yet');
+  it('has honest deferred settings text and no stale page placeholders', () => {
     expect(en.pages.partners.empty.length).toBeGreaterThan(0);
+    expect(en.settings.notifications.notAvailable).toContain('not available yet');
+    expect(en.settings.logRetention.notAvailable).toContain('not available yet');
     expect(en.settings.saved.length).toBeGreaterThan(0);
     expect(Object.keys(en.settings.sections)).toHaveLength(7);
+    expect('notAvailable' in en.pages.dashboard).toBe(false);
+    expect('notAvailable' in en.pages.servers).toBe(false);
+    expect('notAvailable' in en.pages.createServer).toBe(false);
+    expect('notAvailable' in en.pages.backups).toBe(false);
+  });
+
+  it('states the real Bedrock name limits in validation messages', () => {
+    const wizard = en.createServer.bedrock.config.errors;
+    const config = en.serverDetail.config.bedrockErrors;
+    expect(wizard.worldName).toContain(`1-${String(BEDROCK_WORLD_NAME_MAX_LENGTH)}`);
+    expect(wizard.serverName).toContain(`1-${String(BEDROCK_SERVER_NAME_MAX_LENGTH)}`);
+    expect(config.worldName).toContain(`1-${String(BEDROCK_WORLD_NAME_MAX_LENGTH)}`);
+    expect(config.serverName).toContain(`1-${String(BEDROCK_SERVER_NAME_MAX_LENGTH)}`);
   });
 
   it('resolves keys and interpolates parameters', () => {

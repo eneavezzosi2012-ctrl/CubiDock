@@ -955,6 +955,12 @@ button:disabled {
   word-break: break-word;
 }
 
+.dashboard-version {
+  margin: -0.35rem 0 0.9rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
 .dashboard-section {
   margin-top: 1.75rem;
 }

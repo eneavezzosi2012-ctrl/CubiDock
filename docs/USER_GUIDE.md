@@ -15,7 +15,7 @@ CubiDock is a desktop app for Windows that helps you create and manage Minecraft
 
 The window has 8 sidebar items: **Dashboard**, **My Servers**, **Create Server**, **Backups**, **Networking**, **Settings**, **Partners**, **About CubiDock**. All data is local. CubiDock has no accounts and no telemetry (see `PRIVACY.md`).
 
-**Dashboard** shows real counts (total, running, stopped), system monitoring cards (CPU, RAM, disk, uptime) and recent activity.
+**Dashboard** shows the app version, real counts (total, running, stopped, and crashed when any server has crashed), system monitoring cards (CPU, RAM, disk, uptime) and recent activity. A starting, stopping or crashed server is never counted as stopped.
 
 - Monitoring polls every 3 seconds and pauses when the window is hidden or minimized.
 - Missing or unreachable values show `Unavailable`, never `0`.
@@ -44,7 +44,7 @@ Each server card on **My Servers** and the server detail page has **Start**, **S
 
 - A server shows `Running` only after the process really started and while it is alive.
 - **Stop** sends `stop` to the server console, waits up to 30 seconds, then terminates the process tree.
-- CubiDock detects a crash or unexpected exit and shows `Crashed` with the last output.
+- CubiDock detects a crash or unexpected exit and shows `Crashed` with the exit code and signal in its error message (`lastError`).
 - When you quit CubiDock, running servers are stopped gracefully first.
 - If `server.jar` is missing or is a symbolic link, start is refused.
 - While a backup or restore is running, actions that change server files are blocked with a "busy" message.
@@ -58,7 +58,7 @@ The server detail page has tabs: **Console**, **Files**, **Configuration**, **Ba
 - Command input is enabled only while the server is `Running`. Enter sends one single-line command to that server only.
 - **Clear view** clears only the display. The last 2000 lines stay in memory.
 - **Export log…** opens a native Save dialog and writes the console text with local time stamps (`<server>-console-<timestamp>.log` by default in your download directory). Native Save dialog clicks are not automated in tests.
-- Console output is bounded: very long lines are cut with `[truncated]`.
+- Console output is bounded: lines longer than 16,384 characters are cut with `[truncated]`. Output that never emits a newline is also cut and marked with `[truncated]`. Multi-byte UTF-8 characters split across output chunks are decoded intact.
 
 ## 6. Files and configuration
 
@@ -76,8 +76,9 @@ The server detail page has tabs: **Console**, **Files**, **Configuration**, **Ba
 - Comments, unknown keys, key order and CRLF line endings are preserved.
 - Invalid values and structural errors (malformed lines, duplicate keys) show line-numbered messages. Save is disabled while errors exist.
 - You can save only while the server is `Stopped` or `Crashed`.
-- CubiDock writes atomically and rejects symlinks, missing files and files over 256 KiB.
+- CubiDock writes atomically, keeps the existing file permissions on POSIX systems, and rejects symlinks, missing files and files over 256 KiB.
 - Bedrock ports below 1024 show a warning.
+- **Known limitation for post-v0.1.0:** Java `level-name` accepts only 1–64 characters matching `[A-Za-z0-9][A-Za-z0-9._-]*`. A world name with spaces (for example `level-name=My World`) is rejected in the Configuration tab, so saving is blocked while it is present. `server.properties` is protected in the Files tab; edit the value outside the app or wait for a later release. See `DECISIONS.md` ADR-030.
 
 ## 7. Minecraft Bedrock Dedicated Server (Windows x64)
 
@@ -122,7 +123,7 @@ Backups are stored in `<server directory>/backups/backup-YYYYMMDD-HHmmss[-n].tar
 - **Appearance:** Light or Dark theme. The choice is saved and survives restarts.
 - **Directories:** default server directory and download directory (for console exports).
 - **Server defaults:** minimum and maximum RAM suggested for new servers.
-- **Notifications** and **log management:** values are stored, but their runtime features are not built yet (the UI says so).
+- **Notifications** and **log management:** not available yet. The page shows honest text with no controls; CubiDock does not send desktop notifications and does not delete or rotate logs in this version. Existing `settings.json` files keep the `notifications` and `logRetentionDays` fields for compatibility (ADR-030).
 - **Language:** English only. The UI structure is ready for translations.
 - **App information:** app name, version and settings file path.
 - Settings are validated, written atomically, and recover to safe defaults if the file is corrupted. The broken file is kept as a recovery copy.
@@ -166,6 +167,8 @@ Open the server detail page and choose **Delete server** (only when the server i
 
 - Pre-release and unsigned. Not production-ready. Windows 10, real Windows Bedrock, real Windows Playit, Java 8/17 runtime runs on Windows, code signing and P2 platforms (macOS/Linux) are `NOT VERIFIED` or `NOT BUILT`.
 - No automatic Java download, no in-app updates, no automatic backups, no mod/plugin installer.
+- No desktop notifications and no log retention management yet; the Settings page says so.
+- Java `level-name` with spaces is not accepted in the Configuration tab (known limitation for post-v0.1.0, ADR-030).
 - No cloud backup, no accounts, no telemetry, no ads.
 - English only. Partners page stays empty.
 - `docs/WINDOWS_MANUAL_VERIFICATION.md` lists every Windows check that still needs to be run by the owner.

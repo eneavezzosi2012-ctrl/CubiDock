@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -113,6 +113,16 @@ describe('file service: read and save', () => {
     expect(await readFile(path.join(root, 'logs', 'latest.log'), 'utf8')).toBe('updated\nline two\n');
     const entries = await readdir(path.join(root, 'logs'));
     expect(entries).toEqual(['latest.log']);
+  });
+
+  it('preserves the existing file mode on POSIX atomic saves', async () => {
+    if (process.platform === 'win32') {
+      return;
+    }
+    const root = await makeServerDir();
+    await chmod(path.join(root, 'notes.txt'), 0o644);
+    expect(await saveTextFile(root, 'notes.txt', 'mode check\n', options)).toEqual({ ok: true });
+    expect((await stat(path.join(root, 'notes.txt'))).mode & 0o777).toBe(0o644);
   });
 
   it('refuses protected, non-editable, binary, missing and oversized files', async () => {

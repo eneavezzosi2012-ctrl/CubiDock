@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -85,6 +85,19 @@ describe('server.properties service with real files', () => {
       expect(reread.fields).toMatchObject({ port: '25570', motd: 'Updated MOTD', whiteList: 'true' });
       expect(reread.issues).toEqual([]);
     }
+  });
+
+  it('preserves the existing file mode on POSIX atomic saves', async () => {
+    if (process.platform === 'win32') {
+      return;
+    }
+    const dir = await makeDir();
+    const filePath = path.join(dir, 'server.properties');
+    await writeFile(filePath, VALID_FILE, 'utf8');
+    await chmod(filePath, 0o640);
+    const saved = await saveServerProperties(dir, FIELDS, options);
+    expect(saved).toEqual({ ok: true });
+    expect((await stat(filePath)).mode & 0o777).toBe(0o640);
   });
 
   it('detects invalid configuration and refuses to save structural errors or invalid fields', async () => {

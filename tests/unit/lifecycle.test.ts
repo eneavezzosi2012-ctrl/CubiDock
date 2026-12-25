@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   createServerProcess,
   createServerRuntime,
+  killWindowsProcessTree,
   type ServerProcessOptions,
 } from '../../src/modules/server-management/lifecycle';
 import { createServerStore } from '../../src/modules/server-management/server-store';
@@ -332,9 +333,57 @@ describe('createServerProcess', () => {
     expect(lines.at(-1)?.endsWith(' [truncated]')).toBe(true);
     expect(lines.at(-1)?.length).toBeLessThan(longLine.length);
 
-    // Output without a newline is bounded too.
+    // Output without a newline is bounded too and keeps the [truncated] marker.
     child.stdout.emit('data', Buffer.from('y'.repeat(20_000)));
-    expect(lines.at(-1)?.length).toBeLessThanOrEqual(16_384);
+    expect(lines.at(-1)?.endsWith(' [truncated]')).toBe(true);
+    expect(lines.at(-1)?.length).toBeLessThanOrEqual(16_384 + ' [truncated]'.length);
+  });
+
+  it('keeps multi-byte UTF-8 characters split across chunks and marks newline-less overflow', async () => {
+    const dir = await makeTempDir();
+    await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
+    const harness = makeFakeSpawn();
+    const lines: string[] = [];
+    const processHandle = createServerProcess(makeRecord(dir), {
+      platform: PLATFORM,
+      spawnFn: harness.spawnFn,
+      onOutput: (line) => lines.push(line),
+    });
+    const pendingStart = processHandle.start();
+    const child = await waitForChild(harness);
+    emitSpawn(child);
+    await pendingStart;
+
+    // 'h' + first byte of 'é' in one chunk; the rest of 'é' and the line in the next.
+    const bytes = Buffer.from('héllo 🙂 world\n', 'utf8');
+    child.stdout.emit('data', bytes.subarray(0, 2));
+    child.stdout.emit('data', bytes.subarray(2));
+    expect(lines).toEqual(['héllo 🙂 world']);
+    expect(lines[0]).not.toContain('\uFFFD');
+
+    // A second character split across chunks in stderr also stays intact.
+    const stderrBytes = Buffer.from('ok ✓ done\n', 'utf8');
+    const checkIndex = stderrBytes.indexOf(Buffer.from('✓', 'utf8'));
+    child.stderr.emit('data', stderrBytes.subarray(0, checkIndex + 1));
+    child.stderr.emit('data', stderrBytes.subarray(checkIndex + 1));
+    expect(lines.at(-1)).toBe('ok ✓ done');
+
+    child.stdout.emit('data', Buffer.from('z'.repeat(20_000)));
+    expect(lines.at(-1)?.endsWith(' [truncated]')).toBe(true);
+    expect(lines.at(-1)?.length).toBeLessThanOrEqual(16_384 + ' [truncated]'.length);
+  });
+
+  it('kills a Windows process tree with taskkill and an argument array', async () => {
+    const harness = makeFakeSpawn();
+    const pending = killWindowsProcessTree(4321, harness.spawnFn);
+    const killer = await waitForChild(harness);
+    expect(harness.calls[0]).toMatchObject({
+      command: 'taskkill',
+      args: ['/PID', '4321', '/T', '/F'],
+      options: { shell: false, windowsHide: true },
+    });
+    queueMicrotask(() => killer.emit('exit', 0, null));
+    await pending;
   });
 });
 

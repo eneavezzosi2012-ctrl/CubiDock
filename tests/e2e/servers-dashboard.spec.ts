@@ -199,6 +199,7 @@ test('My Servers and Dashboard show real server data, real process status and li
     await expect(window.getByTestId('dashboard-total')).toHaveText('1');
     await expect(window.getByTestId('dashboard-running')).toHaveText('0');
     await expect(window.getByTestId('dashboard-stopped')).toHaveText('1');
+    await expect(window.getByTestId('dashboard-crashed')).toHaveCount(0);
 
     const nav = window.getByRole('navigation', { name: 'Main navigation' });
     await nav.getByRole('link', { name: 'My Servers', exact: true }).click();
@@ -276,7 +277,8 @@ test('My Servers and Dashboard show real server data, real process status and li
     await expect(window.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
     await nav.getByRole('link', { name: 'Dashboard', exact: true }).click();
     await expect(window.getByTestId('dashboard-running')).toHaveText('0');
-    await expect(window.getByTestId('dashboard-stopped')).toHaveText('1');
+    await expect(window.getByTestId('dashboard-stopped')).toHaveText('0');
+    await expect(window.getByTestId('dashboard-crashed')).toHaveText('1');
 
     await app.close();
   } catch (error) {

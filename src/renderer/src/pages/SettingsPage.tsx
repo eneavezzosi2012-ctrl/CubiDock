@@ -3,8 +3,6 @@ import { APP_NAME, APP_VERSION } from '../../../shared/app-info';
 import type { SettingsGetResult, SettingsUpdateResult } from '../../../shared/ipc';
 import {
   LANGUAGES,
-  LOG_RETENTION_MAX_DAYS,
-  LOG_RETENTION_MIN_DAYS,
   RAM_MAX_MB,
   RAM_MIN_MB,
   type Language,
@@ -62,14 +60,10 @@ export function SettingsPage({ initialLoad }: { initialLoad: SettingsGetResult |
   const [maxRam, setMaxRam] = useState(
     initialSettings !== null ? String(initialSettings.ram.maxRamMb) : '',
   );
-  const [retention, setRetention] = useState(
-    initialSettings !== null ? String(initialSettings.logRetentionDays) : '',
-  );
 
   const [serverDirError, setServerDirError] = useState<string | null>(null);
   const [downloadDirError, setDownloadDirError] = useState<string | null>(null);
   const [ramError, setRamError] = useState<string | null>(null);
-  const [retentionError, setRetentionError] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
 
@@ -106,20 +100,6 @@ export function SettingsPage({ initialLoad }: { initialLoad: SettingsGetResult |
       return;
     }
     applyTheme(result.settings.theme);
-  }
-
-  async function changeNotifications(enabled: boolean): Promise<void> {
-    if (settings === null) {
-      return;
-    }
-    const previous = settings;
-    setGeneralError(null);
-    setSettings({ ...settings, notifications: enabled });
-    const result = await savePatch({ notifications: enabled });
-    if (!result.ok) {
-      setSettings(previous);
-      setGeneralError(failureMessage(result));
-    }
   }
 
   async function changeLanguage(language: Language): Promise<void> {
@@ -184,26 +164,6 @@ export function SettingsPage({ initialLoad }: { initialLoad: SettingsGetResult |
       return;
     }
     setRamError(failureMessage(result));
-  }
-
-  async function commitRetention(): Promise<void> {
-    setRetentionError(null);
-    setGeneralError(null);
-    const result = await savePatch({ logRetentionDays: Number(retention) });
-    if (result.ok) {
-      setRetention(String(result.settings.logRetentionDays));
-      return;
-    }
-    if (result.error.code === 'validation') {
-      setRetentionError(
-        t('settings.errors.invalidRetention', {
-          min: LOG_RETENTION_MIN_DAYS,
-          max: LOG_RETENTION_MAX_DAYS,
-        }),
-      );
-      return;
-    }
-    setRetentionError(failureMessage(result));
   }
 
   async function browseDirectory(field: DirectoryField): Promise<void> {
@@ -419,48 +379,16 @@ export function SettingsPage({ initialLoad }: { initialLoad: SettingsGetResult |
 
         <section className="settings-section" aria-labelledby="notifications-title">
           <h2 id="notifications-title">{t('settings.sections.notifications')}</h2>
-          <div className="field">
-            <label className="checkbox-row" htmlFor="notifications-enabled">
-              <input
-                id="notifications-enabled"
-                type="checkbox"
-                checked={settings.notifications}
-                onChange={(event) => void changeNotifications(event.target.checked)}
-              />
-              {t('settings.notifications.label')}
-            </label>
-            <p className="help-text">{t('settings.notifications.help')}</p>
-          </div>
+          <p className="page-text" data-testid="notifications-not-available">
+            {t('settings.notifications.notAvailable')}
+          </p>
         </section>
 
         <section className="settings-section" aria-labelledby="log-management-title">
           <h2 id="log-management-title">{t('settings.sections.logManagement')}</h2>
-          <div className="field">
-            <label htmlFor="log-retention">{t('settings.logRetention.label')}</label>
-            <input
-              id="log-retention"
-              type="number"
-              min={LOG_RETENTION_MIN_DAYS}
-              max={LOG_RETENTION_MAX_DAYS}
-              step={1}
-              value={retention}
-              aria-invalid={retentionError !== null}
-              aria-describedby={
-                retentionError !== null ? 'log-retention-help log-retention-error' : 'log-retention-help'
-              }
-              onChange={(event) => setRetention(event.target.value)}
-              onBlur={() => void commitRetention()}
-              onKeyDown={(event) => handleEnter(event, () => void commitRetention())}
-            />
-            <p className="help-text" id="log-retention-help">
-              {t('settings.logRetention.help')}
-            </p>
-            {retentionError !== null && (
-              <p className="field-error" id="log-retention-error" role="alert">
-                {retentionError}
-              </p>
-            )}
-          </div>
+          <p className="page-text" data-testid="log-retention-not-available">
+            {t('settings.logRetention.notAvailable')}
+          </p>
         </section>
 
         <section className="settings-section" aria-labelledby="language-title">

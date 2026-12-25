@@ -25,7 +25,7 @@ test.afterEach(async () => {
   await removeDir(configRoot);
 });
 
-test('sidebar routes, honest placeholders, About/Partners and security baseline', async () => {
+test('sidebar routes, real pages, About/Partners and security baseline', async () => {
   const { app, window } = await launchCubidock(configRoot);
   try {
     await expect(window).toHaveTitle('CubiDock');
@@ -46,9 +46,13 @@ test('sidebar routes, honest placeholders, About/Partners and security baseline'
 
     // Default route is Dashboard with real counts (zero servers in isolated config).
     await expect(window.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    await expect(window.getByTestId('dashboard-version')).toHaveText(
+      `Version ${packageJson.version}`,
+    );
     await expect(window.getByTestId('dashboard-total')).toHaveText('0');
     await expect(window.getByTestId('dashboard-running')).toHaveText('0');
     await expect(window.getByTestId('dashboard-stopped')).toHaveText('0');
+    await expect(window.getByTestId('dashboard-crashed')).toHaveCount(0);
     await expect(
       window.getByText('No servers yet. Create your first server to see it here.'),
     ).toBeVisible();
