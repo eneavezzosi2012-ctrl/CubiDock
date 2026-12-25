@@ -15,20 +15,16 @@
   },
   "pages": {
     "dashboard": {
-      "title": "Dashboard",
-      "notAvailable": "The dashboard is not available yet. Real server counts and recent activity will come in a later milestone."
+      "title": "Dashboard"
     },
     "servers": {
-      "title": "My Servers",
-      "notAvailable": "Server management is not available yet. You will create and manage Minecraft servers in a later milestone."
+      "title": "My Servers"
     },
     "createServer": {
-      "title": "Create Server",
-      "notAvailable": "Server creation is not available yet. The creation wizard will come in a later milestone."
+      "title": "Create Server"
     },
     "backups": {
-      "title": "Backups",
-      "notAvailable": "Backups are not available yet. Creating, restoring and checking backups will come in a later milestone."
+      "title": "Backups"
     },
     "networking": {
       "title": "Networking"
@@ -327,8 +323,8 @@
           "maxPlayers": "Enter a whole number between 1 and 1000.",
           "gameMode": "Choose survival, creative or adventure.",
           "difficulty": "Choose a valid difficulty.",
-          "worldName": "Use 1-64 safe characters without path separators or reserved Windows names.",
-          "serverName": "Enter 1-64 characters without control characters.",
+          "worldName": "Use 1-128 safe characters without path separators or reserved Windows names.",
+          "serverName": "Enter 1-256 characters without control characters.",
           "onlineMode": "Choose true or false.",
           "allowList": "Choose true or false.",
           "viewDistance": "Enter a whole number between 5 and 1024."
@@ -505,7 +501,7 @@
       "startErrors": {
         "missing_jar": "server.jar is missing from the server directory.",
         "missing_bedrock_executable": "bedrock_server.exe is missing from the server directory.",
-        "spawn_failed": "Could not start the Java process. Check the Java runtime.",
+        "spawn_failed": "Could not start the server process.",
         "already_running": "The server is already running.",
         "not_found": "The server was not found.",
         "busy": "The server is busy. Try again.",
@@ -548,7 +544,7 @@
       "busy": "The server is busy. Try again.",
       "missing_jar": "server.jar is missing from the server directory.",
       "missing_bedrock_executable": "bedrock_server.exe is missing from the server directory.",
-      "spawn_failed": "Could not start the Java process. Check the Java runtime.",
+      "spawn_failed": "Could not start the server process.",
       "stop_failed": "Could not stop the server.",
       "forbidden": "This action is not allowed.",
       "validation": "The request was not valid.",
@@ -568,6 +564,7 @@
     "total": "Total servers",
     "running": "Running",
     "stopped": "Stopped",
+    "crashed": "Crashed",
     "empty": "No servers yet. Create your first server to see it here.",
     "createServer": "Create Server",
     "viewServers": "View My Servers"
@@ -605,12 +602,10 @@
       "help": "Pre-fills the minimum and maximum RAM when creating new servers."
     },
     "notifications": {
-      "label": "Enable desktop notifications",
-      "help": "Stored for server event notifications in a later milestone."
+      "notAvailable": "Desktop notifications are not available yet. CubiDock does not send desktop notifications in this version."
     },
     "logRetention": {
-      "label": "Keep logs for (days)",
-      "help": "Stored for log management in a later milestone."
+      "notAvailable": "Log management is not available yet. CubiDock does not delete or rotate logs in this version."
     },
     "language": {
       "label": "Language",
@@ -634,7 +629,6 @@
       "invalidPath": "Enter an absolute path. Do not include control characters.",
       "invalidRam": "Enter whole numbers between {min} and {max} MB.",
       "ramOrder": "Minimum RAM must not be greater than maximum RAM.",
-      "invalidRetention": "Enter a whole number of days between {min} and {max}.",
       "saveFailed": "Could not save settings. Check that the settings folder is writable.",
       "dialogFailed": "Could not open the folder picker.",
       "generic": "The value is not valid."
@@ -806,7 +800,7 @@
         "portV6": "IPv6 port (legacy, optional)"
       },
       "bedrockErrors": {
-        "serverName": "Enter 1-64 characters without control characters.",
+        "serverName": "Enter 1-256 characters without control characters.",
         "gameMode": "Choose survival, creative or adventure.",
         "difficulty": "Choose a valid difficulty.",
         "maxPlayers": "Enter a whole number between 1 and 1000.",
@@ -815,7 +809,7 @@
         "port": "Enter a whole number between 1 and 65535.",
         "udpPorts": "Enter a single port, a port range or public:local mappings (1-65535).",
         "portV6": "Enter a whole number between 1 and 65535, or leave empty.",
-        "worldName": "Use 1-64 safe characters without path separators or reserved Windows names.",
+        "worldName": "Use 1-128 safe characters without path separators or reserved Windows names.",
         "viewDistance": "Enter a whole number between 5 and 1024."
       },
       "warningsTitle": "Warnings",

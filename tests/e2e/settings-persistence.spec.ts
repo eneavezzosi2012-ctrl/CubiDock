@@ -75,7 +75,7 @@ test('theme applies immediately and persists across real restarts', async () => 
   }
 });
 
-test('validates and saves path/numeric fields on commit; auto-saves toggles; invalid values are never persisted', async () => {
+test('validates and saves path/numeric fields on commit; theme auto-saves; invalid values are never persisted', async () => {
   let { app, window } = await launchCubidock(configRoot);
   try {
     await openSettingsPage(window);
@@ -140,22 +140,16 @@ test('validates and saves path/numeric fields on commit; auto-saves toggles; inv
       window.getByText('Enter whole numbers between 256 and 65536 MB.'),
     ).toHaveCount(0);
 
-    // Log retention invalid, then valid.
-    const retentionInput = window.getByLabel('Keep logs for (days)');
-    await retentionInput.fill('0');
-    await retentionInput.press('Enter');
-    await expect(
-      window.getByText('Enter a whole number of days between 1 and 365.'),
-    ).toBeVisible();
+    // Deferred settings show honest "not available yet" text and no dummy controls.
+    await expect(window.getByTestId('notifications-not-available')).toContainText(
+      'not available yet',
+    );
+    await expect(window.getByTestId('log-retention-not-available')).toContainText(
+      'not available yet',
+    );
+    await expect(window.getByLabel('Enable desktop notifications')).toHaveCount(0);
+    await expect(window.getByLabel('Keep logs for (days)')).toHaveCount(0);
     expect((await readStoredSettings())?.logRetentionDays).toBe(14);
-    await retentionInput.fill('30');
-    await retentionInput.press('Enter');
-    await expect
-      .poll(async () => (await readStoredSettings())?.logRetentionDays ?? null)
-      .toBe(30);
-    await expect(
-      window.getByText('Enter a whole number of days between 1 and 365.'),
-    ).toHaveCount(0);
 
     // Download directory invalid, then valid with blur.
     const downloadDirInput = window.getByLabel('Download directory');
@@ -173,12 +167,6 @@ test('validates and saves path/numeric fields on commit; auto-saves toggles; inv
       .poll(async () => (await readStoredSettings())?.downloadDirectory ?? null)
       .toBe(downloadDir);
 
-    // Notifications auto-save on change.
-    const notifications = window.getByLabel('Enable desktop notifications');
-    await expect(notifications).toBeChecked();
-    await notifications.uncheck();
-    await expect.poll(async () => (await readStoredSettings())?.notifications ?? null).toBe(false);
-
     await app.close();
 
     // Relaunch: all values persisted.
@@ -188,9 +176,9 @@ test('validates and saves path/numeric fields on commit; auto-saves toggles; inv
     await expect(window.getByLabel('Download directory')).toHaveValue(downloadDir);
     await expect(window.getByLabel('Minimum RAM (MB)')).toHaveValue('1024');
     await expect(window.getByLabel('Maximum RAM (MB)')).toHaveValue('4096');
-    await expect(window.getByLabel('Keep logs for (days)')).toHaveValue('30');
-    await expect(window.getByLabel('Enable desktop notifications')).not.toBeChecked();
     await expect(window.getByRole('combobox', { name: 'Language' })).toHaveValue('en');
+    await expect(window.getByTestId('notifications-not-available')).toBeVisible();
+    await expect(window.getByTestId('log-retention-not-available')).toBeVisible();
     await expect(window.getByLabel('Light')).toBeChecked();
     await app.close();
   } catch (error) {

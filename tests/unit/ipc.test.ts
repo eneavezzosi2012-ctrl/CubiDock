@@ -560,7 +560,7 @@ afterEach(async () => {
 });
 
 describe('IPC registration', () => {
-  it('registers exactly the M5 invoke channels', async () => {
+  it('registers exactly the invoke IPC channels', async () => {
     const harness = await makeHarness();
     const eventChannels: string[] = [
       IPC_CHANNELS.serversInstallProgress,
