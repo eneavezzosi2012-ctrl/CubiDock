@@ -12,7 +12,7 @@ Report vulnerabilities privately through GitHub Private Vulnerability Reporting 
 
 Use the repository's **Security → Report a vulnerability** button. Do not open a public issue for a security problem.
 
-**Owner note:** Private Vulnerability Reporting must be enabled in the GitHub repository settings before public release. This document does not claim that the setting is enabled. The owner must confirm it is enabled before publishing the first release.
+**Status:** GitHub Private Vulnerability Reporting is enabled in the repository settings (owner confirmed on 2026-12-24). Keep it enabled for all public releases.
 
 There is no public contact email for security reports. Use GitHub Private Vulnerability Reporting only.
 

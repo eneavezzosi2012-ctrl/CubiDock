@@ -1,7 +1,69 @@
 # CubiDock — Project Status
 
+## Pre-v0.1.0 audit fix pass — IMPLEMENTED AND VERIFIED on Linux, awaiting owner verification and independent review (2026-12-25)
+**Current work:** single focused pre-v0.1.0 audit-fix pass on branch `fix/pre-v0.1.0-audit` from `main` at tag `m10-done` (`82d9298`). No new dependencies or skills; no push, merge, tag or publish. CubiDock stays **`pre-release`**, NOT production-ready.
+
+**Repository state (owner-confirmed, recorded 2026-12-25):** M10 is merged on `main` (`82d9298`, tag `m10-done`) and pushed to `origin/main`; Ubuntu and Windows GitHub Actions CI ran green for the merged code. GitHub Private Vulnerability Reporting is enabled in the repository settings (owner confirmed 2026-12-24). Only the `v0.1.0` tag, draft-release job and published pre-release remain pending (owner actions).
+
+**Applied fixes and labels (2026-12-25):**
+- **H-01 `scripts/dev.mjs`:** `tsc` is launched via `process.execPath` with `node_modules/typescript/bin/tsc`; Vite already runs in-process; no `.bin` shim, no `shell: true`. Targeted static test added (`tests/unit/dev-script.test.ts`). `IMPLEMENTED, NOT VERIFIED` on Windows.
+- **H-02 Settings:** notifications and log management now show honest non-interactive "not available yet" text with no dummy controls; `notifications` and `logRetentionDays` stay in `src/shared/settings.ts` (schema/defaults/validation/IPC patch) for existing `settings.json` compatibility. ADR-030 added. `IMPLEMENTED AND VERIFIED` on Linux (unit + E2E).
+- **M-01 Playit Windows tree kill:** `killWindowsProcessTree` runs `taskkill /PID <pid> /T /F` with an argument array (`shell: false`, `windowsHide: true`) and is used by the Java lifecycle helper and the Playit forced-kill fallback. Unit tests added; real Windows execution `NOT VERIFIED`.
+- **M-02/M-03 lifecycle output:** newline-less overflow now appends ` [truncated]`; stdout/stderr use `StringDecoder('utf8')` flushed on stream end/close and process exit. Unit tests added. `IMPLEMENTED AND VERIFIED` on Linux.
+- **M-05 Dashboard counts:** `stopped` counts only `status === 'stopped'`; `crashed` gets its own card when greater than 0; starting/stopping are not counted as stopped. E2E updated. `IMPLEMENTED AND VERIFIED` on Linux (E2E).
+- **M-06/L-07 i18n:** Bedrock messages match real limits (world name 1–128, server name 1–256; constants exported and tested); shared `spawn_failed` text is neutral ("Could not start the server process.") and the lifecycle fallback message is neutral. Unit test added. `IMPLEMENTED AND VERIFIED` on Linux.
+- **M-04 `level-name` spaces:** validation unchanged; documented as a known limitation for post-v0.1.0 in `docs/USER_GUIDE.md`, `COMPATIBILITY.md` and ADR-030. `PARTIAL` (documented, not changed).
+- **L-01:** POSIX directory paths normalized with `path.posix.resolve` in `server-store.ts` and `package-import.ts`; unit/integration tests added. Windows 8.3 short-path expansion stays deferred (`NOT VERIFIED`).
+- **L-02:** `readBedrockLevelName()` checks `opened.stat.size` before `handle.readFile()` and keeps the post-read check. `IMPLEMENTED AND VERIFIED` on Linux.
+- **L-03:** atomic saves preserve the existing file mode on POSIX (`handle.chmod(current.mode & 0o777)`) in `file-service.ts`, `server-properties-service.ts` and `bedrock-runtime/properties-service.ts`; Windows skips the chmod branch. POSIX tests added. `IMPLEMENTED AND VERIFIED` on Linux; Windows behavior `NOT VERIFIED`.
+- **L-04:** `verify-package.mjs` now forbids `worlds`, `mods`, `plugins`, `ops.json`, `whitelist.json`, `banned-*.json` and `bedrock-server*.zip`; no false positives on the repository (`--source` 277 files, exit 0). `IMPLEMENTED AND VERIFIED` on Linux.
+- **L-05:** Dashboard shows `Version 0.1.0` subtly (`data-testid="dashboard-version"`, E2E checked). `IMPLEMENTED AND VERIFIED` on Linux (E2E).
+- **L-06:** dead `pages.*.notAvailable` keys removed; `tests/unit/i18n.test.ts` and `tests/e2e/app-shell.spec.ts` updated; README wording now names the deferred Settings items. `IMPLEMENTED AND VERIFIED` on Linux.
+- **L-08:** Playit `getStatus()` resets stale phases to `unconfigured` when the binary record is missing (except while running/starting or a start/shutdown is in progress); integration test added. `IMPLEMENTED AND VERIFIED` on Linux.
+- **N-01:** removed verified-unused exports (`BEDROCK_DOWNLOAD_URL`, `BEDROCK_EULA_URL`, `BEDROCK_PRIVACY_URL`, `isBedrockSupportedOnPathPlatform`, `CUBIDOCK_RELEASES_PAGE_URL`, `unavailableSystemMetrics`, `unavailableServerMetrics`, `EXTERNAL_LINK_IDS`). `IMPLEMENTED AND VERIFIED` (typecheck/tests).
+- **N-02:** IPC test renamed to invoke channels; unmatched `)` fixed in `COMPATIBILITY.md`; historical M6/M7 counts clearly labeled vs current counts (39/39 IPC, 430 lock entries, 8 dev/build-only findings). Docs updated.
+- **Docs truth pass (M-07/M-08/M-09):** PVR enabled confirmed; M10 merged/tagged/pushed/CI-green recorded; `docs/WINDOWS_MANUAL_VERIFICATION.md` §E, §F, §G refreshed (Windows §F/§G and draft `v*` job remain `NOT VERIFIED`); `docs/CODE_SIGNING.md` wording fixed; `docs/USER_GUIDE.md` crash/truncation/Dashboard/Settings/`level-name` text aligned; README aligned.
+
+### Final report — pre-v0.1.0 audit fix pass (2026-12-25)
+
+#### 1. Features and status labels
+The per-fix labels are listed above. All Linux-executed code and test changes are `IMPLEMENTED AND VERIFIED` by the commands below; Windows-only execution (`scripts/dev.mjs`, `taskkill` tree kill, Windows file modes, Windows 8.3 paths), the draft `v*` release job, live update check against a published release, real Windows `bedrock_server.exe` and real Windows `playitd.exe` remain `NOT VERIFIED`.
+
+#### 2. Files created or modified and commits
+- New: `tests/unit/dev-script.test.ts`, `tests/unit/playit-provider-kill.test.ts`.
+- Code/tests: `scripts/dev.mjs`, `scripts/verify-package.mjs`, `src/modules/server-management/{lifecycle,server-store}.ts`, `src/modules/networking/playit-provider.ts`, `src/modules/bedrock-runtime/{package-import,properties-service}.ts`, `src/modules/backups/backup-service.ts`, `src/modules/file-management/{file-service,server-properties-service}.ts`, `src/modules/update-checking/release-check.ts`, `src/shared/{bedrock,java,monitoring}.ts`, `src/renderer/src/pages/{DashboardPage,SettingsPage}.tsx`, `src/renderer/src/styles.css`, `src/renderer/src/i18n/en.json`, tests (`unit/{dev-script,i18n,ipc,lifecycle,playit-provider-kill,server-store}.test.ts`, `integration/{bedrock-import,file-service,playit-provider,server-properties}.test.ts`, `e2e/{app-shell,servers-dashboard,settings-persistence}.spec.ts`).
+- Docs: `README.md`, `SECURITY.md`, `COMPATIBILITY.md`, `RISKS.md`, `STATUS.md`, `DECISIONS.md` (ADR-030), `docs/USER_GUIDE.md`, `docs/RELEASE_INSTRUCTIONS.md`, `docs/WINDOWS_MANUAL_VERIFICATION.md`, `docs/CODE_SIGNING.md`.
+- Commits on `fix/pre-v0.1.0-audit`: `4335d76` dev launcher (H-01); `a2eaec7` lifecycle/Playit (M-01, M-02, M-03, L-08); `e27bdc3` audit fixes (L-01–L-05, M-05, N-01); `b2c22b1` settings/i18n (H-02, M-06, L-06, L-07, N-02); docs/memory commit on `fix/pre-v0.1.0-audit` (this commit).
+
+#### 3. Exact verification commands and results (2026-12-25, Zorin OS 18.2 x64 under Xvfb, project-local Node v24.24.0 / npm 11.21.3)
+- `npm run lint` → exit 0.
+- `npm run typecheck` → exit 0.
+- `npm test` → exit 0, **32 files, 287/287 tests passed**.
+- `npm run test:integration` → exit 0, **17 files, 85/85 tests passed** (includes real network update-check, real Java lifecycle and Playit fake-daemon tests).
+- `npm run build` → exit 0, **53 modules transformed**.
+- `xvfb-run -a npm run test:e2e` → exit 0, **22/22 tests passed in 1.4m**.
+- `node scripts/verify-package.mjs --source` → exit 0, **277 repository files scanned**; no Minecraft server files or JARs.
+- `node scripts/package-windows.mjs --check` → exit 0 (preflight only; Windows NSIS build NOT VERIFIED on Linux).
+- `node scripts/generate-release-notes.mjs --output-dir <temp dir>` → exit 0, wrote `CubiDock-0.1.0-UNSIGNED-RELEASE-NOTES.md` (temp dir removed).
+- `git diff --check main..HEAD` → exit 0.
+
+#### 4. Known bugs and limitations; NOT VERIFIED items
+- Windows `npm run dev` from source (H-01) is `NOT VERIFIED` on this Linux host.
+- Real Windows process-tree kill (`taskkill /PID <pid> /T /F`) for the Java lifecycle and Playit daemon fallback is `NOT VERIFIED`; Windows 8.3 short-path normalization is deferred and `NOT VERIFIED`.
+- Windows 10, real Windows `bedrock_server.exe` (§F), real Windows `playitd.exe`/UI/file picker/login browser flow (§G), Java 8/17 runtime runs on Windows, NSIS build and packaged `--win-unpacked` verification on a local host, live update check against a published release, draft `v*` release job, code signing/notarization and P2 platforms remain `NOT VERIFIED`.
+- The Dashboard and Settings UI changes were checked by Playwright E2E assertions only; the agent did not view the rendered UI visually. The owner should check the Dashboard version/crashed card and the deferred Settings text.
+- Java `level-name` with spaces remains rejected in the Configuration tab (documented known limitation, ADR-030).
+- Desktop notifications and log management are `NOT IMPLEMENTED` in the UI; their `settings.json` fields remain for compatibility.
+- Dev/build-only dependency advisories: 8 findings (1 High `tar`, 7 Moderate); `npm audit --omit=dev` stays 0.
+
+#### 5. Questions for owner; proposed next step and risks
+- **Questions for owner:** (1) verify this branch and run independent review (PROMPTS.md prompt C); (2) check the Dashboard and Settings UI visually on Windows/Linux; (3) run `docs/WINDOWS_MANUAL_VERIFICATION.md` §F/§G on real Windows; (4) after review, merge/push and execute the `v0.1.0` pre-release procedure in `docs/RELEASE_INSTRUCTIONS.md` (owner actions only).
+- **Proposed next step:** no new milestone is defined in `ROADMAP.md` (M1–M10 complete). Next work is owner-reviewed merge of this fix branch and owner-controlled `v0.1.0` pre-release execution, then post-v0.1.0 work (signed release, `level-name` spaces, notifications/log management) with new approval and ADRs.
+- **Risks carried:** unsigned build / Smart App Control (R-027 High), Windows verification gaps (R-029, R-034), update API/rate limit and pre-release behavior (R-035), Playit binary trust (R-036), dev/build-only advisories (R-024), external endpoint drift (R-010/R-034).
+- **Stop state:** branch `fix/pre-v0.1.0-audit` from `main` at `82d9298`, committed, clean tree, no push, no merge, no tag, no release.
+
 ## M10 IMPLEMENTED — awaiting owner verification and independent review (2026-12-24)
-**Current work:** Milestone 10 — Documentation and final release preparation (P0/P1) on branch `milestone/m10-docs-release` from `main` at tag `m9-done` (`a6a99f5`). Plan approved by owner on 2026-12-24 with answers Q1–Q6. Docs-only: no changes to `package.json`, `package-lock.json`, `src/`, `scripts/`, `.github/`, tests, or packaging/signing config. All 15 plan steps completed and committed; full local verification passed (lint, typecheck, unit 280/280, integration 82/82, build 53 modules, E2E 22/22, verify-package source 275 files, package preflight, audits). CubiDock is **`pre-release`**, NOT production-ready. Not merged, not tagged, not pushed.
+**Current work:** Milestone 10 — Documentation and final release preparation (P0/P1) on branch `milestone/m10-docs-release` from `main` at tag `m9-done` (`a6a99f5`). Plan approved by owner on 2026-12-24 with answers Q1–Q6. Docs-only: no changes to `package.json`, `package-lock.json`, `src/`, `scripts/`, `.github/`, tests, or packaging/signing config. All 15 plan steps completed and committed; full local verification passed (lint, typecheck, unit 280/280, integration 82/82, build 53 modules, E2E 22/22, verify-package source 275 files, package preflight, audits). CubiDock is **`pre-release`**, NOT production-ready. At M10 handoff: not merged, not tagged, not pushed. (Superseded: M10 was later merged on `main` as `82d9298`, tagged `m10-done`, pushed to `origin/main`; Ubuntu and Windows CI ran green. See the 2026-12-25 section at the top.)
 
 **Owner answers (Q1–Q6, 2026-12-24):**
 - Q1 (SECURITY.md): GitHub Private Vulnerability Reporting on `https://github.com/eneavezzosi2012-ctrl/CubiDock` only; no public email; do not claim the setting is already enabled; owner must confirm it in repository settings before public release.
@@ -79,7 +141,7 @@
 
 #### 4. Known bugs and limitations; NOT VERIFIED items
 - **M10 is documentation-only**, so behavior is unchanged from `m9-done`. All earlier limitations and `NOT VERIFIED` items still apply: Windows 10; Java 8/17 runtime runs on Windows; real Windows `bedrock_server.exe` execution/UI (`docs/WINDOWS_MANUAL_VERIFICATION.md` §F); real Windows `playitd-windows-x86_64-signed.exe` run/UI/file picker/login browser flow (§G); live update check against a published GitHub release; draft `v*` release job; code signing/notarization; P2 macOS/Linux builds; packaged Windows verification locally (only `--source` here).
-- `SECURITY.md` relies on GitHub Private Vulnerability Reporting; the owner must confirm the setting is enabled in GitHub repository settings before public release (not verified here).
+- `SECURITY.md` relies on GitHub Private Vulnerability Reporting; the owner confirmed on 2026-12-24 that the setting is enabled in GitHub repository settings.
 - `docs/CODE_SIGNING.md`: Store/SignPath/Certum facts verified live on 2026-12-24; Azure/OV/EV prices are dated 2026-12-20 estimates marked NOT RE-VERIFIED. No signing configured; `docs/CODE_SIGNING_POLICY.md` deferred to post-M10.
 - Update check skips GitHub pre-releases, so a `v0.1.0` GitHub pre-release will show `no_releases` in the About panel until a stable release exists.
 - Dev/build-only dependency advisories: 8 findings (1 High `tar`, 7 Moderate); `npm audit --omit=dev` stays 0.
@@ -96,10 +158,10 @@
 | Docs match the implementation | YES (verified by checks) | Links/disclaimer/URLs/endpoints/versions/IPC counts checked against code, lockfile and CI config; docs-only diff gate passed. |
 | Unsigned builds labeled unsigned | YES | Every artifact name, release notes template, README, USER_GUIDE, CODE_SIGNING and release instructions carry `UNSIGNED BUILD` / unsigned. Code signing is NOT configured. |
 
-**What is missing before any production-ready claim:** code signing (Store MSIX / SignPath / Certum not configured), Windows 10 verification, real Windows `bedrock_server.exe` run (§F), real Windows `playitd.exe` run/UI (§G), live GitHub release update check against a published release, Java 8/17 runtime runs, P2 platforms (macOS/Linux), a published public release with user-verified checksums, and confirmation that GitHub Private Vulnerability Reporting is enabled.
+**What is missing before any production-ready claim:** code signing (Store MSIX / SignPath / Certum not configured), Windows 10 verification, real Windows `bedrock_server.exe` run (§F), real Windows `playitd.exe` run/UI (§G), live GitHub release update check against a published release, Java 8/17 runtime runs, P2 platforms (macOS/Linux), a published public release with user-verified checksums. GitHub Private Vulnerability Reporting is confirmed enabled by the owner (2026-12-24).
 
 #### 6. Questions for owner; proposed next milestone and risks
-- **Questions for owner:** (1) confirm GitHub Private Vulnerability Reporting is enabled in repository settings before any public release; (2) run `docs/WINDOWS_MANUAL_VERIFICATION.md` §F and §G on a real Windows 10/11 x64 machine and record results; (3) independent review of `milestone/m10-docs-release`; (4) decide post-M10 packaging/signing work (MSIX target, SignPath policy `docs/CODE_SIGNING_POLICY.md`) and whether to push, tag `m10-done`/`v0.1.0` and publish the first **unsigned pre-release** using `docs/RELEASE_INSTRUCTIONS.md`.
+- **Questions for owner:** (1) GitHub Private Vulnerability Reporting confirmed enabled by the owner (2026-12-24); (2) run `docs/WINDOWS_MANUAL_VERIFICATION.md` §F and §G on a real Windows 10/11 x64 machine and record results; (3) independent review of `milestone/m10-docs-release`; (4) decide post-M10 packaging/signing work (MSIX target, SignPath policy `docs/CODE_SIGNING_POLICY.md`) and whether to push, tag `m10-done`/`v0.1.0` and publish the first **unsigned pre-release** using `docs/RELEASE_INSTRUCTIONS.md`.
 - **Proposed next milestone:** after owner verification, independent review and merge, no further milestone is defined in `ROADMAP.md` (M1–M10 complete). Next work is owner-controlled release execution and/or a signed-release preparation milestone requiring new approval and ADRs.
 - **Risks carried:** unsigned build / Smart App Control (R-027 High), Windows verification gaps (R-029, R-034), update API/rate limit and pre-release behavior (R-035), Playit binary trust (R-036), dev/build-only advisories (R-024), external endpoint drift (R-010/R-034).
 - **Stop state:** branch `milestone/m10-docs-release`, committed, clean tree, no merge into `main`, no tag `m10-done` or `v0.1.0`, no push, no release.

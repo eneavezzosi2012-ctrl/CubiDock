@@ -1,12 +1,12 @@
 # CubiDock — Release Instructions (first unsigned `v0.1.0` GitHub pre-release)
 
-Date: 2026-12-24 (M10). Status: **procedure only**. No push, merge, tag, or release was done by the agent. All repository actions below are for the owner.
+Date: 2026-12-24 (M10), updated 2026-12-25. Status: **procedure only**. M10 is merged on `main` (tag `m10-done`, `82d9298`) and pushed to `origin/main`; the Ubuntu and Windows CI jobs ran green for the merged P0/P1 code. Only the `v0.1.0` tag, draft-release job and published pre-release remain pending (owner actions). No tag or release was created by the agent.
 
 CubiDock is currently **`pre-release`**, NOT production-ready, and **UNSIGNED** (`NotSigned`). Every artifact and note must keep the unsigned label. Never call a release "production-ready" unless every condition in `AGENT_RULES.md` §9 is met (see the §9 evaluation in `STATUS.md`).
 
 ## 1. Pre-flight checks (owner)
 
-- [ ] M10 is merged into `main` and tagged `m10-done` after owner verification and independent review.
+- [x] M10 is merged into `main`, tagged `m10-done` (`82d9298`) and pushed to `origin/main` after owner verification and independent review.
 - [ ] `package.json` `version` is `0.1.0` (the CI draft-release job requires tag `v0.1.0` to equal `v<package version>`).
 - [ ] Working tree is clean: `git status`.
 - [ ] Local checks pass on `main` (see `STATUS.md` M10 final report for the recorded commands and results):
@@ -16,7 +16,7 @@ CubiDock is currently **`pre-release`**, NOT production-ready, and **UNSIGNED** 
   - `node scripts/package-windows.mjs --check`
   - `npm audit --omit=dev --json` (0 runtime vulnerabilities)
 - [ ] The Windows manual checklist in `docs/WINDOWS_MANUAL_VERIFICATION.md` §A–§G is executed on a clean Windows 10/11 x64 machine. Record results in `STATUS.md`. Items not executed stay `NOT VERIFIED`.
-- [ ] GitHub Private Vulnerability Reporting is enabled in the repository settings (see `SECURITY.md` owner note).
+- [x] GitHub Private Vulnerability Reporting is enabled in the repository settings (owner confirmed 2026-12-24; see `SECURITY.md`).
 - [ ] Release notes text (`docs/RELEASE_NOTES_TEMPLATE.md` and the generated file) clearly says `UNSIGNED BUILD` and `pre-release`.
 - [ ] No secrets are committed and no signing certificate exists.
 
