@@ -5,15 +5,16 @@ import electronPath from 'electron';
 import { createServer } from 'vite';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const isWindows = process.platform === 'win32';
 
-function toolPath(name) {
-  return path.join(rootDir, 'node_modules', '.bin', isWindows ? `${name}.cmd` : name);
+// Run the TypeScript compiler through Node with its JS entrypoint so this works
+// on Windows without a Windows command shim or a shell. Vite runs in-process via createServer.
+function typescriptBinPath() {
+  return path.join(rootDir, 'node_modules', 'typescript', 'bin', 'tsc');
 }
 
 function buildNodeCode() {
   return new Promise((resolve, reject) => {
-    const tsc = spawn(toolPath('tsc'), ['-p', 'tsconfig.node.json'], {
+    const tsc = spawn(process.execPath, [typescriptBinPath(), '-p', 'tsconfig.node.json'], {
       cwd: rootDir,
       stdio: 'inherit',
     });
