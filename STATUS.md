@@ -1,5 +1,65 @@
 # CubiDock — Project Status
 
+## v0.1.1 Windows 11 findings patch — IMPLEMENTED AND VERIFIED on Linux, awaiting owner verification and independent review (2026-12-26)
+**Current work:** patch release `v0.1.1` on branch `fix/v0.1.1-windows-findings` from `main` at tag `v0.1.0` (`c112b32`). Plan approved by owner on 2026-12-26 with answers: (1) add the official `playitReleases` link (`https://github.com/playit-cloud/playit-agent/releases`) and name `playitd-windows-x86_64-signed.exe` explicitly, warning against the CLI `playit-windows-x86_64-signed.exe` from `playit.gg/download/windows`; (2) reject known CLI/GUI names (`playit-windows-*`, `playit-gui-*`, `playitd-tray-*`) with `wrong_binary` without saving `binary.json`, keep `playitd-*` and renamed files accepted, keep `daemon_error`/`timeout` readable; (3) bump `0.1.1` in `package.json` and `package-lock.json` root entries only, release `v0.1.1` still an unsigned GitHub pre-release, no signing change (Phase 3 stays separate). Addition: treat console `stop` and `/stop` (trimmed, case-insensitive) as intentional stop. No new dependencies or skills; no push, merge, tag or release. CubiDock stays **`pre-release`**, NOT production-ready.
+
+**Real Windows 11 Pro `10.0.26200` x64 results with published pre-release `v0.1.0` (owner, 2026-12-26):**
+- Release `v0.1.0` published as GitHub Pre-release (unsigned); installer SHA-256 `0036ABA53B0BFB5890100460A3F8A0EFD69A8E2089E0EB9C5AB42183DC04D429` verified on Linux and Windows; Authenticode `NotSigned`. Windows 11 Smart App Control blocked the unsigned installer and SmartScreen warned. Dashboard showed `Version 0.1.0`; the honest "not available yet" texts in Settings showed correctly.
+- §F Bedrock `1.26.71.1`: ZIP import, start, console `/help`, `Stop` button (`Stopped` cleans) and Backups work.
+- BUG #1 verified: typing `stop` in the Console of `bedrock-test` made Bedrock print `Server stop requested.`, `Stopping server...`, `Quit correctly` and exit with `code 0, signal null`, but CubiDock showed `Crashed` (`Server exited unexpectedly (code 0, signal null).`).
+- FINDING #2 (M-04): the official default Bedrock `server.properties` uses `"level-name":"Bedrock level"` (one space). Bedrock validation already accepted internal spaces; Java validation rejected spaces.
+- §G Playit: the Networking download link led to the page whose Portable x64 download is `playit-windows-x86_64-signed.exe` (SHA-256 `a39ce69272301b6a5b69b5e0d1bab0cf9348918864e8bd28f87352103908b47b`), the CLI/TUI (`attach/start/stop/...`, not `playitd`; `--version` returns `error: unexpected argument '--version' found`). `Start agent` showed `Error` immediately and `%APPDATA%\CubiDock\networking\playit\` contained only `binary.json` (no `playit.toml`, no `playitd.log`).
+- `Configuration` and `About -> Check for updates` were used by the owner and worked, but the exact update-check response text was **NOT CAPTURED**; no string is invented here.
+- Read-only GitHub API check of `playit-cloud/playit-agent` (`releases?per_page=5`, checked 2026-12-26T17:13Z): latest release `v2.1.1` (2026-12-15). Assets: CLI `playit-windows-x86_64-signed.exe` 7,939,168 bytes SHA-256 `73839708…`; daemon `playitd-windows-x86_64-signed.exe` 7,911,008 bytes SHA-256 `7b39d362…` (v2.1.0 CLI SHA-256 `a39ce692…` matches the owner's file). Recorded in `COMPATIBILITY.md`.
+
+**Root cause BUG #3:** `configureBinary()` accepted any regular file and saved its hash in `binary.json`; `start()` launched it with `--ipc stdio --secret-path … --log-path …`, but the CLI does not speak IPC v3 and does not accept those flags, so it exits or never sends `hello` → phase `error` (`daemon_error` or `timeout`) before any `playit.toml`/`playitd.log` is created (the log is written only by the real `playitd`).
+
+**Applied fixes and labels:**
+- **BUG #1 console stop (`lifecycle.ts`):** `consoleStopRequested` set only when a valid console command is `stop` or `/stop`; exit with `code === 0 && signal === null` and that flag or `stopRequested` → `stopped`; `code !== 0`, signals, or other commands stay `crashed`. `IMPLEMENTED AND VERIFIED` on Linux (unit `lifecycle`, 3 new tests covering Java `stop`/`/stop`, non-zero/signal/other command crashes, Bedrock `/stop`). Windows re-check pending.
+- **FINDING #2 safe `level-name` spaces (`servers.ts`, `bedrock.ts`, i18n):** Java `validateWorldName` accepts internal spaces (`[A-Za-z0-9][A-Za-z0-9._ -]*`, 1–64) and rejects leading/trailing spaces, trailing dots, `..`, separators, `:`, control chars and reserved Windows names (including `CON .txt`); Bedrock reserved-name check aligned (`validateBedrockWorldName` already accepted internal spaces). Wizard/config help texts updated. `IMPLEMENTED AND VERIFIED` on Linux (unit `servers-validation`, `server-properties`, `bedrock-shared`, `i18n`; integration `server-properties`, `bedrock-config`, `backup-service`, `bedrock-backup`). Windows re-check pending.
+- **BUG #3 Playit guard and UX (`shared/networking.ts`, `playit-provider.ts`, `playit-binary` flow, `java.ts`, `NetworkingPage.tsx`, i18n):** new `wrong_binary` error code; `isKnownWrongPlayitBinaryName()` rejects `playit-windows-*`, `playit-gui-windows-*`, `playitd-tray-windows-*` in `configureBinary()` before hashing/saving `binary.json`; `playitd-*` and renamed files accepted; new allowlisted HTTPS link `playitReleases` (GitHub releases, `github.com`); UI text names `playitd-windows-x86_64-signed.exe`, warns against the CLI, and `daemon_error`/`timeout` texts name the daemon. `IMPLEMENTED AND VERIFIED` on Linux (unit `networking-shared`, `external-links`, `i18n`; integration `playit-provider` real child-process tests; E2E `networking-update`). Real Windows `playitd` run NOT VERIFIED.
+- **Version and docs:** `package.json` + `package-lock.json` root `version` = `0.1.1`; `APP_VERSION` = `0.1.1`; `README.md`, `docs/USER_GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/RELEASE_INSTRUCTIONS.md`, `docs/RELEASE_NOTES_TEMPLATE.md`, `docs/WINDOWS_MANUAL_VERIFICATION.md`, `COMPATIBILITY.md`, `RISKS.md`, `DECISIONS.md` (ADR-031). No dependency, lockfile dependency, CI, MSIX or signing change.
+
+**Plan steps:** all 11 steps completed. Commits on `fix/v0.1.1-windows-findings`: `24f5a17` code/tests/version, `555be13` docs, plus this STATUS commit.
+
+### Final report — v0.1.1 Windows 11 findings patch (2026-12-26)
+
+#### 1. Features and status labels
+The per-fix labels are listed above. Linux-executed changes are `IMPLEMENTED AND VERIFIED` by the commands below. **NOT VERIFIED:** the `v0.1.1` patch on real Windows; a full real `playitd` run on Windows; Java `level-name` with spaces on Windows; the exact About update-check response text on Windows; the Windows NSIS build on this Linux host.
+
+#### 2. Files created or modified and commits
+- Code: `src/modules/server-management/lifecycle.ts`, `src/shared/servers.ts`, `src/shared/bedrock.ts`, `src/shared/networking.ts`, `src/modules/networking/playit-provider.ts`, `src/shared/java.ts`, `src/shared/app-info.ts`, `src/renderer/src/pages/NetworkingPage.tsx`, `src/renderer/src/i18n/en.json`, `package.json`, `package-lock.json` (root `version` only).
+- Tests: `tests/unit/{lifecycle,servers-validation,server-properties,bedrock-shared,networking-shared,external-links,i18n}.test.ts`, `tests/integration/playit-provider.test.ts`, `tests/e2e/{networking-update,create-server-wizard}.spec.ts`.
+- Docs: `README.md`, `COMPATIBILITY.md`, `DECISIONS.md` (ADR-031), `RISKS.md`, `STATUS.md`, `docs/{ARCHITECTURE,USER_GUIDE,RELEASE_INSTRUCTIONS,RELEASE_NOTES_TEMPLATE,WINDOWS_MANUAL_VERIFICATION}.md`.
+- No new files; no dependency change; lockfile root version only.
+
+#### 3. Exact verification commands and results (Linux, project-local Node v24.24.0 / npm 11.21.3 via PATH prefix `/home/enea/progetti/cubidock/.tooling/node/bin`)
+- `npm run lint` → exit 0.
+- `npm run typecheck` → exit 0.
+- `npm test` → exit 0, **32 files, 293/293 tests passed** (after fixing `APP_VERSION` and the wizard E2E text assertion found in the first run).
+- `npm run test:integration` → exit 0, **17 files, 86/86 tests passed**.
+- `npm run build` → exit 0.
+- `xvfb-run -a npm run test:e2e` → **not fully green**: final run **21/22 passed**; `real-java-server.spec.ts` failed because the external official `server.jar` download timed out after 180 s at `Downloading server.jar: 9.6 MB of 61.2 MB (15%)` (slow network to the Mojang host, untouched code path). An earlier run had 20/22 with the same download timeout plus `monitoring.spec.ts` showing `Unavailable` instead of `3 / 20`; `xvfb-run -a npx playwright test tests/e2e/monitoring.spec.ts` then passed alone (`1 passed`, 7.8 s). No test was weakened or skipped.
+- `node scripts/verify-package.mjs --source` → exit 0, **277 repository files scanned**; no Minecraft server files or JARs.
+- `node scripts/package-windows.mjs --check` → exit 0, artifact `CubiDock-0.1.1-windows-x64-unsigned-setup.exe`; preflight only, Windows NSIS build NOT VERIFIED on Linux.
+- `node scripts/generate-release-notes.mjs --output-dir <temp dir>` → exit 0, wrote `CubiDock-0.1.1-UNSIGNED-RELEASE-NOTES.md` (temp dir removed).
+- `npm audit --omit=dev --json` → exit 0, **0 runtime vulnerabilities**.
+- `git diff --check` → exit 0.
+
+#### 4. Known bugs and limitations; NOT VERIFIED items
+- The `v0.1.1` fixes (console stop status, Java `level-name` spaces, Playit `wrong_binary` guard/UX/link) have not yet been executed on real Windows.
+- Real Windows Playit daemon run (§G), full Windows Bedrock checklist (§F), Java `level-name` with spaces on Windows, the exact About update-check response text (owner saw it work on Windows 11; text NOT CAPTURED), Windows 10, Java 8/17 runtime runs on Windows, live update check against a stable release, draft `v*` job for `v0.1.1`, code signing/notarization and P2 platforms remain NOT VERIFIED.
+- Unsigned build: Smart App Control blocked the unsigned `v0.1.0` installer on Windows 11 Pro `10.0.26200` (R-027 High). No signing change; signing stays Phase 3 (Microsoft Store MSIX / SignPath Foundation).
+- E2E full suite is not green on this host because the real official-server test depends on a slow external download; the mock-based and real-Java lifecycle integration tests pass (17 files, 86/86).
+- Dev/build-only dependency advisories unchanged (not re-audited full; `npm audit --omit=dev` 0 runtime). Lockfile dependency entries unchanged.
+- The filename guard is not proof of identity; renamed files still rely on SHA-256 re-verification and IPC v3 `hello` (clear `daemon_error`/`timeout` text).
+
+#### 5. Questions for owner; proposed next step and risks
+- **Questions for owner:** (1) verify this branch and run the independent review (PROMPTS.md prompt C); (2) on Windows 11, test the `v0.1.1` fixes: console `stop`/`/stop` shows `Stopped`, a Java world name with a space saves, Playit rejects `playit-windows-x86_64-signed.exe` with the clear error and the `Playit releases (GitHub)` button opens the releases page, then record the exact About update-check text; optionally test a real `playitd-windows-x86_64-signed.exe`; (3) after review, merge/push and execute the `v0.1.1` unsigned GitHub pre-release procedure in `docs/RELEASE_INSTRUCTIONS.md` (owner actions only).
+- **Proposed next step:** owner review and merge of `fix/v0.1.1-windows-findings`, then `v0.1.1` unsigned pre-release; code signing stays a separate Phase 3 with new ADRs.
+- **Risks carried:** unsigned build / Smart App Control (R-027 High), Windows verification gaps (R-029, R-034), update check pre-release behavior (R-035), Playit binary identity/trust (R-036), dev/build-only advisories (R-024), external endpoint drift (R-010/R-034).
+- **Stop state:** branch `fix/v0.1.1-windows-findings` from `main` at `c112b32`, committed, clean tree, no push, no merge, no tag, no release.
+
 ## Pre-v0.1.0 audit fix pass — IMPLEMENTED AND VERIFIED on Linux, awaiting owner verification and independent review (2026-12-25)
 **Current work:** single focused pre-v0.1.0 audit-fix pass on branch `fix/pre-v0.1.0-audit` from `main` at tag `m10-done` (`82d9298`). No new dependencies or skills; no push, merge, tag or publish. CubiDock stays **`pre-release`**, NOT production-ready.
 
