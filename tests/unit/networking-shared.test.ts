@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isKnownWrongPlayitBinaryName,
   isNetworkingProviderId,
   normalizeSha256Hex,
   validatePlayitBinaryRecord,
@@ -14,6 +15,24 @@ describe('networking shared model', () => {
     expect(isNetworkingProviderId('other')).toBe(false);
     expect(isNetworkingProviderId(null)).toBe(false);
     expect(isNetworkingProviderId(42)).toBe(false);
+  });
+
+  it('rejects known Playit CLI/GUI executable names but allows daemon or renamed files', () => {
+    for (const path of [
+      'C:\\Users\\user\\Downloads\\playit-windows-x86_64-signed.exe',
+      '/tmp/PLAYIT-WINDOWS-x86_64-signed.exe',
+      'playit-gui-windows-x86_64-signed.exe',
+      'playitd-tray-windows-x86_64-signed.exe',
+    ]) {
+      expect(isKnownWrongPlayitBinaryName(path), path).toBe(true);
+    }
+    for (const path of [
+      'C:\\Users\\user\\Downloads\\playitd-windows-x86_64-signed.exe',
+      '/opt/playit/renamed-agent.exe',
+      'my-playit-windows-copy.exe',
+    ]) {
+      expect(isKnownWrongPlayitBinaryName(path), path).toBe(false);
+    }
   });
 
   it('normalizes and validates SHA-256 values', () => {

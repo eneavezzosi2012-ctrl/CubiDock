@@ -58,6 +58,16 @@ describe('i18n dictionary', () => {
     expect(config.serverName).toContain(`1-${String(BEDROCK_SERVER_NAME_MAX_LENGTH)}`);
   });
 
+  it('names the Playit daemon file and maps the wrong-binary error', () => {
+    expect(en.networking.agent.binaryHelp).toContain('playitd-windows-x86_64-signed.exe');
+    expect(en.networking.agent.binaryHelp).toContain('playit-windows-x86_64-signed.exe');
+    expect(en.networking.agent.errors.wrong_binary).toContain('playitd-windows-x86_64-signed.exe');
+    expect(en.networking.agent.errors.daemon_error).toContain('playitd-windows-x86_64-signed.exe');
+    expect(en.networking.links.releases).toContain('GitHub');
+    expect(en.createServer.config.errors.worldName).toContain('1-64');
+    expect(en.serverDetail.config.errors.worldName).toContain('spaces');
+  });
+
   it('resolves keys and interpolates parameters', () => {
     expect(t('nav.dashboard')).toBe('Dashboard');
     expect(t('pages.about.version', { version: '1.2.3' })).toBe('Version 1.2.3');

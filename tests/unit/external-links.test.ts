@@ -16,6 +16,7 @@ describe('external link allowlist', () => {
     expect(resolveExternalLink('cubidockReleases')).toBe(OFFICIAL_LINKS.cubidockReleases);
     expect(resolveExternalLink('playitTunnels')).toBe(OFFICIAL_LINKS.playitTunnels);
     expect(resolveExternalLink('playitDownload')).toBe(OFFICIAL_LINKS.playitDownload);
+    expect(resolveExternalLink('playitReleases')).toBe(OFFICIAL_LINKS.playitReleases);
     expect(resolveExternalLink('playitJavaGuide')).toBe(OFFICIAL_LINKS.playitJavaGuide);
     expect(resolveExternalLink('playitBedrockGuide')).toBe(OFFICIAL_LINKS.playitBedrockGuide);
     expect(resolveExternalLink('playitTerms')).toBe(OFFICIAL_LINKS.playitTerms);
@@ -26,6 +27,7 @@ describe('external link allowlist', () => {
       cubidockReleases: 'github.com',
       playitTunnels: 'playit.gg',
       playitDownload: 'playit.gg',
+      playitReleases: 'github.com',
       playitJavaGuide: 'playit.gg',
       playitBedrockGuide: 'playit.gg',
       playitTerms: 'playit.gg',

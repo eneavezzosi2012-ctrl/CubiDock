@@ -81,7 +81,20 @@ describe('Bedrock platform support and input validation', () => {
     expect(validateBedrockWorldName('Bedrock level', 'worldName', issues)).toBe('Bedrock level');
     expect(validateBedrockWorldName('My World 2', 'worldName', issues)).toBe('My World 2');
     expect(issues).toEqual([]);
-    for (const bad of ['', '.', '..', 'a/b', 'a\\b', 'CON', 'a:b', 'a*b', 'trail ']) {
+    for (const bad of [
+      '',
+      '.',
+      '..',
+      'a/b',
+      'a\\b',
+      'CON',
+      'CON .txt',
+      'a:b',
+      'a*b',
+      'lead ',
+      'trail ',
+      'bad\u0000name',
+    ]) {
       expect(validateBedrockWorldName(bad, 'worldName', [])).toBeNull();
     }
     for (const good of ['', '19132', '19132-19142', '19132:19133', '19132-19134:19140-19142']) {

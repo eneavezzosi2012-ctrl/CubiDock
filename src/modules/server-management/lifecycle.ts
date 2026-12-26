@@ -157,6 +157,7 @@ export function createServerProcess(
   let lastError: string | null = null;
   let startedAt: string | null = null;
   let stopRequested = false;
+  let consoleStopRequested = false;
   let stopForced = false;
   let outputTail: string[] = [];
   let lineBuffer = '';
@@ -296,10 +297,15 @@ export function createServerProcess(
     flushOutputStream('stderr');
     detachChild();
     const wasStopping = stopRequested || status === 'stopping';
+    const intentionalConsoleStop = consoleStopRequested;
     stopRequested = false;
+    consoleStopRequested = false;
     if (wasStopping) {
       setStatus('stopped');
       finishStop(stopForced);
+    } else if (intentionalConsoleStop && code === 0 && signal === null) {
+      // A console `stop` or `/stop` command with a clean exit is intentional.
+      setStatus('stopped');
     } else if (status === 'running' || status === 'starting') {
       lastError = `Server exited unexpectedly (code ${String(code)}, signal ${String(signal)}).`;
       setStatus('crashed');
@@ -357,6 +363,7 @@ export function createServerProcess(
     exitSignal = null;
     startedAt = null;
     stopRequested = false;
+    consoleStopRequested = false;
     stopForced = false;
     outputTail = [];
     lineBuffer = '';
@@ -502,8 +509,13 @@ export function createServerProcess(
     if (stdin === null || !stdin.writable) {
       return { ok: false, error: { code: 'write_failed' } };
     }
+    const normalized = validation.command.toLowerCase();
+    const isStopCommand = normalized === 'stop' || normalized === '/stop';
     try {
       stdin.write(`${validation.command}\n`);
+      if (isStopCommand) {
+        consoleStopRequested = true;
+      }
       return { ok: true };
     } catch {
       return { ok: false, error: { code: 'write_failed' } };

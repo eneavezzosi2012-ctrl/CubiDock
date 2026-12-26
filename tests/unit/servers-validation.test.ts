@@ -114,23 +114,40 @@ describe('validateServerConfigInput', () => {
   it('validates world names against traversal and Windows device names', () => {
     for (const worldName of [
       '',
+      '.',
       '..',
       '../world',
       'a/b',
       'a\\b',
+      'a:b',
+      'C:world',
+      '.hidden',
+      ' world',
+      'world ',
       'world.',
       'CON',
       'nul',
       'com1',
       'LPT9.txt',
+      'CON .txt',
       'a'.repeat(65),
-      'bad world',
       'bad\nworld',
+      'bad\u0000world',
       42,
     ]) {
       expect(validate({ worldName }).ok).toBe(false);
     }
-    for (const worldName of ['world', 'world_1', 'my-world.2', 'A1']) {
+    for (const worldName of [
+      'world',
+      'world_1',
+      'my-world.2',
+      'A1',
+      'My World',
+      'Bedrock level',
+      'with  two  spaces',
+      'a..b',
+      'a'.repeat(64),
+    ]) {
       expect(validate({ worldName }).ok).toBe(true);
     }
   });

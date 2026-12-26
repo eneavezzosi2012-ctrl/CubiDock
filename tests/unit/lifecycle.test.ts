@@ -10,7 +10,7 @@ import {
   type ServerProcessOptions,
 } from '../../src/modules/server-management/lifecycle';
 import { createServerStore } from '../../src/modules/server-management/server-store';
-import type { ServerRecordV1 } from '../../src/shared/server-registry';
+import type { BedrockServerRecord, ServerRecordV1 } from '../../src/shared/server-registry';
 import type { PathPlatform } from '../../src/shared/settings';
 
 class FakeStdin extends EventEmitter {
@@ -59,6 +59,29 @@ async function makeTempDir(): Promise<string> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'cubidock-lifecycle-'));
   tempDirs.push(dir);
   return dir;
+}
+
+function makeBedrockRecord(directory: string): BedrockServerRecord {
+  return {
+    id: '223e4567-e89b-12d3-a456-426614174000',
+    name: 'Bedrock Server',
+    edition: 'bedrock',
+    versionId: '1.26.71.1',
+    versionType: 'release',
+    directory,
+    port: 19132,
+    udpPorts: '',
+    maxPlayers: 10,
+    gameMode: 'survival',
+    difficulty: 'easy',
+    worldName: 'Bedrock level',
+    serverName: 'Dedicated Server',
+    onlineMode: true,
+    allowList: true,
+    viewDistance: 32,
+    licenseAcceptedAt: '2026-12-26T10:00:00.000Z',
+    createdAt: '2026-12-26T10:00:00.000Z',
+  };
 }
 
 function makeRecord(directory: string, overrides: Partial<ServerRecordV1> = {}): ServerRecordV1 {
@@ -233,6 +256,83 @@ describe('createServerProcess', () => {
     expect(result).toMatchObject({ ok: true, snapshot: { status: 'stopped', exitCode: 0 } });
     expect(processHandle.getSnapshot().status).toBe('stopped');
     expect(await processHandle.stop()).toEqual({ ok: false, error: { code: 'not_running' } });
+  });
+
+  it('treats console stop and /stop with a clean exit as an intentional stop', async () => {
+    for (const command of ['stop', ' /STOP ']) {
+      const dir = await makeTempDir();
+      await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
+      const harness = makeFakeSpawn();
+      const processHandle = createServerProcess(makeRecord(dir), {
+        platform: PLATFORM,
+        spawnFn: harness.spawnFn,
+      });
+      const pendingStart = processHandle.start();
+      const child = await waitForChild(harness);
+      emitSpawn(child);
+      await pendingStart;
+
+      expect(processHandle.sendCommand(command)).toEqual({ ok: true });
+      expect(child.stdin.written).toEqual([`${command.trim()}\n`]);
+      child.emitExit(0);
+      expect(processHandle.getSnapshot()).toMatchObject({
+        status: 'stopped',
+        exitCode: 0,
+        signal: null,
+        lastError: null,
+      });
+    }
+  });
+
+  it('keeps crashes for non-zero exits, signals and other console commands', async () => {
+    const cases: Array<{ command: string | null; code: number | null; signal: NodeJS.Signals | null }> = [
+      { command: 'stop', code: 1, signal: null },
+      { command: '/stop', code: null, signal: 'SIGTERM' },
+      { command: 'list', code: 0, signal: null },
+      { command: null, code: 0, signal: null },
+    ];
+    for (const testCase of cases) {
+      const dir = await makeTempDir();
+      await writeFile(path.join(dir, 'server.jar'), 'jar', 'utf8');
+      const harness = makeFakeSpawn();
+      const processHandle = createServerProcess(makeRecord(dir), {
+        platform: PLATFORM,
+        spawnFn: harness.spawnFn,
+      });
+      const pendingStart = processHandle.start();
+      const child = await waitForChild(harness);
+      emitSpawn(child);
+      await pendingStart;
+      if (testCase.command !== null) {
+        expect(processHandle.sendCommand(testCase.command)).toEqual({ ok: true });
+      }
+      child.emitExit(testCase.code, testCase.signal);
+      expect(processHandle.getSnapshot().status, JSON.stringify(testCase)).toBe('crashed');
+      expect(processHandle.getSnapshot().lastError).toContain('exited unexpectedly');
+    }
+  });
+
+  it('treats a Bedrock console stop with a clean exit as an intentional stop', async () => {
+    const dir = await makeTempDir();
+    await writeFile(path.join(dir, 'bedrock_server.exe'), 'exe', 'utf8');
+    const harness = makeFakeSpawn();
+    const processHandle = createServerProcess(makeBedrockRecord(dir), {
+      platform: PLATFORM,
+      spawnFn: harness.spawnFn,
+    });
+    const pendingStart = processHandle.start();
+    const child = await waitForChild(harness);
+    emitSpawn(child);
+    await pendingStart;
+
+    expect(processHandle.sendCommand('/stop')).toEqual({ ok: true });
+    child.emitExit(0);
+    expect(processHandle.getSnapshot()).toMatchObject({
+      status: 'stopped',
+      exitCode: 0,
+      signal: null,
+      lastError: null,
+    });
   });
 
   it('terminates the process tree after the stop timeout', async () => {

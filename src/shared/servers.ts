@@ -104,7 +104,8 @@ function hasControlCharacters(value: string): boolean {
 }
 
 function isReservedWindowsName(value: string): boolean {
-  const base = value.split('.')[0]?.toLowerCase() ?? '';
+  // Windows ignores trailing spaces and dots before the first extension.
+  const base = (value.split('.')[0] ?? '').replace(/[. ]+$/g, '').toLowerCase();
   return WINDOWS_RESERVED_NAMES.has(base);
 }
 
@@ -141,8 +142,9 @@ export function validateWorldName(
   if (
     value.length === 0 ||
     value.length > WORLD_NAME_MAX_LENGTH ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._ -]*$/.test(value) ||
     value.endsWith('.') ||
+    value.endsWith(' ') ||
     isReservedWindowsName(value)
   ) {
     issues.push({ path, code: 'invalid_value' });
