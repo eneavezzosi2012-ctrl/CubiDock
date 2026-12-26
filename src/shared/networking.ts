@@ -35,6 +35,7 @@ export type NetworkingErrorCode =
   | 'binary_missing'
   | 'binary_not_regular'
   | 'binary_hash_mismatch'
+  | 'wrong_binary'
   | 'io'
   | 'already_running'
   | 'not_running'
@@ -115,6 +116,15 @@ export interface PlayitBinaryRecordV1 {
 
 export function isNetworkingProviderId(value: unknown): value is NetworkingProviderId {
   return value === 'playit';
+}
+
+/**
+ * Rejects well-known Playit CLI/GUI executable names. The managed agent needs
+ * the official `playitd-*` daemon; renamed or other files are still allowed.
+ */
+export function isKnownWrongPlayitBinaryName(binaryPath: string): boolean {
+  const fileName = binaryPath.replace(/\\/g, '/').split('/').pop() ?? '';
+  return /^(?:playit-windows-|playit-gui-windows-|playitd-tray-windows-)/i.test(fileName);
 }
 
 export function normalizeSha256Hex(value: unknown): string | null {

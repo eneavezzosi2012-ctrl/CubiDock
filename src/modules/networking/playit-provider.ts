@@ -6,6 +6,7 @@ import {
   PLAYIT_LOG_FILE_NAME,
   PLAYIT_PROVIDER_ID,
   PLAYIT_SECRET_FILE_NAME,
+  isKnownWrongPlayitBinaryName,
   normalizeSha256Hex,
   validatePlayitLoginUrl,
   type NetworkingConnectionInfoResult,
@@ -657,6 +658,9 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
     }
     if (!isAbsolutePathForPlatform(binaryPath, platform)) {
       return { ok: false, error: { code: 'validation' } };
+    }
+    if (isKnownWrongPlayitBinaryName(binaryPath)) {
+      return { ok: false, error: { code: 'wrong_binary' } };
     }
     let expected: string | null = null;
     if (expectedSha256 !== null) {

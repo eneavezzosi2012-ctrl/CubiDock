@@ -143,8 +143,10 @@ describe('parseServerProperties', () => {
       ['max-players', 'max-players=1001'],
       ['gamemode', 'gamemode=hardcore'],
       ['difficulty', 'difficulty=impossible'],
-      ['level-name', 'level-name=bad name'],
+      ['level-name', 'level-name=bad\\u0001name'],
       ['level-name', 'level-name=CON'],
+      ['level-name', 'level-name=../escape'],
+      ['level-name', 'level-name=a:b'],
       ['motd', 'motd=bad\\u0001char'],
       ['view-distance', 'view-distance=2'],
       ['view-distance', 'view-distance=33'],
@@ -159,6 +161,14 @@ describe('parseServerProperties', () => {
       expect(invalid.some((issue) => issue.key === key && issue.line !== null), replacement).toBe(true);
       expect(parsed.hasInvalidValues).toBe(true);
       expect(parsed.hasStructuralErrors).toBe(false);
+    }
+  });
+
+  it('accepts safe world names with spaces', () => {
+    for (const worldName of ['Bedrock level', 'My World']) {
+      const parsed = parseServerProperties(withLine(`level-name=${worldName}`, 'level-name'));
+      expect(parsed.issues, worldName).toEqual([]);
+      expect(parsed.fields.worldName).toBe(worldName);
     }
   });
 

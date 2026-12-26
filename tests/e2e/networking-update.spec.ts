@@ -45,6 +45,7 @@ test('networking guided setup on Linux and manual update check on About', async 
     for (const linkId of [
       'playitTunnels',
       'playitDownload',
+      'playitReleases',
       'playitJavaGuide',
       'playitBedrockGuide',
       'playitTerms',

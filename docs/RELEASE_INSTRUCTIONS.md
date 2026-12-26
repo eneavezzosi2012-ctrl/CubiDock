@@ -1,13 +1,13 @@
-# CubiDock — Release Instructions (first unsigned `v0.1.0` GitHub pre-release)
+# CubiDock — Release Instructions (unsigned `v0.1.0` / `v0.1.1` GitHub pre-releases)
 
-Date: 2026-12-24 (M10), updated 2026-12-25. Status: **procedure only**. M10 is merged on `main` (tag `m10-done`, `82d9298`) and pushed to `origin/main`; the Ubuntu and Windows CI jobs ran green for the merged P0/P1 code. Only the `v0.1.0` tag, draft-release job and published pre-release remain pending (owner actions). No tag or release was created by the agent.
+Date: 2026-12-24 (M10), updated 2026-12-25 and 2026-12-26. Status: **procedure only**. The first unsigned GitHub pre-release `v0.1.0` was published on 2026-12-26 (owner) and was verified on Windows 11 Pro `10.0.26200` x64; installer SHA-256 `0036ABA53B0BFB5890100460A3F8A0EFD69A8E2089E0EB9C5AB42183DC04D429` verified on Linux and Windows, Authenticode `NotSigned`. The `v0.1.1` patch (branch `fix/v0.1.1-windows-findings`) fixes the Windows 11 findings (console stop exit status, Java `level-name` spaces, Playit wrong binary UX/guard); `package.json` version is `0.1.1`. No `v0.1.1` tag or release was created by the agent. Release `v0.1.1` remains an **unsigned GitHub pre-release**; signing stays Phase 3 (no signing change in this patch).
 
 CubiDock is currently **`pre-release`**, NOT production-ready, and **UNSIGNED** (`NotSigned`). Every artifact and note must keep the unsigned label. Never call a release "production-ready" unless every condition in `AGENT_RULES.md` §9 is met (see the §9 evaluation in `STATUS.md`).
 
 ## 1. Pre-flight checks (owner)
 
 - [x] M10 is merged into `main`, tagged `m10-done` (`82d9298`) and pushed to `origin/main` after owner verification and independent review.
-- [ ] `package.json` `version` is `0.1.0` (the CI draft-release job requires tag `v0.1.0` to equal `v<package version>`).
+- [ ] `package.json` `version` is `0.1.1` (the CI draft-release job requires tag `v0.1.1` to equal `v<package version>`).
 - [ ] Working tree is clean: `git status`.
 - [ ] Local checks pass on `main` (see `STATUS.md` M10 final report for the recorded commands and results):
   - `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:integration`, `npm run build`
@@ -20,27 +20,27 @@ CubiDock is currently **`pre-release`**, NOT production-ready, and **UNSIGNED** 
 - [ ] Release notes text (`docs/RELEASE_NOTES_TEMPLATE.md` and the generated file) clearly says `UNSIGNED BUILD` and `pre-release`.
 - [ ] No secrets are committed and no signing certificate exists.
 
-## 2. Push `main` and create the `v0.1.0` tag (owner)
+## 2. Push `main` and create the `v0.1.1` tag (owner)
 
 The release workflow in `.github/workflows/ci.yml` runs on `v*` tags. It has three jobs:
 
 1. `checks` (Ubuntu, Node 24.24.0, Java 25 Temurin): lint, typecheck, unit, integration, build, Xvfb E2E with the real official server, source verification.
 2. `windows-package` (Windows, Node 24.24.0): lint, typecheck, unit, build, packaging preflight, unsigned NSIS build, packaged verification, checksum and release-notes generation, Authenticode `NotSigned` check, silent install/launch/uninstall smoke, artifact upload.
-3. `draft-release` (only on `v*` tags, after both jobs pass): checks that tag `v0.1.0` equals `v<package.json version>` and runs `gh release create v0.1.0 ... --draft --title "CubiDock 0.1.0 — UNSIGNED BUILD" --notes-file ...`. It creates a **draft** release only; it never publishes.
+3. `draft-release` (only on `v*` tags, after both jobs pass): checks that tag `v0.1.1` equals `v<package.json version>` and runs `gh release create v0.1.1 ... --draft --title "CubiDock 0.1.1 — UNSIGNED BUILD" --notes-file ...`. It creates a **draft** release only; it never publishes.
 
 Owner commands (run only after approval):
 
 ```bash
 git push origin main
-git tag -a v0.1.0 -m "CubiDock v0.1.0 — UNSIGNED pre-release"
-git push origin v0.1.0
+git tag -a v0.1.1 -m "CubiDock v0.1.1 — UNSIGNED pre-release"
+git push origin v0.1.1
 ```
 
 Watch the GitHub Actions run. Expected artifacts:
 
-- `CubiDock-0.1.0-windows-x64-unsigned-setup.exe`
+- `CubiDock-0.1.1-windows-x64-unsigned-setup.exe`
 - `SHA256SUMS.txt`
-- `CubiDock-0.1.0-UNSIGNED-RELEASE-NOTES.md`
+- `CubiDock-0.1.1-UNSIGNED-RELEASE-NOTES.md`
 
 The draft `v*` release job and the live GitHub Actions run for this tag are **NOT VERIFIED** until executed.
 
@@ -51,7 +51,7 @@ Download the three files from the workflow artifact or the draft release.
 - Verify the installer SHA-256 against `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\CubiDock-0.1.0-windows-x64-unsigned-setup.exe -Algorithm SHA256
+Get-FileHash .\CubiDock-0.1.1-windows-x64-unsigned-setup.exe -Algorithm SHA256
 ```
 
 Compare with the hash in `SHA256SUMS.txt`. `scripts/generate-checksums.mjs` writes and re-verifies the file in CI.
@@ -59,12 +59,12 @@ Compare with the hash in `SHA256SUMS.txt`. `scripts/generate-checksums.mjs` writ
 - Confirm the Authenticode status is `NotSigned` (expected):
 
 ```powershell
-Get-AuthenticodeSignature .\CubiDock-0.1.0-windows-x64-unsigned-setup.exe | Select-Object Status
+Get-AuthenticodeSignature .\CubiDock-0.1.1-windows-x64-unsigned-setup.exe | Select-Object Status
 ```
 
 - Confirm the release notes file contains `UNSIGNED BUILD` and `pre-release` and does not claim production readiness.
 - Optional: run the checks in `docs/WINDOWS_MANUAL_VERIFICATION.md` §A–§D with this CI artifact and record the results.
-- Confirm the draft release contains exactly the installer, `SHA256SUMS.txt`, and the unsigned release notes, with title `CubiDock 0.1.0 — UNSIGNED BUILD`.
+- Confirm the draft release contains exactly the installer, `SHA256SUMS.txt`, and the unsigned release notes, with title `CubiDock 0.1.1 — UNSIGNED BUILD`.
 
 ## 4. Publish as a GitHub pre-release (owner)
 
@@ -81,7 +81,7 @@ Rules:
 
 The in-app update check (`src/modules/update-checking/release-check.ts`) skips GitHub `draft` and `prerelease` entries. It returns `no_releases` while the repository has only a pre-release. Therefore:
 
-- Publishing `v0.1.0` as a GitHub **pre-release** will NOT make the About page offer it as an update.
+- Publishing `v0.1.1` as a GitHub **pre-release** will NOT make the About page offer it as an update.
 - This behavior is verified by code inspection and unit tests; a live check against a published GitHub release is **NOT VERIFIED** (the repository had 0 releases on 2026-12-24).
 
 ## 5. Future code-signing roadmap

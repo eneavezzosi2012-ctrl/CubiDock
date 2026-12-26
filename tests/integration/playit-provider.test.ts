@@ -345,6 +345,34 @@ describePosix('Playit provider binary verification (real files)', () => {
     });
   });
 
+  it('rejects known Playit CLI/GUI file names without saving a binary record', async () => {
+    const root = await makeTempDir();
+    const base = path.join(root, 'base');
+    const binDir = path.join(root, 'bin');
+    const provider = makeProvider(base);
+    for (const fileName of [
+      'playit-windows-x86_64-signed.exe',
+      'playit-gui-windows-x86_64-signed.exe',
+      'playitd-tray-windows-x86_64-signed.exe',
+    ]) {
+      const binaryPath = await writeScript(binDir, fileName, NORMAL_SCRIPT);
+      expect(await provider.configureBinary?.(binaryPath, null), fileName).toEqual({
+        ok: false,
+        error: { code: 'wrong_binary' },
+      });
+    }
+    await expect(readFile(path.join(base, 'binary.json'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    expect(await provider.getStatus()).toMatchObject({
+      ok: true,
+      status: { phase: 'unconfigured', configured: false, errorCode: null },
+    });
+
+    const renamed = await writeScript(binDir, 'renamed-agent.exe', NORMAL_SCRIPT);
+    expect(await provider.configureBinary?.(renamed, null)).toMatchObject({ ok: true });
+  });
+
   it('reports guided-only mode on non-Windows platforms and refuses managed actions', async () => {
     const root = await makeTempDir();
     const provider = makeProvider(path.join(root, 'base'), { managedSupported: false });

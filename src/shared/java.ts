@@ -21,6 +21,7 @@ export const OFFICIAL_LINKS = {
   cubidockReleases: 'https://github.com/eneavezzosi2012-ctrl/CubiDock/releases',
   playitTunnels: 'https://playit.gg/account/tunnels',
   playitDownload: 'https://playit.gg/download/windows',
+  playitReleases: 'https://github.com/playit-cloud/playit-agent/releases',
   playitJavaGuide: 'https://playit.gg/support/how-to-setup-a-mc-server',
   playitBedrockGuide: 'https://playit.gg/support/minecraft-bedrock-nethernet',
   playitTerms: 'https://playit.gg/terms',
@@ -39,6 +40,7 @@ export function isExternalLinkId(value: unknown): value is ExternalLinkId {
     value === 'cubidockReleases' ||
     value === 'playitTunnels' ||
     value === 'playitDownload' ||
+    value === 'playitReleases' ||
     value === 'playitJavaGuide' ||
     value === 'playitBedrockGuide' ||
     value === 'playitTerms'

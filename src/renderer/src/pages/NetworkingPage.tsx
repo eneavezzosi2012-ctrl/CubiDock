@@ -24,6 +24,7 @@ function loginErrorMessage(code: string): string {
 const LINK_BUTTONS: readonly { id: ExternalLinkId; labelKey: string }[] = [
   { id: 'playitTunnels', labelKey: 'networking.links.tunnels' },
   { id: 'playitDownload', labelKey: 'networking.links.download' },
+  { id: 'playitReleases', labelKey: 'networking.links.releases' },
   { id: 'playitJavaGuide', labelKey: 'networking.links.javaGuide' },
   { id: 'playitBedrockGuide', labelKey: 'networking.links.bedrockGuide' },
   { id: 'playitTerms', labelKey: 'networking.links.terms' },

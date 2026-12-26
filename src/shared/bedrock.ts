@@ -65,7 +65,13 @@ export const BEDROCK_CONFIG_KEYS = [
   'viewDistance',
 ] as const;
 
-const WINDOWS_DEVICE_PATTERN = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+const WINDOWS_DEVICE_PATTERN = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+function isWindowsDeviceName(value: string): boolean {
+  // Windows ignores trailing spaces and dots before the first extension.
+  const base = (value.trim().split('.')[0] ?? '').replace(/[. ]+$/g, '');
+  return WINDOWS_DEVICE_PATTERN.test(base);
+}
 const ILLEGAL_WORLD_CHARS = /[\\/:*?"<>|;]/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -102,7 +108,7 @@ export function validateBedrockWorldName(
     value.endsWith(' ') ||
     hasControlCharacters(value) ||
     ILLEGAL_WORLD_CHARS.test(value) ||
-    WINDOWS_DEVICE_PATTERN.test(value.trim())
+    isWindowsDeviceName(value)
   ) {
     issues.push({ path, code: 'invalid_value' });
     return null;

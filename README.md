@@ -2,7 +2,7 @@
 
 CubiDock is a free, open-source desktop app to create and manage Minecraft servers on your own computer.
 
-**Status: pre-release (version 0.1.0, unsigned).** This is not a stable release and it is **not production-ready**. Windows installers are **unsigned**: Windows SmartScreen may show a warning, and Windows 11 **Smart App Control** may block the installer. CubiDock does not ask you to disable Windows security features. If Smart App Control blocks the installer, do not weaken your system security; wait for a signed release instead. See [Limitations](#limitations) and [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+**Status: pre-release (version 0.1.1, unsigned).** This is not a stable release and it is **not production-ready**. Windows installers are **unsigned**: Windows SmartScreen may show a warning, and Windows 11 **Smart App Control** may block the installer. CubiDock does not ask you to disable Windows security features. If Smart App Control blocks the installer, do not weaken your system security; wait for a signed release instead. See [Limitations](#limitations) and [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 
 Repository: <https://github.com/eneavezzosi2012-ctrl/CubiDock>
 
@@ -71,7 +71,6 @@ See [docs/RELEASE_INSTRUCTIONS.md](docs/RELEASE_INSTRUCTIONS.md) for the release
 - **Running-server backups and restores are not allowed.** Create and restore backups while the server is stopped or crashed.
 - **English only.** The UI has an i18n-ready structure, but no other language is available.
 - **Deferred Settings items.** Desktop notifications and log management (log retention) are not available yet; the Settings page says so and has no controls for them. Existing `settings.json` files keep the `notifications` and `logRetentionDays` fields for compatibility.
-- **Java `level-name` with spaces is rejected.** The Configuration tab accepts only 1–64 characters matching `[A-Za-z0-9][A-Za-z0-9._-]*`; a world name with spaces blocks saving. `server.properties` is protected in the Files tab. This is a known limitation for post-v0.1.0 (see `DECISIONS.md` ADR-030).
 - **Partners page is an empty placeholder.** No sponsors, affiliate links or partnerships exist.
 - **Dependency advisories:** `npm audit --omit=dev` reports 0 runtime vulnerabilities. Full `npm audit` reports dev/build-only findings in the build toolchain (`electron-builder` chain); these packages are not bundled in the app. See [RISKS.md](RISKS.md) R-024.
 

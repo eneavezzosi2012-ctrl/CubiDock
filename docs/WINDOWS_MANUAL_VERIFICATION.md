@@ -1,16 +1,6 @@
 # CubiDock — Clean Windows 10/11 x64 Manual Verification Checklist
 
-Status: **§F and §G are NOT VERIFIED.** Reason: the development host is Linux
-without Wine or Windows, and no Bedrock download/execution steps were added to
-CI (owner Q9). The P0 items (§A–§D) were verified on Windows 11 x64 and in real
-GitHub Actions on 2026-12-20 (see `STATUS.md`), and the GitHub Actions P0 jobs
-(`checks` and `windows-package`) ran green for the merged P0/P1 code, but
-section F (Bedrock on Windows) and section G (Playit and update check on
-Windows) have never been executed on Windows. M10 is merged on `main` (tag
-`m10-done`, `82d9298`) and pushed to `origin/main`; only the draft-release `v*`
-job and sections F and G remain unverified. Every item below must be executed
-and recorded on a clean real Windows 10 or Windows 11 x64 machine before a
-stable release.
+Status: **§F and §G are PARTIAL on Windows 11 (2026-12-26) and still NOT VERIFIED in full.** Reason: the development host is Linux without Wine or Windows, and no Bedrock download/execution steps were added to CI (owner Q9). The P0 items (§A–§D) were verified on Windows 11 x64 and in real GitHub Actions on 2026-12-20 (see `STATUS.md`). On 2026-12-26 the owner ran the published unsigned pre-release `v0.1.0` on real Windows 11 Pro `10.0.26200` x64: §F Bedrock `1.26.71.1` ZIP import, start, console `/help`, `Stop` button and Backups worked; Configuration and About → Check for updates worked (exact update-check text NOT CAPTURED); Smart App Control blocked the unsigned installer and SmartScreen warned. §G Playit selected the CLI `playit-windows-x86_64-signed.exe` instead of `playitd`, so the full daemon flow is still NOT VERIFIED. The `v0.1.1` patch fixes those findings (see `STATUS.md`). Every remaining item below must be checked and recorded on a clean real Windows 10 or Windows 11 x64 machine before a stable release.
 
 Record the following with the results: Windows edition and build, machine/VM
 details, tester, date, installer filename, installer SHA-256, and any defects.
@@ -18,16 +8,16 @@ details, tester, date, installer filename, installer SHA-256, and any defects.
 ## A. Artifact and signature checks
 
 - [ ] Download the artifact matching the workflow: installer
-      `CubiDock-0.1.0-windows-x64-unsigned-setup.exe`, `SHA256SUMS.txt`, and
-      `CubiDock-0.1.0-UNSIGNED-RELEASE-NOTES.md`.
+      `CubiDock-0.1.1-windows-x64-unsigned-setup.exe`, `SHA256SUMS.txt`, and
+      `CubiDock-0.1.1-UNSIGNED-RELEASE-NOTES.md`.
 - [ ] Confirm the installer filename and release notes clearly show
       `unsigned` / `UNSIGNED BUILD`.
 - [ ] In PowerShell, run
-      `Get-FileHash .\CubiDock-0.1.0-windows-x64-unsigned-setup.exe -Algorithm SHA256`
+      `Get-FileHash .\CubiDock-0.1.1-windows-x64-unsigned-setup.exe -Algorithm SHA256`
       and confirm it matches the hash in `SHA256SUMS.txt` (also test
       `certutil -hashfile <installer> SHA256`).
 - [ ] Run
-      `Get-AuthenticodeSignature .\CubiDock-0.1.0-windows-x64-unsigned-setup.exe | Select-Object Status, StatusMessage`
+      `Get-AuthenticodeSignature .\CubiDock-0.1.1-windows-x64-unsigned-setup.exe | Select-Object Status, StatusMessage`
       and confirm `Status` is `NotSigned`.
 - [ ] Note SmartScreen behavior on launch (expected warning for an unsigned
       build). Do not claim the build is trusted or signed.
@@ -139,8 +129,8 @@ tag run:
 - [ ] Inspect every `uses:` line in `.github/workflows/ci.yml` and confirm each
       action is still pinned to the intended 40-character commit SHA.
 - [ ] Download the workflow artifacts and confirm exact names:
-      `CubiDock-0.1.0-windows-x64-unsigned-setup.exe`, `SHA256SUMS.txt`, and
-      `CubiDock-0.1.0-UNSIGNED-RELEASE-NOTES.md`.
+      `CubiDock-0.1.1-windows-x64-unsigned-setup.exe`, `SHA256SUMS.txt`, and
+      `CubiDock-0.1.1-UNSIGNED-RELEASE-NOTES.md`.
 - [ ] Verify the downloaded installer SHA-256 against `SHA256SUMS.txt`, verify
       the release notes contain `UNSIGNED BUILD`, and verify Authenticode is
       `NotSigned`.
@@ -154,9 +144,7 @@ tag run:
 
 ## F. Bedrock Dedicated Server on Windows x64 (M8 — NOT VERIFIED)
 
-Status: **NOT VERIFIED** — reason: the host is Linux without Wine or Windows,
-and BDS download/execution steps were deliberately not added to CI (owner Q9).
-M8 is merged on `main` (tag `m8-done`). Use a legitimate stable Bedrock
+Status: **PARTIAL** — on Windows 11 Pro `10.0.26200` x64 (2026-12-26, `v0.1.0`) ZIP import, start, console `/help`, `Stop` button and Backups worked for Bedrock `1.26.71.1`. The remaining checks below are **NOT VERIFIED** (this Linux host has no Wine/Windows, and BDS steps were not added to CI per owner Q9). Use a legitimate stable Bedrock
 Dedicated Server ZIP downloaded manually from the official page; never commit
 or bundle the ZIP or `bedrock_server.exe`.
 
@@ -229,12 +217,20 @@ or bundle the ZIP or `bedrock_server.exe`.
       owner verification. Until then Windows Bedrock execution/UI stays
       **NOT VERIFIED**.
 
-## G. M9 networking (Playit.gg) and update check on Windows 10/11 x64 — NOT VERIFIED
+## G. M9 networking (Playit.gg) and update check on Windows 10/11 x64 — PARTIAL (2026-12-26)
 
 These checks require a real Windows 10/11 x64 machine, a Playit.gg account and
-network access. None of them have been executed yet; Linux automated tests use
-a real fake daemon child process speaking IPC v3 and the real GitHub Releases
-API, not the real Playit daemon.
+network access. On 2026-12-26 the owner used the Networking page and the About
+update check on Windows 11 Pro `10.0.26200` x64 with the unsigned `v0.1.0`
+pre-release: the Playit download link led to the Portable download
+`playit-windows-x86_64-signed.exe` (SHA-256
+`a39ce69272301b6a5b69b5e0d1bab0cf9348918864e8bd28f87352103908b47b`, the CLI
+from `v2.1.0`, not `playitd`); `Start agent` showed `Error` and only
+`binary.json` was created (no `playit.toml`, no `playitd.log`). The configuration
+tab and About → Check for updates worked, but the exact update-check response
+text was NOT captured. `v0.1.1` adds the official `playitReleases` link, the
+exact daemon filename in the text, and the `wrong_binary` guard. The following
+checks still need a real `playitd` run on Windows:
 
 - [ ] Open Networking. Confirm the no-admin note, the official links (Playit
       tunnel dashboard, download, Java guide, Bedrock guide, Terms), the Java
@@ -278,12 +274,13 @@ API, not the real Playit daemon.
 
 ## Recorded results
 
-No clean Windows 10/11 execution of section F (M8 Bedrock) or section G (M9
-networking/update check) has been performed yet. All M8 Bedrock and M9 Windows
-items above are **NOT VERIFIED**. Reason: **Linux development host without
-Wine/Windows; Windows `bedrock_server.exe`, Windows UI, and the real Windows
-Playit daemon not executed**. The GitHub Actions P0 jobs were verified on
-2026-12-20; the draft-release `v*` job remains **NOT VERIFIED**. P0 verification
-results are recorded in `STATUS.md` ("P0 Windows and CI verification",
-2026-12-20), and the 2026-12-25 audit fix pass (Windows `scripts/dev.mjs` launch,
-`taskkill` daemon fallback) was not executed on Windows either.
+### 2026-12-26 — Windows 11 Pro `10.0.26200` x64, released pre-release `v0.1.0` (unsigned)
+- Installer SHA-256 `0036ABA53B0BFB5890100460A3F8A0EFD69A8E2089E0EB9C5AB42183DC04D429` verified on Linux and Windows; Authenticode `NotSigned`. Smart App Control blocked the unsigned installer; SmartScreen warned.
+- Dashboard showed `Version 0.1.0`; Settings showed the honest "not available yet" texts.
+- §F Bedrock `1.26.71.1`: ZIP import, start, console `/help`, `Stop` button (`Stopped` cleanly) and Backups worked.
+- Console `stop` bug: Bedrock printed `Server stop requested.`, `Stopping server...`, `Quit correctly` and exited `code 0, signal null`, but CubiDock showed `Crashed` (`Server exited unexpectedly (code 0, signal null).`). Fixed in `v0.1.1`; Windows re-check pending.
+- `level-name`: Bedrock default `level-name=Bedrock level` uses a space; Bedrock validation accepted it, Java validation rejected spaces. Fixed for Java in `v0.1.1`; Windows re-check pending.
+- §G Playit: download page gave CLI `playit-windows-x86_64-signed.exe` (SHA-256 `a39ce69272301b6a5b69b5e0d1bab0cf9348918864e8bd28f87352103908b47b`, `v2.1.0`); `--version` returned `error: unexpected argument '--version' found`; `Start agent` showed `Error`; only `binary.json` present. Fixed UX/guard in `v0.1.1`; real `playitd` run pending.
+- Configuration and About → Check for updates worked; exact update-check response text **NOT CAPTURED**.
+
+No clean Windows 10/11 execution of the full section F or section G checklists has been performed yet; the remaining items stay **NOT VERIFIED**. Reason: **Linux development host without Wine/Windows; full Windows Bedrock checklist and real Windows Playit daemon not executed**. P0 verification results are recorded in `STATUS.md` ("P0 Windows and CI verification", 2026-12-20); the 2026-12-25 audit fix pass (Windows `scripts/dev.mjs` launch, `taskkill` daemon fallback) was not executed on Windows either.

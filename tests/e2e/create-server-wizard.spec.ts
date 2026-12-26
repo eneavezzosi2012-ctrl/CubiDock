@@ -69,7 +69,9 @@ test('wizard walks through edition, version, configuration and installation step
 
     await expect(window.getByText('Enter an absolute path. Do not include control characters.')).toBeVisible();
     await expect(window.getByText('Enter a whole number between 1 and 65535.')).toBeVisible();
-    await expect(window.getByText(/Do not use reserved Windows names/)).toBeVisible();
+    await expect(
+      window.getByText(/Do not use path separators or reserved Windows names/),
+    ).toBeVisible();
     await expect(window.getByRole('heading', { level: 2, name: 'Configure server' })).toBeVisible();
 
     const serverDir = path.join(configRoot, 'servers', 'wizard-test');
