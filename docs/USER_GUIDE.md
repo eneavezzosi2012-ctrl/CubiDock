@@ -1,13 +1,13 @@
 # CubiDock User Guide
 
-Version 0.1.0 pre-release. CubiDock is an independent project. It is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.
+Version 0.1.1 pre-release. CubiDock is an independent project. It is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
 CubiDock is a desktop app for Windows that helps you create and manage Minecraft servers on your own computer. This guide describes only features that exist in this version, with their real limits. Checks that were not executed are marked `NOT VERIFIED`.
 
 ## 1. Install and start
 
 - **Windows 11 x64** is the verified release target (`IMPLEMENTED AND VERIFIED` on Windows 11 x64 and Windows CI, 2026-12-20, for P0 Java workflows only). **Windows 10 is NOT VERIFIED.**
-- Windows builds are **unsigned**. The installer is named `CubiDock-0.1.0-windows-x64-unsigned-setup.exe`. SmartScreen may show a warning.
+- Windows builds are **unsigned**. The installer is named `CubiDock-0.1.1-windows-x64-unsigned-setup.exe`. SmartScreen may show a warning.
 - Windows 11 **Smart App Control** may block the unsigned installer. Do **not** disable Smart App Control or other Windows security features just to install CubiDock. Wait for a signed release. CubiDock never asks you to disable security features.
 - The installer is per-user and does not need administrator rights. You can select the install folder. Uninstalling keeps your app data in `%APPDATA%\CubiDock`.
 
@@ -78,7 +78,7 @@ The server detail page has tabs: **Console**, **Files**, **Configuration**, **Ba
 - You can save only while the server is `Stopped` or `Crashed`.
 - CubiDock writes atomically, keeps the existing file permissions on POSIX systems, and rejects symlinks, missing files and files over 256 KiB.
 - Bedrock ports below 1024 show a warning.
-- **Known limitation for post-v0.1.0:** Java `level-name` accepts only 1–64 characters matching `[A-Za-z0-9][A-Za-z0-9._-]*`. A world name with spaces (for example `level-name=My World`) is rejected in the Configuration tab, so saving is blocked while it is present. `server.properties` is protected in the Files tab; edit the value outside the app or wait for a later release. See `DECISIONS.md` ADR-030.
+- **World name (`level-name`):** safe names with spaces are accepted for Java and Bedrock (for example `My World` or `Bedrock level`), 1–64 characters for Java and 1–128 for Bedrock. Leading or trailing spaces, a trailing dot, path separators, `..`, `:`, control characters and reserved Windows names (for example `CON`) are rejected. See `DECISIONS.md` ADR-030 and ADR-031.
 
 ## 7. Minecraft Bedrock Dedicated Server (Windows x64)
 
@@ -132,7 +132,7 @@ Backups are stored in `<server directory>/backups/backup-YYYYMMDD-HHmmss[-n].tar
 
 The **Networking** page explains how to share a server with friends through Playit.gg. CubiDock never changes router or firewall settings, never installs a Windows service and never asks for administrator rights.
 
-- **Windows x64 managed setup:** download `playitd-windows-x86_64-signed.exe` yourself from the official Playit source. CubiDock does not bundle or download it. Select it in CubiDock, optionally paste the official release SHA-256, and verify. CubiDock computes and stores the SHA-256 and checks it again before every start. Start the agent, open the Playit login link in your browser, complete login, and read tunnel status, pending tunnels and traffic stats in the page.
+- **Windows x64 managed setup:** download **`playitd-windows-x86_64-signed.exe`** (the daemon) yourself from the official Playit releases page (the **Playit releases (GitHub)** button). Do **not** select `playit-windows-x86_64-signed.exe` from the `playit.gg/download/windows` page: that is the Playit CLI, not the daemon. CubiDock does not bundle or download either file. Select the daemon in CubiDock, optionally paste the official release SHA-256, and verify. CubiDock computes and stores the SHA-256 and checks it again before every start. Start the agent, open the Playit login link in your browser, complete login, and read tunnel status, pending tunnels and traffic stats in the page. Known CLI/GUI file names (`playit-windows-*`, `playit-gui-windows-*`, `playitd-tray-windows-*`) are rejected with a clear error before saving anything.
 - CubiDock uses the documented Playit `playitd --ipc stdio` IPC v3 workflow. Other IPC versions are rejected with a clear error.
 - Login secrets and daemon logs stay in `%APPDATA%\CubiDock\networking\playit\` (`playit.toml`, `playitd.log`). CubiDock never shows them in the app.
 - **Other platforms or no selected binary:** CubiDock shows transparent guided setup with official links.
@@ -140,7 +140,7 @@ The **Networking** page explains how to share a server with friends through Play
 - **Bedrock servers:** guided information only. Bedrock Dedicated Server cannot connect to Playit directly. Playit documents an experimental NetherNet tunnel that needs WaterdogPE, Java 17 or newer, a Bedrock `server-port` of 19142 and a tunnel host port of 19132. CubiDock does not install or configure WaterdogPE.
 - CubiDock does not verify the vendor Authenticode signature of the Playit binary; the optional expected SHA-256 field lets you compare with the official release digest.
 
-**Real Windows Playit daemon execution, Windows UI, file picker and login browser flow are NOT VERIFIED.** The owner must complete `docs/WINDOWS_MANUAL_VERIFICATION.md` §G.
+**Real Windows Playit daemon execution, Windows UI, file picker and login browser flow are NOT VERIFIED.** On 2026-12-26 the owner confirmed on Windows 11 that the download page gives the CLI file and that `Start agent` fails with it (fixed in `v0.1.1` with the `wrong_binary` guard and updated text); the full daemon flow must still be checked with `docs/WINDOWS_MANUAL_VERIFICATION.md` §G.
 
 ## 12. Partners
 
@@ -165,10 +165,10 @@ Open the server detail page and choose **Delete server** (only when the server i
 
 ## 15. Known limitations in this version
 
-- Pre-release and unsigned. Not production-ready. Windows 10, real Windows Bedrock, real Windows Playit, Java 8/17 runtime runs on Windows, code signing and P2 platforms (macOS/Linux) are `NOT VERIFIED` or `NOT BUILT`.
+- Pre-release and unsigned. Not production-ready. Windows 10, full Windows Bedrock checklist, real Windows Playit daemon, Java 8/17 runtime runs on Windows, code signing and P2 platforms (macOS/Linux) are `NOT VERIFIED` or `NOT BUILT`.
 - No automatic Java download, no in-app updates, no automatic backups, no mod/plugin installer.
 - No desktop notifications and no log retention management yet; the Settings page says so.
-- Java `level-name` with spaces is not accepted in the Configuration tab (known limitation for post-v0.1.0, ADR-030).
+- Console `stop` and `/stop` are treated as intentional stop only when the process exits with code 0 and no signal; any other exit is shown as `Crashed`.
 - No cloud backup, no accounts, no telemetry, no ads.
 - English only. Partners page stays empty.
 - `docs/WINDOWS_MANUAL_VERIFICATION.md` lists every Windows check that still needs to be run by the owner.
