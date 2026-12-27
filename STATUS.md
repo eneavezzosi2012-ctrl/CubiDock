@@ -1,5 +1,12 @@
 # CubiDock — Project Status
 
+## Microsoft Store `appx` channel — CI preflight fix for Electron Chromium notices (2026-12-27)
+**Current work:** branch `feat/microsoft-store-msix`. CI failed on all 3 runners because `node_modules/electron/dist/LICENSES.chromium.html` is not created by `npm ci`: it appears only after `node -e "require('electron')"`, which runs after `npm test` in `ci.yml`.
+- `scripts/package-store.mjs`: `node_modules/electron/dist/LICENSES.chromium.html` moved into the `if (requireDistFiles)` block, so `--check` passes on a clean checkout before `require('electron')` and `npm run build`. `--check --require-dist` (CI, after Build and Electron materialization) and the real build still require the notices and the `dist/` outputs. `--check` message updated.
+- `tests/unit/store-packaging.test.ts`: the `--check` assertion now shows `stderr`/`stdout` on failure (`expect(result.status, ...)`).
+- `docs/STORE_PUBLICATION.md` §2 states that `--require-dist` checks `node_modules/electron/dist/LICENSES.chromium.html`. NSIS and other features unchanged.
+- Verification on Linux (Node v24.24.0): with `dist/` and `node_modules/electron/dist/LICENSES.chromium.html` moved away, `npm test` exit 0 (33 files, 304/304); then `npm run lint`, `npm run typecheck`, `npm test` and `node scripts/package-store.mjs --check --require-dist` all exit 0 (notices and `dist/` restored). Real Windows AppX build and the CI job run remain **NOT VERIFIED**. Committed on the branch; no push, no merge, no tag.
+
 ## Microsoft Store `appx` channel — CI preflight fix without `dist/` (2026-12-27)
 **Current work:** branch `feat/microsoft-store-msix`. CI failed because `npm test` runs before `npm run build` on a clean runner, so `dist/` did not exist when `tests/unit/store-packaging.test.ts` ran `scripts/package-store.mjs --check`.
 - `scripts/package-store.mjs`: `--check` now validates `package.json` (`build.appx` + unchanged NSIS), `build/icon.ico`, `build/appx/*.png`, `LICENSE`, `THIRD-PARTY-NOTICES`, `LICENSES.chromium.html` and `electron-builder` without requiring `dist/`. New `--require-dist` flag requires `dist/main/index.js`, `dist/preload/index.js` and `dist/renderer/index.html`; the real build always requires them.
