@@ -39,9 +39,14 @@ Microsoft Store re-signs certified packages.
   the exact `build.appx` values, the original AppX assets and `electron-builder@26.18.1`.
   It does not require `dist/` build outputs or `node_modules/electron/dist/LICENSES.chromium.html`
   (so it works on a clean checkout before `npm run build` and `node -e "require('electron')"`);
-  add `--require-dist` to also require `dist/main/index.js`, `dist/preload/index.js`,
+  add   `--require-dist` to also require `dist/main/index.js`, `dist/preload/index.js`,
   `dist/renderer/index.html` and `node_modules/electron/dist/LICENSES.chromium.html`.
   The real build always requires them.
+- `verify-package.mjs --appx <path>` reads the `.appx` ZIP without new dependencies,
+  including ZIP64 end-of-central-directory records, locator and `0x0001` extra fields
+  (Microsoft `makeappx.exe` writes ZIP64 headers even below 4 GB), with bounds and
+  safe-integer checks. It verifies `AppxManifest.xml` and rejects Minecraft/JAR/Bedrock/Playit
+  files inside the package.
 - Build on Windows 10/11 x64: `npm run package:store`
   (`node scripts/package-store.mjs`). It runs
   `electron-builder --win appx --x64 --publish never` with
