@@ -2,7 +2,7 @@
 
 CubiDock is a free, open-source desktop app to create and manage Minecraft servers on your own computer.
 
-**Status: pre-release (version 0.1.1, unsigned).** This is not a stable release and it is **not production-ready**. Windows installers are **unsigned**: Windows SmartScreen may show a warning, and Windows 11 **Smart App Control** may block the installer. CubiDock does not ask you to disable Windows security features. If Smart App Control blocks the installer, do not weaken your system security; wait for a signed release instead. See [Limitations](#limitations) and [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+**Status: pre-release (version 0.1.1, unsigned).** This is not a stable release and it is **not production-ready**. The Windows installer on GitHub Releases is **unsigned**: Windows SmartScreen may show a warning, and Windows 11 **Smart App Control** may block the installer. CubiDock does not ask you to disable Windows security features. If Smart App Control blocks the installer, do not weaken your system security; wait for a signed release instead. A Microsoft Store channel is prepared but **not published yet**. See [Limitations](#limitations) and [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 
 Repository: <https://github.com/eneavezzosi2012-ctrl/CubiDock>
 
@@ -45,23 +45,28 @@ npm run package:win
 
 See [docs/RELEASE_INSTRUCTIONS.md](docs/RELEASE_INSTRUCTIONS.md) for the release procedure. CubiDock never bundles Minecraft server files. `server.jar` and Bedrock ZIP files are downloaded by you from official sources.
 
+## Microsoft Store channel (prepared, not published)
+
+A second channel is prepared for a future free Microsoft Store submission: `npm run package:store` builds the unsigned `appx` package on Windows (`CubiDock-<version>-windows-x64-store.appx`); `npm run package:store:check` is the Linux-safe preflight. The unsigned GitHub NSIS installer stays the current distribution path. There is **no Store link yet** because the app is not published on the Store. In the Store package, the GitHub update check is hidden and replaced by "Updates are managed by Microsoft Store". See [docs/STORE_PUBLICATION.md](docs/STORE_PUBLICATION.md).
+
 ## Documentation
 
 - [User Guide](docs/USER_GUIDE.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Compatibility Matrix](COMPATIBILITY.md)
-- [Privacy Policy (draft)](PRIVACY.md)
+- [Privacy Policy](PRIVACY.md)
 - [Security Policy](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
 - [Third-Party Notices](THIRD-PARTY-NOTICES)
 - [Code Signing Guide](docs/CODE_SIGNING.md)
+- [Microsoft Store Publication Checklist](docs/STORE_PUBLICATION.md)
 - [Release Instructions](docs/RELEASE_INSTRUCTIONS.md)
 - [Risk Register](RISKS.md)
 - [Project Status](STATUS.md)
 
 ## Limitations
 
-- **Pre-release and unsigned.** No code signing is configured. Windows 11 Smart App Control may block the installer. Do not expect a stable or production-ready app.
+- **Pre-release and unsigned.** No code signing is configured. Windows 11 Smart App Control may block the installer. Do not expect a stable or production-ready app. The Microsoft Store package is prepared but not submitted or verified; the Store build behavior (`process.windowsStore`) is tested on Linux only with an injected flag.
 - **Windows verification is incomplete.** The app is built and verified on Windows 11 x64 and Windows CI for the P0 Java workflows only. Windows 10 is NOT VERIFIED. Real Windows `bedrock_server.exe` runs and real Windows `playitd.exe` runs are NOT VERIFIED. Java 8/17 runtime runs on Windows are NOT VERIFIED. Windows `npm run dev` from source is NOT VERIFIED.
 - **macOS and Linux desktop builds are not release targets (P2).** They are not built and not tested as releases. Linux is used for development and CI only.
 - **Bedrock on Linux is planned for P2.** Bedrock Dedicated Server does not support macOS.

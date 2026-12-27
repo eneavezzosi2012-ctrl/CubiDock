@@ -1,5 +1,66 @@
 # CubiDock — Project Status
 
+## Microsoft Store `appx` channel — IMPLEMENTED AND VERIFIED on Linux; appx/Store NOT VERIFIED (2026-12-27)
+**Current work:** Microsoft Store dual-channel work on branch `feat/microsoft-store-msix` from `main` at `49738aa` (tag `v0.1.1`). Owner approved the plan on 2026-12-27 with the official Partner Center values (`identityName` `CubiDock.CubiDock`, `publisher` `CN=49AB26FD-49BE-4A13-9447-A35068DFB0B9`, `publisherDisplayName` `CubiDock`, `applicationId` `CubiDock`, `displayName` `CubiDock`, `languages` `["en-US"]`), Store build behavior (`process.windowsStore === true` hides the GitHub update check and shows `Updates are managed by Microsoft Store`), free Individual Store account, free app, all current P0 + P1 features kept, package format `.appx` (`--win appx`), and no active Store link in README or the app before publication (Store ID `9N61GGJLJNCK` reserved, recorded only in `docs/STORE_PUBLICATION.md` as a future URL). The unsigned NSIS GitHub path, `win.target`, artifact names, `package-windows.mjs`, `verify-package --source/--win-unpacked` and the `draft-release` job on `v*` tags stay unchanged. CubiDock stays **`pre-release`**, NOT production-ready. No dependency or lockfile change; no push, merge, tag or release. STOPPED for independent review before any merge on `main`.
+
+**Plan steps completed (all committed on `feat/microsoft-store-msix`):**
+- [x] Step 1: Branch `feat/microsoft-store-msix` created from `main` at `49738aa`.
+- [x] Step 2: `package.json` adds `build.appx` with the exact Partner Center values, `capabilities: ["runFullTrust"]`, `backgroundColor: "#12233f"`, `artifactName: "CubiDock-${version}-windows-x64-store.appx"`; `win.target` stays nsis x64 and all unsigned artifact names are unchanged; scripts `package:store`, `package:store:check`, `store:assets` added.
+- [x] Step 3: Original CubiDock AppX assets created in `build/appx/` by `scripts/generate-store-assets.mjs` (same geometric cube/dock mark): `StoreLogo.png` 50x50, `Square44x44Logo.png` 44x44, `Square150x150Logo.png` 150x150, `Wide310x150Logo.png` 310x150 (150x150 logo centered with transparency, not stretched), `SmallTile.png` 71x71, `LargeTile.png` 310x310.
+- [x] Step 4: `scripts/package-store.mjs` preflight validates the unchanged NSIS config, the exact `build.appx` values, the assets sizes and `electron-builder@26.18.1`; `--check` works on Linux, the real `--win appx --x64 --publish never` build (`CSC_IDENTITY_AUTO_DISCOVERY=false`) runs only on Windows.
+- [x] Step 5: Store update mode: main reads `process.windowsStore === true` and exposes it through the read-only `app:environment` IPC channel (`windowsStore` injectable in tests); `getUpdatePanelMode(windowsStore)` in `src/shared/update.ts`; `UpdateCheckPanel` in Store mode shows only the installed version and `Updates are managed by Microsoft Store` (`update.storeManaged` in `en.json`) with no check button, releases or GitHub/.exe links. About page queries the flag through preload `environment.get`.
+- [x] Step 6: Dedicated unit tests: `store-packaging` (config, NSIS unchanged, assets sizes, `package-store --check`), `update-check` (panel mode), `ipc` (`app:environment` injected flag, untrusted sender, extra argument), `i18n` (Store string), `preload-contract`, E2E `app-shell` preload key contract.
+- [x] Step 7: Optional CI job `windows-store-package` added (`windows-latest`: lint, typecheck, unit, build, preflight, appx build, artifact check, upload `cubidock-windows-x64-store-appx`); `windows-package` and `draft-release` unchanged.
+- [x] Step 8: `docs/STORE_PUBLICATION.md` checklist written (identity values, listing text, category suggestion, disclaimer verbatim, privacy URL, certification notes, owner submission steps, NOT VERIFIED list); Store ID recorded only as a future post-publication URL.
+- [x] Step 9: `PRIVACY.md` updated (no longer a draft; covers GitHub and Store builds; Store build does not contact GitHub for updates and shows no release link controls; version/date aligned; no invented contact or behaviour).
+- [x] Step 10: Docs aligned: `README.md` (prepared-not-published Store section, no active Store link, privacy link text), `docs/CODE_SIGNING.md`, `docs/ARCHITECTURE.md`, `docs/THREAT_MODEL.md` (40/40 IPC), `COMPATIBILITY.md` (Store table), `RISKS.md` (R-037 and residual risks), `DECISIONS.md` (ADR-032 dual-channel strategy).
+- [x] Step 11: Full verification suite re-run on Linux (results below).
+- [x] Step 12: Final report written here; stopped for independent review (no merge, no push, no tag, no Store submission).
+
+### Final report — Microsoft Store `appx` channel (2026-12-27)
+
+#### 1. Features and status labels
+- **`build.appx` config + NSIS unchanged** — `IMPLEMENTED AND VERIFIED` (unit `store-packaging`, `package-store --check`, `package-windows --check` on Linux).
+- **Original AppX assets** — `IMPLEMENTED AND VERIFIED` (PNG existence and dimension checks on Linux; visual look not viewed by the agent).
+- **`scripts/package-store.mjs` preflight** — `IMPLEMENTED AND VERIFIED` on Linux; the real AppX build is `IMPLEMENTED, NOT VERIFIED` (requires Windows 10/11 + Windows SDK `makeappx`).
+- **Store update mode** (`process.windowsStore === true` hides GitHub update check/links; shows `Updates are managed by Microsoft Store`) — `IMPLEMENTED AND VERIFIED` on Linux via injected flag and unit tests; real Store runtime behavior `NOT VERIFIED`.
+- **Optional CI job `windows-store-package`** — `IMPLEMENTED, NOT VERIFIED` (not executed on GitHub Actions yet).
+- **`docs/STORE_PUBLICATION.md` + docs updates** — `IMPLEMENTED AND VERIFIED` (content checked against config/code).
+- **Partner Center upload/certification/re-signing and real Windows 11 Store install/update** — `NOT VERIFIED` (owner action).
+
+#### 2. Files created or modified and commits
+- New: `scripts/generate-store-assets.mjs`, `scripts/package-store.mjs`, `build/appx/{StoreLogo,Square44x44Logo,Square150x150Logo,Wide310x150Logo,SmallTile,LargeTile}.png`, `tests/unit/store-packaging.test.ts`, `docs/STORE_PUBLICATION.md`.
+- Modified code/tests/CI: `package.json`, `src/shared/{ipc,update}.ts`, `src/preload/index.ts`, `src/main/{index,ipc}.ts`, `src/renderer/src/components/UpdateCheckPanel.tsx`, `src/renderer/src/pages/AboutPage.tsx`, `src/renderer/src/i18n/en.json`, `tests/unit/{ipc,i18n,update-check,preload-contract}.test.ts`, `tests/e2e/app-shell.spec.ts`, `.github/workflows/ci.yml`.
+- Modified docs: `README.md`, `PRIVACY.md`, `DECISIONS.md` (ADR-032), `COMPATIBILITY.md`, `RISKS.md`, `STATUS.md`, `docs/{ARCHITECTURE,CODE_SIGNING,THREAT_MODEL}.md`.
+- Commit on `feat/microsoft-store-msix`: `a087060` code/assets/tests/CI, plus the docs/STATUS commit.
+- `package-lock.json` unchanged; no dependency change; no new skill.
+
+#### 3. Exact verification commands and results (Linux Zorin OS 18.2 x64 under Xvfb, project-local Node v24.24.0 / npm 11.21.3)
+- `npm run lint` → exit 0.
+- `npm run typecheck` → exit 0.
+- `npm test` → exit 0, **33 files, 300/300 tests passed** (includes new `store-packaging`, `update-check` panel mode, `ipc` `app:environment`, `i18n` Store message).
+- `npm run test:integration` → exit 0, **17 files, 86/86 tests passed**.
+- `npm run build` → exit 0, 54 modules transformed.
+- `xvfb-run -a npm run test:e2e` → exit 0, **22/22 tests passed in 1.3m** (including `app-shell` preload key contract and `networking-update`).
+- `node scripts/verify-package.mjs --source` → exit 0, **287 repository files scanned**; no Minecraft server files or JARs.
+- `node scripts/package-store.mjs --check` → exit 0, assets/preflight passed; artifacts `CubiDock-0.1.1-windows-x64-store.appx`; `NOT VERIFIED on linux` for the real AppX build.
+- `node scripts/package-windows.mjs --check` → exit 0, unchanged unsigned NSIS artifact `CubiDock-0.1.1-windows-x64-unsigned-setup.exe`.
+- `git diff --check` → exit 0.
+- `npm audit` was not re-run on this branch because dependencies and `package-lock.json` are unchanged.
+
+#### 4. Known bugs and limitations; NOT VERIFIED items
+- **NOT VERIFIED:** the real `appx` build on Windows 10/11 with the Windows SDK `makeappx`; the optional `windows-store-package` GitHub Actions job; Partner Center upload, certification, Store re-signing; real Windows 11 Store install/launch/update; real `process.windowsStore === true` run (only injected-flag unit tests ran on Linux); AppX visuals and screenshots (assets generated, not viewed in a Store context).
+- The Store build hides the GitHub update check; update delivery depends on the Microsoft Store after publication.
+- Existing limitations and NOT VERIFIED items from `v0.1.1` still apply (unsigned NSIS/Smart App Control R-027, Windows 10, real Windows Bedrock/Playit gaps, Windows process metrics, Java 8/17 runtime runs, draft `v*` release job, P2 platforms, dev/build-only advisories R-024).
+- The `appx` target is unsigned locally; it is only meaningful after Microsoft Store certification and re-signing.
+- Store ID `9N61GGJLJNCK` is intentionally not linked in README or the app until publication.
+
+#### 5. Questions for owner; proposed next step and risks
+- **Questions for owner:** (1) run independent review of `feat/microsoft-store-msix`; (2) on Windows 10/11 x64, run `npm run package:store:check`, `npm run package:store` and record the `.appx` result/hash, then follow `docs/STORE_PUBLICATION.md` §6 for Partner Center (with the optional `windows-store-package` CI run if desired); (3) after Store publication, decide whether to add the real Store link to README/app and record the result here; (4) merge into `main` only after review and owner verification.
+- **Proposed next step:** independent review and merge of `feat/microsoft-store-msix`, then owner Store build/submission; keep the unsigned GitHub NSIS release path unchanged.
+- **Risks carried:** new R-037 (Store package unbuilt/unsubmitted/unverified, Medium), R-027 Smart App Control High for the unsigned NSIS path, R-024 dev/build-only advisories, existing Windows verification gaps (R-029, R-034, R-002, R-014).
+- **Stop state:** branch `feat/microsoft-store-msix` from `main` at `49738aa`, committed, clean tree, no push, no merge, no tag, no Store submission.
+
 ## v0.1.1 Windows 11 findings patch — IMPLEMENTED AND VERIFIED on Linux, awaiting owner verification and independent review (2026-12-26)
 **Current work:** patch release `v0.1.1` on branch `fix/v0.1.1-windows-findings` from `main` at tag `v0.1.0` (`c112b32`). Plan approved by owner on 2026-12-26 with answers: (1) add the official `playitReleases` link (`https://github.com/playit-cloud/playit-agent/releases`) and name `playitd-windows-x86_64-signed.exe` explicitly, warning against the CLI `playit-windows-x86_64-signed.exe` from `playit.gg/download/windows`; (2) reject known CLI/GUI names (`playit-windows-*`, `playit-gui-*`, `playitd-tray-*`) with `wrong_binary` without saving `binary.json`, keep `playitd-*` and renamed files accepted, keep `daemon_error`/`timeout` readable; (3) bump `0.1.1` in `package.json` and `package-lock.json` root entries only, release `v0.1.1` still an unsigned GitHub pre-release, no signing change (Phase 3 stays separate). Addition: treat console `stop` and `/stop` (trimmed, case-insensitive) as intentional stop. No new dependencies or skills; no push, merge, tag or release. CubiDock stays **`pre-release`**, NOT production-ready.
 
