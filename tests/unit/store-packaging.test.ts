@@ -80,6 +80,70 @@ function buildZip(files: Array<{ name: string; content: string }>): Buffer {
   return Buffer.concat([...localParts, centralDirectory, eocd]);
 }
 
+function buildZip64(files: Array<{ name: string; content: string }>): Buffer {
+  const localParts: Buffer[] = [];
+  const centralParts: Buffer[] = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = Buffer.from(file.name, 'utf8');
+    const data = Buffer.from(file.content, 'utf8');
+    const checksum = crc32(data);
+    const local = Buffer.alloc(30 + name.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt32LE(checksum, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    name.copy(local, 30);
+    localParts.push(local, data);
+    const extra = Buffer.alloc(4 + 24);
+    extra.writeUInt16LE(0x0001, 0);
+    extra.writeUInt16LE(24, 2);
+    extra.writeBigUInt64LE(BigInt(data.length), 4);
+    extra.writeBigUInt64LE(BigInt(data.length), 12);
+    extra.writeBigUInt64LE(BigInt(offset), 20);
+    const central = Buffer.alloc(46 + name.length + extra.length);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(45, 4);
+    central.writeUInt16LE(45, 6);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt32LE(checksum, 16);
+    central.writeUInt32LE(0xffffffff, 20);
+    central.writeUInt32LE(0xffffffff, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt16LE(extra.length, 30);
+    central.writeUInt32LE(0xffffffff, 42);
+    name.copy(central, 46);
+    extra.copy(central, 46 + name.length);
+    centralParts.push(central);
+    offset += 30 + name.length + data.length;
+  }
+  const centralDirectory = Buffer.concat(centralParts);
+  const zip64Eocd = Buffer.alloc(56);
+  zip64Eocd.writeUInt32LE(0x06064b50, 0);
+  zip64Eocd.writeBigUInt64LE(44n, 4);
+  zip64Eocd.writeUInt16LE(45, 12);
+  zip64Eocd.writeUInt16LE(45, 14);
+  zip64Eocd.writeBigUInt64LE(BigInt(files.length), 24);
+  zip64Eocd.writeBigUInt64LE(BigInt(files.length), 32);
+  zip64Eocd.writeBigUInt64LE(BigInt(centralDirectory.length), 40);
+  zip64Eocd.writeBigUInt64LE(BigInt(offset), 48);
+  const locator = Buffer.alloc(20);
+  locator.writeUInt32LE(0x07064b50, 0);
+  locator.writeBigUInt64LE(BigInt(offset + centralDirectory.length), 8);
+  locator.writeUInt32LE(1, 16);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0xffff, 8);
+  eocd.writeUInt16LE(0xffff, 10);
+  eocd.writeUInt32LE(0xffffffff, 12);
+  eocd.writeUInt32LE(0xffffffff, 16);
+  return Buffer.concat([...localParts, centralDirectory, zip64Eocd, locator, eocd]);
+}
+
 function buildManifest(overrides: Partial<Record<string, string>> = {}): string {
   const values = {
     name: 'CubiDock.CubiDock',
@@ -107,12 +171,12 @@ function buildManifest(overrides: Partial<Record<string, string>> = {}): string 
 }
 
 async function runAppxVerification(
-  files: Array<{ name: string; content: string }>,
+  files: Array<{ name: string; content: string }> | Buffer,
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'cubidock-appx-'));
   try {
     const appxPath = path.join(dir, 'CubiDock-test-store.appx');
-    await writeFile(appxPath, buildZip(files));
+    await writeFile(appxPath, Buffer.isBuffer(files) ? files : buildZip(files));
     const result = spawnSync(
       process.execPath,
       [path.join(rootDir, 'scripts', 'verify-package.mjs'), '--appx', appxPath],
@@ -154,6 +218,18 @@ describe('Microsoft Store appx verification', () => {
     }
   });
 
+  it('accepts manifest capability forms written by makeappx', async () => {
+    for (const capability of [
+      '<rescap:Capability Name="runFullTrust" />',
+      '<rescap:Capability Name="runFullTrust"></rescap:Capability>',
+    ]) {
+      const result = await runAppxVerification([
+        { name: 'AppxManifest.xml', content: buildManifest({ capability }) },
+      ]);
+      expect(result.status, `${capability}\n${result.stderr}`).toBe(0);
+    }
+  });
+
   it('rejects an appx without AppxManifest.xml or with Minecraft/JAR/Bedrock/Playit files', async () => {
     const missingManifest = await runAppxVerification([
       { name: 'CubiDock.exe', content: 'stub' },
@@ -174,6 +250,52 @@ describe('Microsoft Store appx verification', () => {
       expect(result.status, name).not.toBe(0);
       expect(result.stderr, name).toContain('found inside the appx');
     }
+  });
+});
+
+describe('Microsoft Store appx ZIP64 verification', () => {
+  it('accepts a valid ZIP64 appx with locator, record and 0x0001 extra field', async () => {
+    const result = await runAppxVerification(
+      buildZip64([
+        { name: 'AppxManifest.xml', content: buildManifest() },
+        { name: 'CubiDock.exe', content: 'stub' },
+        { name: 'resources/app.asar', content: 'asar' },
+      ]),
+    );
+    expect(result.status, `${result.stderr}\n${result.stdout}`).toBe(0);
+    expect(result.stdout).toContain('Store AppX verification passed');
+  });
+
+  it('rejects a wrong manifest or forbidden files inside a ZIP64 appx', async () => {
+    const wrongManifest = await runAppxVerification(
+      buildZip64([
+        { name: 'AppxManifest.xml', content: buildManifest({ publisher: 'CN=WRONG' }) },
+      ]),
+    );
+    expect(wrongManifest.status).not.toBe(0);
+    expect(wrongManifest.stderr).toContain('Identity Publisher');
+    const forbidden = await runAppxVerification(
+      buildZip64([
+        { name: 'AppxManifest.xml', content: buildManifest() },
+        { name: 'resources/server.jar', content: 'forbidden' },
+      ]),
+    );
+    expect(forbidden.status).not.toBe(0);
+    expect(forbidden.stderr).toContain('found inside the appx');
+  });
+
+  it('rejects truncated ZIP64 data and ZIP64 fields without a locator', async () => {
+    const valid = buildZip64([
+      { name: 'AppxManifest.xml', content: buildManifest() },
+    ]);
+    const truncated = valid.subarray(0, valid.length - 10);
+    const truncatedResult = await runAppxVerification(Buffer.from(truncated));
+    expect(truncatedResult.status).not.toBe(0);
+    const noLocator = Buffer.from(valid);
+    noLocator.writeUInt32LE(0, noLocator.length - 22 - 20);
+    const noLocatorResult = await runAppxVerification(noLocator);
+    expect(noLocatorResult.status).not.toBe(0);
+    expect(noLocatorResult.stderr).toContain('locator');
   });
 });
 
