@@ -217,7 +217,7 @@ export type OpenDirectoryResult =
 
 export type OpenLinkResult =
   | { ok: true }
-  | { ok: false; error: { code: 'forbidden' | 'validation' | 'failed' } };
+  | { ok: false; error: { code: 'forbidden' | 'store_managed' | 'validation' | 'failed' } };
 
 export interface CubiDockApi {
   environment: {

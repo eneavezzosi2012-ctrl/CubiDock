@@ -1457,6 +1457,9 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     if (!isTrustedSender(event)) {
       return { ok: false, error: { code: 'forbidden' } };
     }
+    if (windowsStore) {
+      return { ok: false, error: { code: 'store_managed' } };
+    }
     if (args.length !== 0) {
       return { ok: false, error: { code: 'validation' } };
     }
@@ -1472,6 +1475,9 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     async (event, ...args: unknown[]): Promise<OpenLinkResult> => {
       if (!isTrustedSender(event)) {
         return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (windowsStore) {
+        return { ok: false, error: { code: 'store_managed' } };
       }
       if (args.length !== 1 || typeof args[0] !== 'string') {
         return { ok: false, error: { code: 'validation' } };

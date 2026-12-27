@@ -17,6 +17,7 @@ export interface UpdateReleaseInfo {
 
 export type UpdateCheckErrorCode =
   | 'forbidden'
+  | 'store_managed'
   | 'validation'
   | 'network'
   | 'timeout'

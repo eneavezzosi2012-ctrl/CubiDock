@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crc32 } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -34,6 +36,146 @@ async function readPackageJson(): Promise<PackageJson> {
     await readFile(path.join(rootDir, 'package.json'), 'utf8'),
   ) as PackageJson;
 }
+
+function buildZip(files: Array<{ name: string; content: string }>): Buffer {
+  const localParts: Buffer[] = [];
+  const centralParts: Buffer[] = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = Buffer.from(file.name, 'utf8');
+    const data = Buffer.from(file.content, 'utf8');
+    const checksum = crc32(data);
+    const local = Buffer.alloc(30 + name.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt32LE(checksum, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    name.copy(local, 30);
+    localParts.push(local, data);
+    const central = Buffer.alloc(46 + name.length);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt32LE(checksum, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(offset, 42);
+    name.copy(central, 46);
+    centralParts.push(central);
+    offset += 30 + name.length + data.length;
+  }
+  const centralDirectory = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralDirectory.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...localParts, centralDirectory, eocd]);
+}
+
+function buildManifest(overrides: Partial<Record<string, string>> = {}): string {
+  const values = {
+    name: 'CubiDock.CubiDock',
+    publisher: 'CN=49AB26FD-49BE-4A13-9447-A35068DFB0B9',
+    arch: 'x64',
+    publisherDisplayName: 'CubiDock',
+    applicationId: 'CubiDock',
+    capability: '<rescap:Capability Name="runFullTrust"/>',
+    ...overrides,
+  };
+  return `<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
+  <Identity Name="${values.name}" ProcessorArchitecture="${values.arch}" Publisher="${values.publisher}" Version="0.1.1.0" />
+  <Properties>
+    <DisplayName>CubiDock</DisplayName>
+    <PublisherDisplayName>${values.publisherDisplayName}</PublisherDisplayName>
+  </Properties>
+  <Capabilities>
+    ${values.capability}
+  </Capabilities>
+  <Applications>
+    <Application Id="${values.applicationId}" Executable="CubiDock.exe" EntryPoint="Windows.FullTrustApplication"></Application>
+  </Applications>
+</Package>`;
+}
+
+async function runAppxVerification(
+  files: Array<{ name: string; content: string }>,
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'cubidock-appx-'));
+  try {
+    const appxPath = path.join(dir, 'CubiDock-test-store.appx');
+    await writeFile(appxPath, buildZip(files));
+    const result = spawnSync(
+      process.execPath,
+      [path.join(rootDir, 'scripts', 'verify-package.mjs'), '--appx', appxPath],
+      { cwd: rootDir, encoding: 'utf8' },
+    );
+    return { status: result.status, stdout: String(result.stdout), stderr: String(result.stderr) };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+describe('Microsoft Store appx verification', () => {
+  it('accepts an appx with the expected manifest and no Minecraft/JAR/Bedrock/Playit files', async () => {
+    const result = await runAppxVerification([
+      { name: 'AppxManifest.xml', content: buildManifest() },
+      { name: 'CubiDock.exe', content: 'stub' },
+      { name: 'resources/app.asar', content: 'asar' },
+    ]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('Store AppX verification passed');
+    expect(result.stdout).toContain('NOT VERIFIED');
+  });
+
+  it('rejects wrong manifest identity values', async () => {
+    const cases: Array<Partial<Record<string, string>>> = [
+      { name: 'Other.App' },
+      { publisher: 'CN=WRONG' },
+      { arch: 'x86' },
+      { publisherDisplayName: 'Other' },
+      { applicationId: 'Other' },
+      { capability: '<Capability Name="internetClient"/>' },
+    ];
+    for (const overrides of cases) {
+      const result = await runAppxVerification([
+        { name: 'AppxManifest.xml', content: buildManifest(overrides) },
+      ]);
+      expect(result.status, JSON.stringify(overrides)).not.toBe(0);
+      expect(result.stderr, JSON.stringify(overrides)).toContain('Package verification failed');
+    }
+  });
+
+  it('rejects an appx without AppxManifest.xml or with Minecraft/JAR/Bedrock/Playit files', async () => {
+    const missingManifest = await runAppxVerification([
+      { name: 'CubiDock.exe', content: 'stub' },
+    ]);
+    expect(missingManifest.status).not.toBe(0);
+    expect(missingManifest.stderr).toContain('AppxManifest.xml');
+    const forbiddenEntries = [
+      'resources/server.jar',
+      'resources/bedrock_server.exe',
+      'resources/playitd-windows-x86_64-signed.exe',
+      'resources/bedrock-server-1.26.71.1.zip',
+    ];
+    for (const name of forbiddenEntries) {
+      const result = await runAppxVerification([
+        { name: 'AppxManifest.xml', content: buildManifest() },
+        { name, content: 'forbidden' },
+      ]);
+      expect(result.status, name).not.toBe(0);
+      expect(result.stderr, name).toContain('found inside the appx');
+    }
+  });
+});
 
 describe('Microsoft Store appx packaging config', () => {
   it('uses the exact Partner Center identity values and keeps the unsigned NSIS path', async () => {

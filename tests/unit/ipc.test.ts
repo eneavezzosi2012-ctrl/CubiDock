@@ -605,6 +605,32 @@ describe('app:environment handler', () => {
       await harness.invoke(IPC_CHANNELS.appEnvironment, harness.makeEvent(), 'extra'),
     ).toEqual({ ok: false, error: { code: 'validation' } });
   });
+
+  it('refuses update IPC handlers in the Store build', async () => {
+    const updateService = createUpdateService({
+      installedVersion: '0.1.0',
+      fetchFn: async (): Promise<UpdateFetchResponseLike> => {
+        throw new Error('Store build must not fetch GitHub releases');
+      },
+    });
+    const store = await makeHarness({ windowsStore: true, updateService });
+    const storeEvent = store.makeEvent();
+    expect(await store.invoke(IPC_CHANNELS.updateCheck, storeEvent)).toEqual({
+      ok: false,
+      error: { code: 'store_managed' },
+    });
+    expect(
+      await store.invoke(IPC_CHANNELS.updateOpenRelease, storeEvent, 'v0.2.0'),
+    ).toEqual({ ok: false, error: { code: 'store_managed' } });
+    expect(store.shellCalls).toHaveLength(0);
+
+    const github = await makeHarness({ windowsStore: false, updateService });
+    const githubEvent = github.makeEvent();
+    expect(await github.invoke(IPC_CHANNELS.updateOpenRelease, githubEvent, 'v0.2.0')).toEqual({
+      ok: false,
+      error: { code: 'forbidden' },
+    });
+  });
 });
 
 describe('settings:get handler', () => {
