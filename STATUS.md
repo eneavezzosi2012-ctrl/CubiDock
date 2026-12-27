@@ -1,5 +1,12 @@
 # CubiDock — Project Status
 
+## Microsoft Store `appx` channel — CI preflight fix without `dist/` (2026-12-27)
+**Current work:** branch `feat/microsoft-store-msix`. CI failed because `npm test` runs before `npm run build` on a clean runner, so `dist/` did not exist when `tests/unit/store-packaging.test.ts` ran `scripts/package-store.mjs --check`.
+- `scripts/package-store.mjs`: `--check` now validates `package.json` (`build.appx` + unchanged NSIS), `build/icon.ico`, `build/appx/*.png`, `LICENSE`, `THIRD-PARTY-NOTICES`, `LICENSES.chromium.html` and `electron-builder` without requiring `dist/`. New `--require-dist` flag requires `dist/main/index.js`, `dist/preload/index.js` and `dist/renderer/index.html`; the real build always requires them.
+- `.github/workflows/ci.yml`: the `windows-store-package` preflight step (after `Build`) now runs `node scripts/package-store.mjs --check --require-dist`.
+- `tests/unit/store-packaging.test.ts`: `--check` test checks the no-dist message; `docs/STORE_PUBLICATION.md` §2 documents `--require-dist`. NSIS and other features unchanged.
+- Verification on Linux (Node v24.24.0): with `dist/` moved away, `npm test` exit 0 (33 files, 304/304); then `npm run build` exit 0 (54 modules, `dist/` rebuilt), `npm run lint` exit 0, `npm run typecheck` exit 0, `npm test` exit 0 (33 files, 304/304), `node scripts/verify-package.mjs --source` exit 0 (287 files), `node scripts/package-store.mjs --check --require-dist` exit 0, `node scripts/package-windows.mjs --check` exit 0, `git diff --check` exit 0. Real Windows AppX build and the CI job run remain **NOT VERIFIED**. Committed on the branch; no push, no merge, no tag.
+
 ## Microsoft Store `appx` channel — independent review corrections applied (2026-12-27)
 **Current work:** branch `feat/microsoft-store-msix`, 4 targeted corrections from the independent review. No new dependency; NSIS path, artifact names and `draft-release` unchanged.
 - **CI job condition:** `windows-store-package` now has `if: "!startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'feat/') || startsWith(github.head_ref, 'feat/'))"` (never on `v*` tags).

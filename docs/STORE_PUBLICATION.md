@@ -37,6 +37,9 @@ Microsoft Store re-signs certified packages.
 - Preflight on any host (Linux works): `npm run package:store:check`
   (`node scripts/package-store.mjs --check`). It validates the unchanged NSIS config,
   the exact `build.appx` values, the original AppX assets and `electron-builder@26.18.1`.
+  It does not require `dist/` build outputs (so it works before `npm run build`); add
+  `--require-dist` to also require `dist/main/index.js`, `dist/preload/index.js` and
+  `dist/renderer/index.html`. The real build always requires them.
 - Build on Windows 10/11 x64: `npm run package:store`
   (`node scripts/package-store.mjs`). It runs
   `electron-builder --win appx --x64 --publish never` with
