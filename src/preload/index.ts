@@ -33,6 +33,9 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 }
 
 const api: CubiDockApi = {
+  environment: {
+    get: () => ipcRenderer.invoke('app:environment'),
+  },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     update: (patch: SettingsPatch) => ipcRenderer.invoke('settings:update', patch),

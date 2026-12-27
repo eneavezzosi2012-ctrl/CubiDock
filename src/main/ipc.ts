@@ -83,6 +83,7 @@ import { isBackupFileName } from '../shared/backups';
 import type { MonitoringGetResult } from '../shared/monitoring';
 import {
   IPC_CHANNELS,
+  type AppEnvironmentResult,
   type ConfigGetResult,
   type ConfigSaveResult,
   type DirectoryPurpose,
@@ -165,6 +166,7 @@ export interface IpcHandlerDeps {
   importBedrockFn?: typeof importBedrockServer;
   networking?: NetworkingManager;
   updateService?: UpdateService;
+  windowsStore?: boolean;
   nodePlatform?: string;
   onServerDeleted?: (serverId: string) => void;
 }
@@ -303,6 +305,21 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     }
     return deps.isAllowedFrameUrl(frameUrl);
   };
+
+  const windowsStore = deps.windowsStore ?? process.windowsStore === true;
+
+  deps.ipcMain.handle(
+    IPC_CHANNELS.appEnvironment,
+    async (event, ...args: unknown[]): Promise<AppEnvironmentResult> => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'forbidden' } };
+      }
+      if (args.length !== 0) {
+        return { ok: false, error: { code: 'validation' } };
+      }
+      return { ok: true, windowsStore };
+    },
+  );
 
   deps.ipcMain.handle(IPC_CHANNELS.settingsGet, async (event): Promise<SettingsGetResult> => {
     if (!isTrustedSender(event)) {

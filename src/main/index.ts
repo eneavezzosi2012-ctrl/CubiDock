@@ -282,6 +282,7 @@ void app.whenReady().then(async () => {
     getWindow: () => mainWindow,
     isAllowedFrameUrl: isAllowedNavigation,
     platform,
+    windowsStore: process.windowsStore === true,
   });
 
   await openMainWindow();

@@ -234,6 +234,7 @@ async function makeHarness(
     importBedrockFn?: NonNullable<IpcHandlerDeps['importBedrockFn']>;
     networking?: NetworkingManager;
     updateService?: UpdateService;
+    windowsStore?: boolean;
   } = {},
 ): Promise<TestHarness> {
   const dir = await makeTempDir();
@@ -448,6 +449,7 @@ async function makeHarness(
     },
     ...(options.networking !== undefined ? { networking: options.networking } : {}),
     ...(options.updateService !== undefined ? { updateService: options.updateService } : {}),
+    ...(options.windowsStore !== undefined ? { windowsStore: options.windowsStore } : {}),
   };
   registerIpcHandlers(deps);
 
@@ -574,6 +576,34 @@ describe('IPC registration', () => {
       .filter((channel) => !eventChannels.includes(channel))
       .sort();
     expect([...harness.handlers.keys()].sort()).toEqual(expected);
+  });
+});
+
+describe('app:environment handler', () => {
+  it('reports the injected windowsStore flag without simulating a Store runtime', async () => {
+    const store = await makeHarness({ windowsStore: true });
+    expect(await store.invoke(IPC_CHANNELS.appEnvironment, store.makeEvent())).toEqual({
+      ok: true,
+      windowsStore: true,
+    });
+    const github = await makeHarness({ windowsStore: false });
+    expect(await github.invoke(IPC_CHANNELS.appEnvironment, github.makeEvent())).toEqual({
+      ok: true,
+      windowsStore: false,
+    });
+  });
+
+  it('rejects untrusted senders and extra arguments', async () => {
+    const harness = await makeHarness({ windowsStore: false });
+    expect(
+      await harness.invoke(
+        IPC_CHANNELS.appEnvironment,
+        harness.makeEvent({ sender: harness.otherSender }),
+      ),
+    ).toEqual({ ok: false, error: { code: 'forbidden' } });
+    expect(
+      await harness.invoke(IPC_CHANNELS.appEnvironment, harness.makeEvent(), 'extra'),
+    ).toEqual({ ok: false, error: { code: 'validation' } });
   });
 });
 

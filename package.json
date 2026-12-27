@@ -22,6 +22,9 @@
     "icon:generate": "node scripts/generate-icon.mjs",
     "package:win": "node scripts/package-windows.mjs",
     "package:win:check": "node scripts/package-windows.mjs --check",
+    "package:store": "node scripts/package-store.mjs",
+    "package:store:check": "node scripts/package-store.mjs --check",
+    "store:assets": "node scripts/generate-store-assets.mjs",
     "verify:package": "node scripts/verify-package.mjs",
     "verify:package:source": "node scripts/verify-package.mjs --source",
     "release:checksums": "node scripts/generate-checksums.mjs",
@@ -78,6 +81,21 @@
       "runAfterFinish": false,
       "deleteAppDataOnUninstall": false,
       "artifactName": "CubiDock-${version}-windows-x64-unsigned-setup.${ext}"
+    },
+    "appx": {
+      "identityName": "CubiDock.CubiDock",
+      "publisher": "CN=49AB26FD-49BE-4A13-9447-A35068DFB0B9",
+      "publisherDisplayName": "CubiDock",
+      "displayName": "CubiDock",
+      "applicationId": "CubiDock",
+      "languages": [
+        "en-US"
+      ],
+      "capabilities": [
+        "runFullTrust"
+      ],
+      "backgroundColor": "#12233f",
+      "artifactName": "CubiDock-${version}-windows-x64-store.appx"
     }
   },
   "dependencies": {

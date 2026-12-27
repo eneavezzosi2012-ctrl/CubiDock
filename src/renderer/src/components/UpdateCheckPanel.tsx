@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { UpdateCheckResult } from '../../../shared/update';
+import { getUpdatePanelMode, type UpdateCheckResult } from '../../../shared/update';
 import { t } from '../i18n';
 
 function updateErrorMessage(code: string): string {
@@ -8,7 +8,13 @@ function updateErrorMessage(code: string): string {
   return message === key ? t('update.errors.internal') : message;
 }
 
-export function UpdateCheckPanel({ installedVersion }: { installedVersion: string }) {
+export function UpdateCheckPanel({
+  installedVersion,
+  windowsStore = false,
+}: {
+  installedVersion: string;
+  windowsStore?: boolean;
+}) {
   const [checking, setChecking] = useState(false);
   const [opening, setOpening] = useState(false);
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
@@ -46,6 +52,20 @@ export function UpdateCheckPanel({ installedVersion }: { installedVersion: strin
     if (outcome === null || !outcome.ok) {
       setOpenError(t('update.openError'));
     }
+  }
+
+  if (getUpdatePanelMode(windowsStore) === 'store') {
+    return (
+      <section className="settings-section" aria-labelledby="update-panel-title" data-testid="update-panel">
+        <h2 id="update-panel-title">{t('update.title')}</h2>
+        <p className="help-text" data-testid="update-installed">
+          {t('update.installed', { version: installedVersion })}
+        </p>
+        <p className="page-text" role="status" data-testid="update-store-managed">
+          {t('update.storeManaged')}
+        </p>
+      </section>
+    );
   }
 
   return (

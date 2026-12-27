@@ -11,6 +11,7 @@ import {
   type UpdateFetchResponseLike,
 } from '../../src/modules/update-checking/release-check';
 import { createUpdateService } from '../../src/modules/update-checking/update-service';
+import { getUpdatePanelMode } from '../../src/shared/update';
 
 function makeResponse(
   status: number,
@@ -42,6 +43,13 @@ function stableRelease(tag: string, overrides: Record<string, unknown> = {}): Re
 function makeFetch(status: number, body: unknown, headers: Record<string, string> = {}): UpdateFetchLike {
   return async () => makeResponse(status, body, headers);
 }
+
+describe('update panel mode for Store builds', () => {
+  it('uses the Store-managed message when process.windowsStore is true and GitHub otherwise', () => {
+    expect(getUpdatePanelMode(true)).toBe('store');
+    expect(getUpdatePanelMode(false)).toBe('github');
+  });
+});
 
 describe('update-check URL and tag validation', () => {
   it('validates release tags and builds only the official release tag URL', () => {

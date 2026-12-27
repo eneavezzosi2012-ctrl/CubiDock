@@ -145,6 +145,7 @@
     "check": "Check for updates",
     "checking": "Checking for updates...",
     "installed": "Installed version: {version}",
+    "storeManaged": "Updates are managed by Microsoft Store",
     "available": "Update available: {version} (installed: {installed}). Download it manually from the official GitHub release page.",
     "upToDate": "You have the latest release ({version}).",
     "noReleases": "No stable release has been published yet.",

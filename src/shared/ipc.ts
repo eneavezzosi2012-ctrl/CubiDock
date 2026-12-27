@@ -59,6 +59,7 @@ import type {
 import type { UpdateCheckResult } from './update';
 
 export const IPC_CHANNELS = {
+  appEnvironment: 'app:environment',
   settingsGet: 'settings:get',
   settingsUpdate: 'settings:update',
   dialogSelectDirectory: 'dialog:select-directory',
@@ -107,6 +108,10 @@ export const IPC_CHANNELS = {
   updateCheck: 'update:check',
   updateOpenRelease: 'update:open-release',
 } as const;
+
+export type AppEnvironmentResult =
+  | { ok: true; windowsStore: boolean }
+  | { ok: false; error: { code: 'forbidden' | 'validation' } };
 
 export type DirectoryPurpose = 'server' | 'download';
 export type FilePurpose = 'java' | 'bedrockZip' | 'playitBinary';
@@ -215,6 +220,9 @@ export type OpenLinkResult =
   | { ok: false; error: { code: 'forbidden' | 'validation' | 'failed' } };
 
 export interface CubiDockApi {
+  environment: {
+    get(): Promise<AppEnvironmentResult>;
+  };
   settings: {
     get(): Promise<SettingsGetResult>;
     update(patch: SettingsPatch): Promise<SettingsUpdateResult>;

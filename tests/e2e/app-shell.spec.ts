@@ -146,6 +146,7 @@ test('sidebar routes, real pages, About/Partners and security baseline', async (
         requireType: typeof probe.require,
         processType: typeof probe.process,
         cubidockKeys: Object.keys(probe.cubidock ?? {}).sort(),
+        environmentKeys: Object.keys(probe.cubidock?.environment ?? {}).sort(),
         settingsKeys: Object.keys(probe.cubidock?.settings ?? {}).sort(),
         dialogKeys: Object.keys(probe.cubidock?.dialog ?? {}).sort(),
         versionsKeys: Object.keys(probe.cubidock?.versions ?? {}).sort(),
@@ -172,6 +173,7 @@ test('sidebar routes, real pages, About/Partners and security baseline', async (
       'bedrock',
       'config',
       'dialog',
+      'environment',
       'files',
       'java',
       'links',
@@ -182,6 +184,7 @@ test('sidebar routes, real pages, About/Partners and security baseline', async (
       'update',
       'versions',
     ]);
+    expect(security.environmentKeys).toEqual(['get']);
     expect(security.settingsKeys).toEqual(['get', 'update']);
     expect(security.dialogKeys).toEqual(['selectDirectory', 'selectFile']);
     expect(security.versionsKeys).toEqual(['details', 'list']);
