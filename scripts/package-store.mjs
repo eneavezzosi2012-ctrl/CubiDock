@@ -217,13 +217,15 @@ async function preflight(requireDistFiles) {
   const requiredFiles = [
     ['LICENSE', 'project license'],
     ['THIRD-PARTY-NOTICES', 'third-party notices'],
-    ['node_modules/electron/dist/LICENSES.chromium.html', 'Electron Chromium notices'],
   ];
   if (requireDistFiles) {
+    // Build outputs and the Electron Chromium notices are only available after
+    // npm run build and require('electron') (the real build always passes true).
     requiredFiles.unshift(
       ['dist/main/index.js', 'main build output'],
       ['dist/preload/index.js', 'preload build output'],
       ['dist/renderer/index.html', 'renderer build output'],
+      ['node_modules/electron/dist/LICENSES.chromium.html', 'Electron Chromium notices'],
     );
   }
   for (const [relativePath, label] of requiredFiles) {
@@ -283,7 +285,7 @@ if (checkOnly) {
   await preflight(requireDist);
   if (!requireDist) {
     console.log(
-      '[cubidock] --check did not require dist/ build outputs; use --check --require-dist after npm run build to verify them.',
+      "[cubidock] --check did not require dist/ build outputs or node_modules/electron/dist/LICENSES.chromium.html (written by require('electron')); use --check --require-dist after npm run build and Electron materialization to verify them.",
     );
   }
   console.log('[cubidock] --check did not run a Windows AppX build.');

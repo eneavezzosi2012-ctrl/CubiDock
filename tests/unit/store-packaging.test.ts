@@ -225,7 +225,7 @@ describe('Microsoft Store appx packaging config', () => {
       [path.join(rootDir, 'scripts', 'package-store.mjs'), '--check'],
       { cwd: rootDir, encoding: 'utf8' },
     );
-    expect(result.status).toBe(0);
+    expect(result.status, `${result.stderr}\n${result.stdout}`).toBe(0);
     expect(String(result.stdout)).toContain('Store packaging preflight passed');
     expect(String(result.stdout)).toContain('CubiDock-');
     expect(String(result.stdout)).toContain('-windows-x64-store.appx');
