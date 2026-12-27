@@ -155,8 +155,8 @@ jobs:
         run: npm run build
       - name: Materialize Electron distribution (Chromium notices for packaging)
         run: node -e "require('electron')"
-      - name: Microsoft Store packaging preflight (config, identity, assets)
-        run: node scripts/package-store.mjs --check
+      - name: Microsoft Store packaging preflight (config, identity, assets, dist)
+        run: node scripts/package-store.mjs --check --require-dist
       - name: Build unsigned Windows x64 Store appx package
         run: node scripts/package-store.mjs
       - name: Verify Store appx manifest, identity values and no Minecraft/JAR/Bedrock/Playit files

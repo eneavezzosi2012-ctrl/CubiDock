@@ -229,6 +229,7 @@ describe('Microsoft Store appx packaging config', () => {
     expect(String(result.stdout)).toContain('Store packaging preflight passed');
     expect(String(result.stdout)).toContain('CubiDock-');
     expect(String(result.stdout)).toContain('-windows-x64-store.appx');
+    expect(String(result.stdout)).toContain('--check did not require dist/');
     expect(String(result.stdout)).toContain('did not run a Windows AppX build');
     if (process.platform !== 'win32') {
       expect(String(result.stdout)).toContain('NOT VERIFIED on');

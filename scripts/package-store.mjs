@@ -26,9 +26,12 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 
 const args = process.argv.slice(2);
 let checkOnly = false;
+let requireDist = false;
 for (const arg of args) {
   if (arg === '--check') {
     checkOnly = true;
+  } else if (arg === '--require-dist') {
+    requireDist = true;
   } else {
     console.error(`[cubidock] Unknown argument: ${arg}`);
     process.exit(1);
@@ -208,17 +211,21 @@ async function validateConfig(pkg) {
   return builderPkg;
 }
 
-async function preflight() {
+async function preflight(requireDistFiles) {
   const pkg = JSON.parse(await readFile(path.join(rootDir, 'package.json'), 'utf8'));
   const builderPkg = await validateConfig(pkg);
   const requiredFiles = [
-    ['dist/main/index.js', 'main build output'],
-    ['dist/preload/index.js', 'preload build output'],
-    ['dist/renderer/index.html', 'renderer build output'],
     ['LICENSE', 'project license'],
     ['THIRD-PARTY-NOTICES', 'third-party notices'],
     ['node_modules/electron/dist/LICENSES.chromium.html', 'Electron Chromium notices'],
   ];
+  if (requireDistFiles) {
+    requiredFiles.unshift(
+      ['dist/main/index.js', 'main build output'],
+      ['dist/preload/index.js', 'preload build output'],
+      ['dist/renderer/index.html', 'renderer build output'],
+    );
+  }
   for (const [relativePath, label] of requiredFiles) {
     await requireRegularFile(relativePath, label);
   }
@@ -273,7 +280,12 @@ function runBuilder(builderPkg) {
 }
 
 if (checkOnly) {
-  await preflight();
+  await preflight(requireDist);
+  if (!requireDist) {
+    console.log(
+      '[cubidock] --check did not require dist/ build outputs; use --check --require-dist after npm run build to verify them.',
+    );
+  }
   console.log('[cubidock] --check did not run a Windows AppX build.');
   if (process.platform !== 'win32') {
     console.log(
@@ -291,7 +303,7 @@ require('electron');
 if (!(await exists(path.join(rootDir, 'node_modules/electron/dist/LICENSES.chromium.html')))) {
   fail('Electron Chromium notices are still missing after materializing Electron');
 }
-const pkg = await preflight();
+const pkg = await preflight(true);
 const builderPkg = await validateConfig(pkg);
 const exitCode = await runBuilder(builderPkg);
 if (exitCode !== 0) {
