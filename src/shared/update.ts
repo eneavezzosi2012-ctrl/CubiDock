@@ -1,3 +1,13 @@
+export type UpdatePanelMode = 'github' | 'store';
+
+/**
+ * Microsoft Store packages (process.windowsStore === true) must not offer the
+ * GitHub release check or open unsigned .exe downloads; the Store manages updates.
+ */
+export function getUpdatePanelMode(windowsStore: boolean): UpdatePanelMode {
+  return windowsStore ? 'store' : 'github';
+}
+
 export interface UpdateReleaseInfo {
   tag: string;
   version: string;
@@ -7,6 +17,7 @@ export interface UpdateReleaseInfo {
 
 export type UpdateCheckErrorCode =
   | 'forbidden'
+  | 'store_managed'
   | 'validation'
   | 'network'
   | 'timeout'

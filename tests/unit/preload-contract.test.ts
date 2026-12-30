@@ -33,6 +33,7 @@ describe('preload contract', () => {
     expect(source).not.toMatch(/exposeInMainWorld\s*\(\s*['"]cubidock['"]\s*,\s*ipcRenderer/);
     expect(source).not.toMatch(/exposeInMainWorld\s*\(\s*['"][^'"]+['"]\s*,\s*(ipcRenderer|\{)/);
     for (const key of [
+      'environment:',
       'settings:',
       'dialog:',
       'versions:',

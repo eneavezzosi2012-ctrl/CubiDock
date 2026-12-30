@@ -126,6 +126,56 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  windows-store-package:
+    name: Windows x64 Microsoft Store appx package (unsigned, not submitted)
+    if: "!startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'feat/') || startsWith(github.head_ref, 'feat/'))"
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 24.24.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.24.0'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Materialize Electron distribution (Chromium notices for packaging)
+        run: node -e "require('electron')"
+      - name: Microsoft Store packaging preflight (config, identity, assets, dist)
+        run: node scripts/package-store.mjs --check --require-dist
+      - name: Build unsigned Windows x64 Store appx package
+        run: node scripts/package-store.mjs
+      - name: Verify Store appx manifest, identity values and no Minecraft/JAR/Bedrock/Playit files
+        shell: pwsh
+        run: |
+          $appx = Get-ChildItem -LiteralPath release -Filter 'CubiDock-*-windows-x64-store.appx' | Select-Object -First 1
+          if (-not $appx) {
+            throw 'Store appx artifact was not found in release/'
+          }
+          Write-Host "Store appx: $($appx.Name) ($($appx.Length) bytes)"
+          node scripts/verify-package.mjs --appx $appx.FullName
+      - name: Upload unsigned Store appx artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cubidock-windows-x64-store-appx
+          path: release/CubiDock-*-windows-x64-store.appx
+          if-no-files-found: error
+          retention-days: 14
+
   draft-release:
     name: Draft GitHub Release (v* tags only, UNSIGNED BUILD)
     if: startsWith(github.ref, 'refs/tags/v')

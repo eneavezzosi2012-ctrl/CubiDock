@@ -68,6 +68,11 @@ describe('i18n dictionary', () => {
     expect(en.serverDetail.config.errors.worldName).toContain('spaces');
   });
 
+  it('has the Store-managed update message and no GitHub release text in it', () => {
+    expect(en.update.storeManaged).toBe('Updates are managed by Microsoft Store');
+    expect(en.update.storeManaged).not.toContain('http');
+  });
+
   it('resolves keys and interpolates parameters', () => {
     expect(t('nav.dashboard')).toBe('Dashboard');
     expect(t('pages.about.version', { version: '1.2.3' })).toBe('Version 1.2.3');

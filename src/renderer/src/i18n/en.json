@@ -145,6 +145,7 @@
     "check": "Check for updates",
     "checking": "Checking for updates...",
     "installed": "Installed version: {version}",
+    "storeManaged": "Updates are managed by Microsoft Store",
     "available": "Update available: {version} (installed: {installed}). Download it manually from the official GitHub release page.",
     "upToDate": "You have the latest release ({version}).",
     "noReleases": "No stable release has been published yet.",
@@ -154,6 +155,7 @@
     "prereleaseNote": "Only stable releases are checked; pre-releases are ignored. CubiDock never downloads or installs updates automatically.",
     "errors": {
       "forbidden": "This action is not allowed.",
+      "store_managed": "Updates are managed by Microsoft Store.",
       "validation": "The request was not valid.",
       "network": "Could not reach GitHub. Check your internet connection and try again.",
       "timeout": "GitHub did not respond in time. Try again later.",

@@ -5,6 +5,7 @@ import { lstat, readFile, readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -31,6 +32,21 @@ function assert(condition, message) {
 
 function normalizeEntry(entry) {
   return entry.replaceAll('\\', '/').replace(/^\/+/, '');
+}
+
+function isForbiddenStoreEntry(entry) {
+  const normalized = normalizeEntry(entry).toLowerCase();
+  const segments = normalized.split('/').filter((segment) => segment.length > 0);
+  const base = segments.at(-1) ?? '';
+  if (isForbiddenServerPath(entry)) {
+    return true;
+  }
+  return (
+    base.endsWith('.jar') ||
+    base.startsWith('playit') ||
+    base.includes('bedrock') ||
+    segments.some((segment) => segment.startsWith('playit') || segment.includes('bedrock'))
+  );
 }
 
 function isForbiddenServerPath(entry) {
@@ -173,6 +189,273 @@ async function verifySourceTree() {
   );
 }
 
+function readUInt64Safe(buffer, offset, label, field) {
+  assert(offset + 8 <= buffer.length, `${label} is truncated while reading ${field}`);
+  const value = buffer.readBigUInt64LE(offset);
+  assert(
+    value <= BigInt(Number.MAX_SAFE_INTEGER),
+    `${label} ${field} is too large to verify safely`,
+  );
+  return Number(value);
+}
+
+function readZipEntries(contents, label) {
+  assert(contents.length >= 22, `${label} is too small to be a ZIP archive`);
+  let eocd = -1;
+  const stop = Math.max(0, contents.length - 22 - 0xffff);
+  for (let index = contents.length - 22; index >= stop; index -= 1) {
+    if (contents.readUInt32LE(index) === 0x06054b50) {
+      eocd = index;
+      break;
+    }
+  }
+  assert(eocd >= 0, `${label} is not a valid ZIP archive (no end of central directory)`);
+  const eocdEntryCount = contents.readUInt16LE(eocd + 10);
+  const eocdDirectorySize = contents.readUInt32LE(eocd + 12);
+  const eocdDirectoryOffset = contents.readUInt32LE(eocd + 16);
+  const hasZip64Locator =
+    eocd >= 20 && contents.readUInt32LE(eocd - 20) === 0x07064b50;
+  const usesZip64Sentinel =
+    eocdEntryCount === 0xffff ||
+    eocdDirectorySize === 0xffffffff ||
+    eocdDirectoryOffset === 0xffffffff;
+  assert(
+    !usesZip64Sentinel || hasZip64Locator,
+    `${label} uses ZIP64 fields without a ZIP64 end of central directory locator`,
+  );
+  let entryCount;
+  let directorySize;
+  let directoryOffset;
+  if (hasZip64Locator) {
+    const locator = eocd - 20;
+    assert(
+      contents.readUInt32LE(locator + 4) === 0 && contents.readUInt32LE(locator + 16) === 1,
+      `${label} is a multi-disk ZIP archive, which this verifier does not support`,
+    );
+    const zip64EocdOffset = readUInt64Safe(contents, locator + 8, label, 'ZIP64 EOCD offset');
+    assert(
+      zip64EocdOffset + 56 <= contents.length &&
+        contents.readUInt32LE(zip64EocdOffset) === 0x06064b50,
+      `${label} has an invalid ZIP64 end of central directory record`,
+    );
+    const recordSize = readUInt64Safe(contents, zip64EocdOffset + 4, label, 'ZIP64 EOCD size');
+    assert(
+      recordSize >= 44 && zip64EocdOffset + 12 + recordSize <= eocd,
+      `${label} has a ZIP64 end of central directory record out of bounds`,
+    );
+    assert(
+      contents.readUInt32LE(zip64EocdOffset + 16) === 0 &&
+        contents.readUInt32LE(zip64EocdOffset + 20) === 0,
+      `${label} is a multi-disk ZIP archive, which this verifier does not support`,
+    );
+    const entriesOnDisk = readUInt64Safe(
+      contents,
+      zip64EocdOffset + 24,
+      label,
+      'ZIP64 entries on disk',
+    );
+    entryCount = readUInt64Safe(contents, zip64EocdOffset + 32, label, 'ZIP64 entry count');
+    assert(
+      entriesOnDisk === entryCount,
+      `${label} is a multi-disk ZIP archive, which this verifier does not support`,
+    );
+    directorySize = readUInt64Safe(contents, zip64EocdOffset + 40, label, 'ZIP64 directory size');
+    directoryOffset = readUInt64Safe(
+      contents,
+      zip64EocdOffset + 48,
+      label,
+      'ZIP64 directory offset',
+    );
+  } else {
+    entryCount = eocdEntryCount;
+    directorySize = eocdDirectorySize;
+    directoryOffset = eocdDirectoryOffset;
+  }
+  assert(
+    entryCount * 46 <= directorySize,
+    `${label} has a central directory too small for its entry count`,
+  );
+  assert(
+    directoryOffset + directorySize <= contents.length,
+    `${label} has a central directory out of bounds`,
+  );
+  const entries = [];
+  let offset = directoryOffset;
+  for (let index = 0; index < entryCount; index += 1) {
+    assert(
+      offset + 46 <= directoryOffset + directorySize &&
+        offset + 46 <= contents.length &&
+        contents.readUInt32LE(offset) === 0x02014b50,
+      `${label} has an invalid central directory entry at index ${index}`,
+    );
+    const method = contents.readUInt16LE(offset + 10);
+    let compressedSize = contents.readUInt32LE(offset + 20);
+    const uncompressedSize = contents.readUInt32LE(offset + 24);
+    const nameLength = contents.readUInt16LE(offset + 28);
+    const extraLength = contents.readUInt16LE(offset + 30);
+    const commentLength = contents.readUInt16LE(offset + 32);
+    let localOffset = contents.readUInt32LE(offset + 42);
+    const nameStart = offset + 46;
+    const extraStart = nameStart + nameLength;
+    const extraEnd = extraStart + extraLength;
+    const entryEnd = extraEnd + commentLength;
+    assert(
+      entryEnd <= directoryOffset + directorySize && entryEnd <= contents.length,
+      `${label} has a central directory entry out of bounds at index ${index}`,
+    );
+    if (
+      compressedSize === 0xffffffff ||
+      uncompressedSize === 0xffffffff ||
+      localOffset === 0xffffffff
+    ) {
+      let extraOffset = extraStart;
+      let zip64Start = -1;
+      let zip64End = -1;
+      while (extraOffset < extraEnd) {
+        assert(
+          extraOffset + 4 <= extraEnd,
+          `${label} has a truncated extra field at central directory index ${index}`,
+        );
+        const headerId = contents.readUInt16LE(extraOffset);
+        const dataSize = contents.readUInt16LE(extraOffset + 2);
+        const dataStart = extraOffset + 4;
+        const dataEnd = dataStart + dataSize;
+        assert(
+          dataEnd <= extraEnd,
+          `${label} has an extra field out of bounds at central directory index ${index}`,
+        );
+        if (headerId === 0x0001) {
+          zip64Start = dataStart;
+          zip64End = dataEnd;
+          break;
+        }
+        extraOffset = dataEnd;
+      }
+      assert(
+        zip64Start >= 0,
+        `${label} central directory entry ${index} needs a ZIP64 extra field`,
+      );
+      let cursor = zip64Start;
+      const takeField = (field) => {
+        assert(
+          cursor + 8 <= zip64End,
+          `${label} ZIP64 extra field is too short for ${field} at central directory index ${index}`,
+        );
+        const value = readUInt64Safe(contents, cursor, label, `ZIP64 ${field}`);
+        cursor += 8;
+        return value;
+      };
+      if (uncompressedSize === 0xffffffff) {
+        takeField('uncompressed size');
+      }
+      if (compressedSize === 0xffffffff) {
+        compressedSize = takeField('compressed size');
+      }
+      if (localOffset === 0xffffffff) {
+        localOffset = takeField('local header offset');
+      }
+    }
+    const name = contents.subarray(nameStart, extraStart).toString('utf8');
+    entries.push({
+      name: normalizeEntry(name),
+      method,
+      compressedSize,
+      localOffset,
+    });
+    offset = entryEnd;
+  }
+  const readEntry = (entry) => {
+    const local = entry.localOffset;
+    assert(
+      local + 30 <= contents.length && contents.readUInt32LE(local) === 0x04034b50,
+      `${label} has an invalid local file header for ${entry.name}`,
+    );
+    const localNameLength = contents.readUInt16LE(local + 26);
+    const localExtraLength = contents.readUInt16LE(local + 28);
+    const dataStart = local + 30 + localNameLength + localExtraLength;
+    const dataEnd = dataStart + entry.compressedSize;
+    assert(dataEnd <= contents.length, `${label} entry ${entry.name} is truncated`);
+    const data = contents.subarray(dataStart, dataEnd);
+    if (entry.method === 0) {
+      return Buffer.from(data);
+    }
+    if (entry.method === 8) {
+      try {
+        return inflateRawSync(data);
+      } catch (error) {
+        fail(`${label} entry ${entry.name} could not be inflated: ${error.message}`);
+      }
+    }
+    fail(`${label} entry ${entry.name} uses unsupported compression method ${String(entry.method)}`);
+  };
+  return {
+    names: entries.map((entry) => entry.name),
+    readEntry: (name) => {
+      const entry = entries.find((item) => item.name === name);
+      assert(entry !== undefined, `${label} is missing ${name}`);
+      return readEntry(entry);
+    },
+  };
+}
+
+function xmlAttribute(tag, name) {
+  const match = new RegExp(`\\b${name}="([^"]*)"`).exec(tag);
+  return match === null ? null : match[1];
+}
+
+async function verifyAppx(appxPath) {
+  const target = path.resolve(process.cwd(), appxPath);
+  const contents = await readRegularFile(target, 'Store appx package');
+  const zip = readZipEntries(contents, 'Store appx package');
+  assert(
+    zip.names.includes('AppxManifest.xml'),
+    'Store appx package is missing AppxManifest.xml',
+  );
+  const manifest = zip.readEntry('AppxManifest.xml').toString('utf8');
+  const identity = /<Identity\b[^>]*>/.exec(manifest);
+  assert(identity !== null, 'AppxManifest.xml is missing the Identity element');
+  assert(
+    xmlAttribute(identity[0], 'Name') === 'CubiDock.CubiDock',
+    'AppxManifest.xml Identity Name must be CubiDock.CubiDock',
+  );
+  assert(
+    xmlAttribute(identity[0], 'Publisher') === 'CN=49AB26FD-49BE-4A13-9447-A35068DFB0B9',
+    'AppxManifest.xml Identity Publisher must be CN=49AB26FD-49BE-4A13-9447-A35068DFB0B9',
+  );
+  assert(
+    xmlAttribute(identity[0], 'ProcessorArchitecture') === 'x64',
+    'AppxManifest.xml Identity ProcessorArchitecture must be x64',
+  );
+  const publisherDisplayName = /<PublisherDisplayName>([^<]*)<\/PublisherDisplayName>/.exec(manifest);
+  assert(
+    publisherDisplayName !== null && publisherDisplayName[1].trim() === 'CubiDock',
+    'AppxManifest.xml PublisherDisplayName must be CubiDock',
+  );
+  const application = /<Application\b[^>]*>/.exec(manifest);
+  assert(application !== null, 'AppxManifest.xml is missing the Application element');
+  assert(
+    xmlAttribute(application[0], 'Id') === 'CubiDock',
+    'AppxManifest.xml Application Id must be CubiDock',
+  );
+  assert(
+    /<(?:[A-Za-z0-9]+:)?Capability\b[^>]*\bName="runFullTrust"[^>]*(?:\/>|>\s*<\/(?:[A-Za-z0-9]+:)?Capability\s*>)/.test(
+      manifest,
+    ),
+    'AppxManifest.xml must declare the runFullTrust capability',
+  );
+  const forbidden = zip.names.filter(isForbiddenStoreEntry);
+  assert(
+    forbidden.length === 0,
+    `Minecraft/JAR/Bedrock/Playit files found inside the appx: ${forbidden.join(', ')}`,
+  );
+  console.log(
+    `[cubidock] Store AppX verification passed: ${target} (${zip.names.length} entries, SHA-256 ${sha256(contents)}); Identity Name/Publisher/ProcessorArchitecture, PublisherDisplayName, Application Id and runFullTrust verified; no Minecraft/JAR/Bedrock/Playit files.`,
+  );
+  console.log(
+    '[cubidock] Store upload acceptance, certification, Store re-signing and Windows 11 install are NOT VERIFIED by this check.',
+  );
+}
+
 async function walkNames(directory, prefix, results) {
   const entries = await readdir(directory, { withFileTypes: true });
   for (const entry of entries) {
@@ -278,26 +561,34 @@ async function verifyPackagedDirectory(directory) {
 const args = process.argv.slice(2);
 let sourceMode = false;
 let winUnpacked = null;
+let appxPath = null;
 for (let index = 0; index < args.length; index += 1) {
   const arg = args[index];
   if (arg === '--source') {
     sourceMode = true;
-  } else if (arg === '--win-unpacked') {
+  } else if (arg === '--win-unpacked' || arg === '--appx') {
     const next = args[index + 1];
     if (next === undefined) {
-      fail('Missing value for --win-unpacked');
+      fail(`Missing value for ${arg}`);
     }
-    winUnpacked = next;
+    if (arg === '--win-unpacked') {
+      winUnpacked = next;
+    } else {
+      appxPath = next;
+    }
     index += 1;
   } else {
     fail(`Unknown argument: ${arg}`);
   }
 }
-if (sourceMode === (winUnpacked !== null)) {
-  fail('Use exactly one of --source or --win-unpacked <directory>');
+const modeCount = [sourceMode, winUnpacked !== null, appxPath !== null].filter(Boolean).length;
+if (modeCount !== 1) {
+  fail('Use exactly one of --source, --win-unpacked <directory> or --appx <file>');
 }
 if (sourceMode) {
   await verifySourceTree();
+} else if (appxPath !== null) {
+  await verifyAppx(appxPath);
 } else {
   await verifyPackagedDirectory(winUnpacked);
 }
