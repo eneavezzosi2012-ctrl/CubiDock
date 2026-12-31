@@ -8,6 +8,9 @@ export const PLAYIT_LOG_FILE_NAME = 'playitd.log';
 export const PLAYIT_BINARY_RECORD_FILE_NAME = 'binary.json';
 export const PLAYIT_BINARY_SCHEMA_VERSION = 1 as const;
 export const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;
+export const PLAYIT_CLAIM_CODE_PATTERN = /^[0-9a-f]{10}$/;
+export const PLAYIT_CLAIM_URL_PATTERN = /^\/claim\/[0-9a-f]{10}$/;
+export const PLAYIT_CLAIM_URL_PREFIX = 'https://playit.gg/claim/';
 export const NETWORKING_CONFIGURE_BINARY_KEYS = [
   'providerId',
   'binaryPath',
@@ -43,7 +46,12 @@ export type NetworkingErrorCode =
   | 'ipc_version_mismatch'
   | 'protocol_error'
   | 'daemon_error'
-  | 'timeout';
+  | 'timeout'
+  | 'claim_offline'
+  | 'claim_timeout'
+  | 'claim_rejected'
+  | 'claim_invalid_data'
+  | 'claim_failed';
 
 export interface NetworkingTunnelInfo {
   id: string;
@@ -205,4 +213,53 @@ export function validatePlayitLoginUrl(value: unknown): string | null {
     return null;
   }
   return parsed.href;
+}
+
+/** Accepts only a 10-character lowercase hex Playit claim code (5 bytes). */
+export function validatePlayitClaimCode(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length !== 10) {
+    return null;
+  }
+  return PLAYIT_CLAIM_CODE_PATTERN.test(value) ? value : null;
+}
+
+/**
+ * Accepts only the exact official claim URL
+ * https://playit.gg/claim/<10 lowercase hex>, with no credentials, port,
+ * query or fragment and a short length cap.
+ */
+export function validatePlayitClaimUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 64) {
+    return null;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') {
+    return null;
+  }
+  if (parsed.username !== '' || parsed.password !== '' || parsed.port !== '') {
+    return null;
+  }
+  if (parsed.hostname !== 'playit.gg') {
+    return null;
+  }
+  if (parsed.search !== '' || parsed.hash !== '') {
+    return null;
+  }
+  if (!PLAYIT_CLAIM_URL_PATTERN.test(parsed.pathname)) {
+    return null;
+  }
+  return parsed.href;
+}
+
+export function buildPlayitClaimUrl(code: unknown): string | null {
+  const validCode = validatePlayitClaimCode(code);
+  if (validCode === null) {
+    return null;
+  }
+  return validatePlayitClaimUrl(`${PLAYIT_CLAIM_URL_PREFIX}${validCode}`);
 }

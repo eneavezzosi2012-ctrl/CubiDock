@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -6,8 +7,11 @@ import {
   PLAYIT_LOG_FILE_NAME,
   PLAYIT_PROVIDER_ID,
   PLAYIT_SECRET_FILE_NAME,
+  buildPlayitClaimUrl,
   isKnownWrongPlayitBinaryName,
   normalizeSha256Hex,
+  validatePlayitClaimCode,
+  validatePlayitClaimUrl,
   validatePlayitLoginUrl,
   type NetworkingConnectionInfoResult,
   type NetworkingErrorCode,
@@ -45,6 +49,162 @@ export interface PlayitProviderOptions {
   ipcTimeoutMs?: number;
   stopTimeoutMs?: number;
   onStatusChange?: (snapshot: NetworkingStatusSnapshot) => void;
+  /** Injectable fetch for the official Playit claim API (tests only). */
+  fetchImpl?: typeof fetch;
+  claimRequestTimeoutMs?: number;
+  claimPollIntervalMs?: number;
+  claimMaxPollIntervalMs?: number;
+  claimFlowTimeoutMs?: number;
+}
+
+const PLAYIT_CLAIM_SETUP_URL = 'https://api.playit.gg/claim/setup';
+const PLAYIT_CLAIM_EXCHANGE_URL = 'https://api.playit.gg/claim/exchange';
+const PLAYIT_CLAIM_AGENT_TYPE = 'assignable';
+const PLAYIT_CLAIM_VERSION = 'playit 2.1.1';
+const MAX_CLAIM_RESPONSE_BYTES = 16 * 1024;
+const MAX_SECRET_KEY_LENGTH = 4096;
+const SECRET_KEY_PATTERN = /^[\x21-\x7e]+$/;
+const CLAIM_SETUP_STATES = new Set([
+  'WaitingForUserVisit',
+  'WaitingForUser',
+  'UserAccepted',
+  'UserRejected',
+]);
+const CLAIM_SETUP_FAIL_CODES = new Set(['InvalidCode', 'CodeExpired', 'VersionTextTooLong']);
+const CLAIM_EXCHANGE_FAIL_CODES = new Set([
+  'CodeNotFound',
+  'CodeExpired',
+  'UserRejected',
+  'NotAccepted',
+  'NotSetup',
+]);
+
+type ClaimEnvelope =
+  | { status: 'success'; data: unknown }
+  | { status: 'fail'; data: string };
+
+type ClaimPostOutcome =
+  | { kind: 'ok'; envelope: ClaimEnvelope }
+  | { kind: 'aborted' }
+  | { kind: 'transient'; code: 'claim_offline' | 'claim_timeout' }
+  | { kind: 'failed'; code: NetworkingErrorCode };
+
+type ClaimSetupOutcome =
+  | { kind: 'wait' }
+  | { kind: 'accepted' }
+  | { kind: 'aborted' }
+  | { kind: 'transient'; code: 'claim_offline' | 'claim_timeout' }
+  | { kind: 'failed'; code: NetworkingErrorCode };
+
+type ClaimExchangeOutcome =
+  | { kind: 'secret'; secret: string }
+  | { kind: 'aborted' }
+  | { kind: 'transient'; code: 'claim_offline' | 'claim_timeout' }
+  | { kind: 'failed'; code: NetworkingErrorCode };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseClaimEnvelope(text: string): ClaimEnvelope | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) {
+    return null;
+  }
+  const keys = Object.keys(parsed);
+  if (keys.length !== 2 || !keys.includes('status') || !keys.includes('data')) {
+    return null;
+  }
+  if (parsed.status === 'success') {
+    return { status: 'success', data: parsed.data };
+  }
+  if (
+    parsed.status === 'fail' &&
+    typeof parsed.data === 'string' &&
+    parsed.data.length > 0 &&
+    parsed.data.length <= 128
+  ) {
+    return { status: 'fail', data: parsed.data };
+  }
+  return null;
+}
+
+async function readLimitedClaimBody(
+  response: Awaited<ReturnType<typeof fetch>>,
+  maxBytes: number,
+): Promise<string | null> {
+  const lengthHeader = response.headers.get('content-length');
+  if (lengthHeader !== null) {
+    const declared = Number(lengthHeader);
+    if (!Number.isFinite(declared) || declared < 0 || declared > maxBytes) {
+      return null;
+    }
+  }
+  const body = response.body;
+  if (body === null) {
+    return null;
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value === undefined) {
+        continue;
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore release errors on an aborted stream.
+    }
+  }
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(combined);
+  } catch {
+    return null;
+  }
+}
+
+function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted || ms <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 interface PendingRequest {
@@ -73,6 +233,7 @@ interface DaemonRuntime {
   exitPromise: Promise<void>;
   resolveExit: () => void;
   loginInFlight: boolean;
+  claimAbort: AbortController | null;
 }
 
 interface ProviderState {
@@ -136,6 +297,14 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
   const managedSupported = options.managedSupported;
   const ipcTimeoutMs = options.ipcTimeoutMs ?? 10_000;
   const stopTimeoutMs = options.stopTimeoutMs ?? 10_000;
+  const claimRequestTimeoutMs = options.claimRequestTimeoutMs ?? 10_000;
+  const claimPollIntervalMs = options.claimPollIntervalMs ?? 2_000;
+  const claimMaxPollIntervalMs = Math.max(
+    options.claimMaxPollIntervalMs ?? 5_000,
+    claimPollIntervalMs,
+  );
+  const claimFlowTimeoutMs = options.claimFlowTimeoutMs ?? 10 * 60_000;
+  const fetchImpl: typeof fetch = options.fetchImpl ?? fetch;
   const secretFilePath = path.join(baseDirectory, PLAYIT_SECRET_FILE_NAME);
   const logFilePath = path.join(baseDirectory, PLAYIT_LOG_FILE_NAME);
 
@@ -298,6 +467,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
       rt.spawnSettled = true;
       rt.resolveSpawn(false);
     }
+    abortClaimFlow(rt);
     rt.pendingHello = null;
     if (rt.helloWaiter !== null) {
       const waiter = rt.helloWaiter;
@@ -372,6 +542,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
       exitPromise,
       resolveExit,
       loginInFlight: false,
+      claimAbort: null,
     };
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => handleStdout(rt, chunk));
@@ -401,6 +572,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
   }
 
   function abortRuntime(rt: DaemonRuntime, code: NetworkingErrorCode): Promise<void> {
+    abortClaimFlow(rt);
     rt.failureCode = code;
     if (rt.exited) {
       if (runtime === rt) {
@@ -510,7 +682,12 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
     applyLifecycle(event.lifecycle);
     emitStatus();
     if (event.lifecycle.state === 'waiting_for_secret') {
-      void ensureLoginLink(rt);
+      // Real playitd v2.1.1 returns an error from get_account_login_url in
+      // waiting_for_secret (no API client yet); this probe is not fatal.
+      void probeDaemonLoginLink(rt);
+      startClaimFlow(rt);
+    } else {
+      abortClaimFlow(rt);
     }
   }
 
@@ -593,7 +770,15 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
     });
   }
 
-  async function ensureLoginLink(rt: DaemonRuntime): Promise<void> {
+  function abortClaimFlow(rt: DaemonRuntime): void {
+    const controller = rt.claimAbort;
+    if (controller !== null) {
+      rt.claimAbort = null;
+      controller.abort();
+    }
+  }
+
+  async function probeDaemonLoginLink(rt: DaemonRuntime): Promise<void> {
     if (runtime !== rt || rt.exited || rt.loginInFlight || state.loginLink !== null) {
       return;
     }
@@ -607,14 +792,315 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
         return;
       }
       const valid = validatePlayitLoginUrl(response.loginUrl);
-      if (valid !== null) {
+      if (valid !== null && state.phase === 'waiting_for_login' && state.loginLink === null) {
         state.loginLink = valid;
         emitStatus();
       }
     } catch {
-      // The login link is optional; the UI explains the state without it.
+      // The daemon-side login link is optional; the claim flow is primary.
     } finally {
       rt.loginInFlight = false;
+    }
+  }
+
+  function startClaimFlow(rt: DaemonRuntime): void {
+    if (runtime !== rt || rt.exited || rt.claimAbort !== null) {
+      return;
+    }
+    if (state.phase !== 'waiting_for_login') {
+      return;
+    }
+    const validCode = validatePlayitClaimCode(randomBytes(5).toString('hex'));
+    if (validCode === null) {
+      return;
+    }
+    const url = buildPlayitClaimUrl(validCode);
+    if (url === null || validatePlayitClaimUrl(url) === null) {
+      return;
+    }
+    state.loginLink = url;
+    emitStatus();
+    const controller = new AbortController();
+    rt.claimAbort = controller;
+    void runClaimFlow(rt, validCode, controller);
+  }
+
+  async function postClaimJson(
+    url: string,
+    payload: Record<string, unknown>,
+    flowSignal: AbortSignal,
+  ): Promise<ClaimPostOutcome> {
+    if (flowSignal.aborted) {
+      return { kind: 'aborted' };
+    }
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, claimRequestTimeoutMs);
+    const onFlowAbort = (): void => controller.abort();
+    flowSignal.addEventListener('abort', onFlowAbort, { once: true });
+    let response: Awaited<ReturnType<typeof fetch>>;
+    try {
+      response = await fetchImpl(url, {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+        redirect: 'error',
+        signal: controller.signal,
+      });
+    } catch {
+      clearTimeout(timer);
+      flowSignal.removeEventListener('abort', onFlowAbort);
+      if (flowSignal.aborted) {
+        return { kind: 'aborted' };
+      }
+      if (timedOut || controller.signal.aborted) {
+        return { kind: 'transient', code: 'claim_timeout' };
+      }
+      return { kind: 'transient', code: 'claim_offline' };
+    }
+    try {
+      if (flowSignal.aborted) {
+        return { kind: 'aborted' };
+      }
+      if (response.status !== 200 && response.status !== 400) {
+        return { kind: 'failed', code: 'claim_failed' };
+      }
+      const text = await readLimitedClaimBody(response, MAX_CLAIM_RESPONSE_BYTES);
+      if (flowSignal.aborted) {
+        return { kind: 'aborted' };
+      }
+      if (text === null) {
+        if (timedOut) {
+          return { kind: 'transient', code: 'claim_timeout' };
+        }
+        return { kind: 'failed', code: 'claim_invalid_data' };
+      }
+      const envelope = parseClaimEnvelope(text);
+      if (envelope === null) {
+        return { kind: 'failed', code: 'claim_invalid_data' };
+      }
+      if (response.status === 400 && envelope.status !== 'fail') {
+        return { kind: 'failed', code: 'claim_invalid_data' };
+      }
+      if (response.status === 200 && envelope.status !== 'success') {
+        return { kind: 'failed', code: 'claim_invalid_data' };
+      }
+      return { kind: 'ok', envelope };
+    } finally {
+      clearTimeout(timer);
+      flowSignal.removeEventListener('abort', onFlowAbort);
+    }
+  }
+
+  async function claimSetupOnce(
+    code: string,
+    signal: AbortSignal,
+  ): Promise<ClaimSetupOutcome> {
+    const outcome = await postClaimJson(
+      PLAYIT_CLAIM_SETUP_URL,
+      {
+        code,
+        agent_type: PLAYIT_CLAIM_AGENT_TYPE,
+        version: PLAYIT_CLAIM_VERSION,
+      },
+      signal,
+    );
+    if (outcome.kind !== 'ok') {
+      return outcome;
+    }
+    const envelope = outcome.envelope;
+    if (envelope.status === 'fail') {
+      return {
+        kind: 'failed',
+        code: CLAIM_SETUP_FAIL_CODES.has(envelope.data)
+          ? 'claim_failed'
+          : 'claim_invalid_data',
+      };
+    }
+    if (typeof envelope.data !== 'string' || !CLAIM_SETUP_STATES.has(envelope.data)) {
+      return { kind: 'failed', code: 'claim_invalid_data' };
+    }
+    if (envelope.data === 'WaitingForUserVisit' || envelope.data === 'WaitingForUser') {
+      return { kind: 'wait' };
+    }
+    if (envelope.data === 'UserAccepted') {
+      return { kind: 'accepted' };
+    }
+    return { kind: 'failed', code: 'claim_rejected' };
+  }
+
+  async function claimExchangeOnce(
+    code: string,
+    signal: AbortSignal,
+  ): Promise<ClaimExchangeOutcome> {
+    const outcome = await postClaimJson(PLAYIT_CLAIM_EXCHANGE_URL, { code }, signal);
+    if (outcome.kind !== 'ok') {
+      return outcome;
+    }
+    const envelope = outcome.envelope;
+    if (envelope.status === 'fail') {
+      if (envelope.data === 'UserRejected') {
+        return { kind: 'failed', code: 'claim_rejected' };
+      }
+      return {
+        kind: 'failed',
+        code: CLAIM_EXCHANGE_FAIL_CODES.has(envelope.data)
+          ? 'claim_failed'
+          : 'claim_invalid_data',
+      };
+    }
+    const data = envelope.data;
+    if (!isRecord(data)) {
+      return { kind: 'failed', code: 'claim_invalid_data' };
+    }
+    const keys = Object.keys(data);
+    if (keys.length !== 1 || keys[0] !== 'secret_key') {
+      return { kind: 'failed', code: 'claim_invalid_data' };
+    }
+    const secret = data.secret_key;
+    if (
+      typeof secret !== 'string' ||
+      secret.length === 0 ||
+      secret.length > MAX_SECRET_KEY_LENGTH ||
+      !SECRET_KEY_PATTERN.test(secret)
+    ) {
+      return { kind: 'failed', code: 'claim_invalid_data' };
+    }
+    return { kind: 'secret', secret };
+  }
+
+  async function runClaimFlow(
+    rt: DaemonRuntime,
+    code: string,
+    controller: AbortController,
+  ): Promise<void> {
+    const signal = controller.signal;
+    const deadline = Date.now() + claimFlowTimeoutMs;
+    let pollDelay = claimPollIntervalMs;
+    let lastTransient: 'claim_offline' | 'claim_timeout' | null = null;
+
+    const canApply = (): boolean => runtime === rt && !rt.exited && !signal.aborted;
+    const setClaimError = (value: NetworkingErrorCode | null): void => {
+      if (!canApply()) {
+        return;
+      }
+      if (state.errorCode !== value) {
+        state.errorCode = value;
+        emitStatus();
+      }
+    };
+    const finish = (value: NetworkingErrorCode | null): void => {
+      if (!canApply()) {
+        return;
+      }
+      state.errorCode = value;
+      emitStatus();
+    };
+
+    try {
+      let accepted = false;
+      for (;;) {
+        if (!canApply()) {
+          return;
+        }
+        const result = await claimSetupOnce(code, signal);
+        if (!canApply() || result.kind === 'aborted') {
+          return;
+        }
+        if (result.kind === 'accepted') {
+          accepted = true;
+          break;
+        }
+        if (result.kind === 'wait') {
+          lastTransient = null;
+          setClaimError(null);
+        } else if (result.kind === 'transient') {
+          lastTransient = result.code;
+          setClaimError(result.code);
+        } else {
+          finish(result.code);
+          return;
+        }
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          finish(lastTransient ?? 'claim_timeout');
+          return;
+        }
+        await abortableDelay(Math.min(pollDelay, remaining), signal);
+        if (signal.aborted) {
+          return;
+        }
+        pollDelay = Math.min(Math.round(pollDelay * 1.5), claimMaxPollIntervalMs);
+      }
+      if (!accepted) {
+        return;
+      }
+
+      let secret: string | null = null;
+      pollDelay = claimPollIntervalMs;
+      for (;;) {
+        if (!canApply()) {
+          return;
+        }
+        const result = await claimExchangeOnce(code, signal);
+        if (!canApply() || result.kind === 'aborted') {
+          return;
+        }
+        if (result.kind === 'secret') {
+          secret = result.secret;
+          break;
+        }
+        if (result.kind === 'transient') {
+          lastTransient = result.code;
+          setClaimError(result.code);
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) {
+            finish(lastTransient);
+            return;
+          }
+          await abortableDelay(Math.min(pollDelay, remaining), signal);
+          if (signal.aborted) {
+            return;
+          }
+          pollDelay = Math.min(Math.round(pollDelay * 1.5), claimMaxPollIntervalMs);
+          continue;
+        }
+        finish(result.code);
+        return;
+      }
+      if (secret === null || !canApply()) {
+        return;
+      }
+      let response: PlayitResponse;
+      try {
+        response = await sendRequest(rt, { type: 'set_secret', secret }, ipcTimeoutMs);
+      } catch {
+        if (canApply()) {
+          finish('claim_failed');
+        }
+        return;
+      }
+      if (!canApply()) {
+        return;
+      }
+      if (response.type !== 'set_secret' || !response.accepted) {
+        finish('claim_failed');
+        return;
+      }
+      if (state.errorCode !== null) {
+        setClaimError(null);
+      }
+    } catch {
+      if (canApply()) {
+        finish('claim_failed');
+      }
+    } finally {
+      if (rt.claimAbort === controller) {
+        rt.claimAbort = null;
+      }
     }
   }
 
@@ -764,8 +1250,9 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
       applySnapshot(response.snapshot);
       emitStatus();
       const afterSubscribe = snapshot();
-      if (afterSubscribe.phase === 'waiting_for_login' && afterSubscribe.loginLink === null) {
-        await ensureLoginLink(rt);
+      if (afterSubscribe.phase === 'waiting_for_login') {
+        void probeDaemonLoginLink(rt);
+        startClaimFlow(rt);
       }
       return { ok: true, status: snapshot() };
     } finally {
@@ -778,6 +1265,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
     if (rt === null) {
       return { ok: false, error: { code: 'not_running' } };
     }
+    abortClaimFlow(rt);
     rt.stopRequested = true;
     if (rt.failureCode === null) {
       state.phase = 'stopping';
@@ -834,6 +1322,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
     if (rt === null) {
       return;
     }
+    abortClaimFlow(rt);
     rt.stopRequested = true;
     try {
       rt.child.stdin.end();

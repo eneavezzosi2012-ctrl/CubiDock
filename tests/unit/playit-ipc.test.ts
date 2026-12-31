@@ -84,6 +84,9 @@ describe('Playit IPC v3 protocol', () => {
     expect(encodePlayitRequest(3, { type: 'get_account_login_url' })).toBe(
       '{"ipc_version":3,"request_id":3,"request":{"type":"get_account_login_url"}}',
     );
+    expect(encodePlayitRequest(4, { type: 'set_secret', secret: 'playit_secret_value' })).toBe(
+      '{"ipc_version":3,"request_id":4,"request":{"type":"set_secret","secret":"playit_secret_value"}}',
+    );
   });
 
   it('parses hello frames with any version and rejects malformed frames', () => {
@@ -219,9 +222,23 @@ describe('Playit IPC v3 protocol', () => {
       requestId: 3,
       response: { type: 'account_login_url', loginUrl: 'https://playit.gg/account/login/x' },
     });
-    expect(parsePlayitLine(responseLine(4, 'error', serviceError()))).toEqual({
+    expect(
+      parsePlayitLine(responseLine(4, 'set_secret', { accepted: true, message: null })),
+    ).toEqual({
       kind: 'response',
       requestId: 4,
+      response: { type: 'set_secret', accepted: true },
+    });
+    expect(
+      parsePlayitLine(responseLine(5, 'set_secret', { accepted: false, message: 'secret_write_failed' })),
+    ).toEqual({
+      kind: 'response',
+      requestId: 5,
+      response: { type: 'set_secret', accepted: false },
+    });
+    expect(parsePlayitLine(responseLine(6, 'error', serviceError()))).toEqual({
+      kind: 'response',
+      requestId: 6,
       response: { type: 'error', errorCode: 'invalid_secret' },
     });
   });
@@ -256,6 +273,8 @@ describe('Playit IPC v3 protocol', () => {
       ),
     ).toBeNull();
     expect(parsePlayitLine(responseLine(1, 'future_response', { ok: true }))).toBeNull();
+    expect(parsePlayitLine(responseLine(2, 'set_secret', { accepted: 'yes' }))).toBeNull();
+    expect(parsePlayitLine(responseLine(3, 'set_secret', {}))).toBeNull();
     expect(
       parsePlayitLine(
         JSON.stringify({

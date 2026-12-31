@@ -1,4 +1,4 @@
 export const APP_NAME = 'CubiDock';
-export const APP_VERSION = '0.1.1';
+export const APP_VERSION = '0.1.2';
 export const APP_DISCLAIMER =
   'CubiDock is an independent project. It is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.';

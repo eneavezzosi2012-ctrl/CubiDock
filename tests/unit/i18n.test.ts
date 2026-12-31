@@ -59,13 +59,26 @@ describe('i18n dictionary', () => {
   });
 
   it('names the Playit daemon file and maps the wrong-binary error', () => {
+    expect(en.networking.agent.binaryHelp).toContain('Show all assets');
     expect(en.networking.agent.binaryHelp).toContain('playitd-windows-x86_64-signed.exe');
+    expect(en.networking.agent.binaryHelp).toContain("with the 'd'");
     expect(en.networking.agent.binaryHelp).toContain('playit-windows-x86_64-signed.exe');
+    expect(en.networking.agent.binaryHelp).toContain("without the 'd'");
     expect(en.networking.agent.errors.wrong_binary).toContain('playitd-windows-x86_64-signed.exe');
     expect(en.networking.agent.errors.daemon_error).toContain('playitd-windows-x86_64-signed.exe');
     expect(en.networking.links.releases).toContain('GitHub');
     expect(en.createServer.config.errors.worldName).toContain('1-64');
     expect(en.serverDetail.config.errors.worldName).toContain('spaces');
+  });
+
+  it('explains the click-only Playit login link and maps claim errors', () => {
+    expect(en.networking.agent.openLogin).toBe('Open Playit login link');
+    expect(en.networking.agent.loginPending).toContain('click the button');
+    expect(en.networking.agent.errors.claim_offline.length).toBeGreaterThan(0);
+    expect(en.networking.agent.errors.claim_timeout.length).toBeGreaterThan(0);
+    expect(en.networking.agent.errors.claim_rejected.length).toBeGreaterThan(0);
+    expect(en.networking.agent.errors.claim_invalid_data.length).toBeGreaterThan(0);
+    expect(en.networking.agent.errors.claim_failed.length).toBeGreaterThan(0);
   });
 
   it('has the Store-managed update message and no GitHub release text in it', () => {
