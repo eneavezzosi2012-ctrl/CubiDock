@@ -1,15 +1,17 @@
 # CubiDock — Code Signing and macOS Notarization Guide
 
 Date: 2026-12-20 (M7), updated 2026-12-24 (M10: verified free and low-cost options),
-updated 2026-12-27 (Microsoft Store `appx` packaging target prepared, not submitted).
-Status: **unsigned builds, no code signing configured**. CubiDock builds are currently
-**UNSIGNED** (`NotSigned`). No certificate, signing account, cloud signing service, Apple
-Developer account or CI secret is configured or purchased. The Microsoft Store `appx`
-packaging target and `scripts/package-store.mjs` now exist on
-`feat/microsoft-store-msix`, but the package is not built on this Linux host, not
-submitted to Partner Center and not signed by Microsoft yet; see
-`docs/STORE_PUBLICATION.md`. The NSIS unsigned path stays unchanged. This file is
-planning guidance, not legal or purchasing advice.
+updated 2026-12-27 (Microsoft Store `appx` packaging target prepared),
+updated 2026-12-31 (Store 0.1.1 published; 0.1.2 not yet submitted).
+Status: **GitHub NSIS builds remain unsigned; no signing certificate or account is
+configured for them**. CubiDock NSIS builds are **UNSIGNED** (`NotSigned`). No
+certificate, signing account, cloud signing service, Apple Developer account or CI
+secret is configured or purchased. The Microsoft Store channel is live for **0.1.1**
+(Submission 1 approved and published on 2026-12-31; <https://apps.microsoft.com/detail/9N61GGJLJNCK>),
+and Microsoft re-signed that Store package. Version **0.1.2 is not yet built or
+submitted** to the Store. The NSIS unsigned path stays unchanged. See
+`docs/STORE_PUBLICATION.md`. This file is planning guidance, not legal or purchasing
+advice.
 
 ## Current state (M7–M10)
 
@@ -49,7 +51,7 @@ planning guidance, not legal or purchasing advice.
 | Azure Artifact Signing Premium | $99.99/month for up to 100,000 signatures | Same as Basic | Extra signatures $0.005 each. |
 | OV code-signing certificate (CA such as DigiCert or Sectigo) | About $150–300/year plus any hardware-token or cloud-HSM cost | Worldwide | Reputation builds over time; works for developers outside Azure Artifact Signing regions. |
 | EV code-signing certificate | $400+/year plus token/HSM cost | Worldwide | Microsoft states EV no longer gives an instant SmartScreen bypass (since 2024); not required only for that purpose. |
-| Microsoft Store MSIX/AppX re-signing | Free | Worldwide | Store re-signs certified AppX/MSIX packages; this does not sign the current NSIS installer distribution path. `appx` target prepared, not submitted (2026-12-27). |
+| Microsoft Store MSIX/AppX re-signing | Free | Worldwide | Store re-signs certified AppX/MSIX packages; this does not sign the current NSIS installer distribution path. Store 0.1.1 approved and published 2026-12-31; 0.1.2 not yet submitted. |
 | No signature (current state) | Free | Worldwide | SmartScreen warnings are expected; builds must be clearly labeled `UNSIGNED BUILD`. |
 
 Prices are estimates from Microsoft's official pages, not quotes. Confirm
@@ -111,12 +113,16 @@ eligibility can change; confirm them at the source before you apply or buy.
 - **Eligibility notes:** Individual accounts are for independent developers,
   hobbyists, students and non-commercial projects; identity verification uses a
   government-issued photo ID and a selfie. The app must pass Store certification.
-- **For CubiDock:** the `appx` packaging target is now **configured** (owner-approved,
+- **For CubiDock:** the `appx` packaging target is **configured** (owner-approved,
   `DECISIONS.md` ADR-032): `build.appx` uses the Partner Center identity values,
   `scripts/package-store.mjs` builds `CubiDock-<version>-windows-x64-store.appx` on
-  Windows, and the Store build hides the GitHub update check. It is **NOT SUBMITTED**
-  and **NOT VERIFIED** with Partner Center or on real Windows 11; the manual checklist
-  is `docs/STORE_PUBLICATION.md`. The current NSIS installer path is still **unsigned**
+  Windows, and the Store build hides the GitHub update check. Submission 1 (0.1.1)
+  was **approved and published** on the Microsoft Store on 2026-12-31
+  (<https://apps.microsoft.com/detail/9N61GGJLJNCK>) and re-signed by Microsoft; real
+  Windows 11 Store install/start without Smart App Control blocks, the Store-managed
+  update text in About and theme persistence are **VERIFIED** (owner, 2026-12-31).
+  Version **0.1.2 is NOT YET SUBMITTED**; its appx build, Store submission and real
+  Windows update remain **NOT VERIFIED**. The NSIS installer path is still **unsigned**
   and not covered by Store re-signing.
 - **Sources (accessed 2026-12-24):**
   - <https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account>

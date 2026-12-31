@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildPlayitClaimUrl,
   isKnownWrongPlayitBinaryName,
   isNetworkingProviderId,
   normalizeSha256Hex,
   validatePlayitBinaryRecord,
+  validatePlayitClaimCode,
+  validatePlayitClaimUrl,
   validatePlayitLoginUrl,
 } from '../../src/shared/networking';
 
@@ -102,6 +105,54 @@ describe('networking shared model', () => {
     ];
     for (const value of rejected) {
       expect(validatePlayitLoginUrl(value), String(value)).toBeNull();
+    }
+  });
+
+  it('validates Playit claim codes and builds only strict official claim URLs', () => {
+    expect(validatePlayitClaimCode('0123456789')).toBe('0123456789');
+    expect(validatePlayitClaimCode('abcdef0123')).toBe('abcdef0123');
+    for (const value of [
+      '',
+      '012345678',
+      '01234567890',
+      '012345678A',
+      '012345678g',
+      '0123456789 ',
+      ' 0123456789',
+      '0123456789\n',
+      null,
+      42,
+    ]) {
+      expect(validatePlayitClaimCode(value), String(value)).toBeNull();
+    }
+
+    const claimUrl = 'https://playit.gg/claim/0123456789';
+    expect(validatePlayitClaimUrl(claimUrl)).toBe(claimUrl);
+    expect(buildPlayitClaimUrl('abcdef0123')).toBe('https://playit.gg/claim/abcdef0123');
+    expect(buildPlayitClaimUrl('ABCDEF0123')).toBeNull();
+    expect(buildPlayitClaimUrl('short')).toBeNull();
+
+    const rejected = [
+      'http://playit.gg/claim/0123456789',
+      'https://www.playit.gg/claim/0123456789',
+      'https://playit.gg.evil.example/claim/0123456789',
+      'https://user:pass@playit.gg/claim/0123456789',
+      'https://playit.gg:444/claim/0123456789',
+      'https://playit.gg/claim/0123456789?next=x',
+      'https://playit.gg/claim/0123456789#frag',
+      'https://playit.gg/claim/012345678A',
+      'https://playit.gg/claim/012345678',
+      'https://playit.gg/claim/0123456789/extra',
+      'https://playit.gg/account/login/0123456789',
+      'https://playit.gg/claim/',
+      `https://playit.gg/claim/${'0'.repeat(10)}${' '.repeat(64)}`,
+      'javascript:alert(1)',
+      '',
+      null,
+      42,
+    ];
+    for (const value of rejected) {
+      expect(validatePlayitClaimUrl(value), String(value)).toBeNull();
     }
   });
 });

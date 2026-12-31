@@ -340,7 +340,7 @@ export function NetworkingPage() {
                 <button
                   type="button"
                   data-testid="networking-verify-binary"
-                  disabled={busy !== null}
+                  disabled={busy !== null || phaseSupportsStop}
                   onClick={() => void verifyBinary()}
                 >
                   {busy === 'configure'
@@ -372,6 +372,11 @@ export function NetworkingPage() {
               )}
               {status.phase === 'waiting_for_login' && (
                 <p className="page-text">{t('networking.agent.loginPending')}</p>
+              )}
+              {status.phase === 'waiting_for_login' && status.errorCode !== null && (
+                <p className="field-error" role="alert" data-testid="networking-login-error">
+                  {errorMessage(status.errorCode)}
+                </p>
               )}
               {status.loginLink !== null && (
                 <div className="detail-actions">

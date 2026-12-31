@@ -1,6 +1,6 @@
 # CubiDock — Clean Windows 10/11 x64 Manual Verification Checklist
 
-Status: **§F and §G are PARTIAL on Windows 11 (2026-12-26) and still NOT VERIFIED in full.** Reason: the development host is Linux without Wine or Windows, and no Bedrock download/execution steps were added to CI (owner Q9). The P0 items (§A–§D) were verified on Windows 11 x64 and in real GitHub Actions on 2026-12-20 (see `STATUS.md`). On 2026-12-26 the owner ran the published unsigned pre-release `v0.1.0` on real Windows 11 Pro `10.0.26200` x64: §F Bedrock `1.26.71.1` ZIP import, start, console `/help`, `Stop` button and Backups worked; Configuration and About → Check for updates worked (exact update-check text NOT CAPTURED); Smart App Control blocked the unsigned installer and SmartScreen warned. §G Playit selected the CLI `playit-windows-x86_64-signed.exe` instead of `playitd`, so the full daemon flow is still NOT VERIFIED. The `v0.1.1` patch fixes those findings (see `STATUS.md`). Every remaining item below must be checked and recorded on a clean real Windows 10 or Windows 11 x64 machine before a stable release.
+Status: **§F and §G are PARTIAL on Windows 11 (2026-12-26 and 2026-12-31) and still NOT VERIFIED in full.** Reason: the development host is Linux without Wine or Windows, and no Bedrock download/execution steps were added to CI (owner Q9). The P0 items (§A–§D) were verified on Windows 11 x64 and in real GitHub Actions on 2026-12-20 (see `STATUS.md`). On 2026-12-26 the owner ran the published unsigned pre-release `v0.1.0` on real Windows 11 Pro `10.0.26200` x64: §F Bedrock `1.26.71.1` ZIP import, start, console `/help`, `Stop` button and Backups worked; Configuration and About → Check for updates worked (exact update-check text NOT CAPTURED); Smart App Control blocked the unsigned installer and SmartScreen warned. §G Playit selected the CLI `playit-windows-x86_64-signed.exe` instead of `playitd`. The `v0.1.1` patch fixed those findings. On 2026-12-31 the owner verified the published Microsoft Store 0.1.1 build on Windows 11: install and start without Smart App Control blocks, About hides "Check for updates" and shows "Updates are managed by Microsoft Store", and Settings saves the Light/Dark theme across restarts. With Playit `playitd` v2.1.1 (unsigned `playitd-windows-x86_64.exe`, SHA-256 `386ac5b8a10d21fa249f7a5698b14a1770266ef820eed7d84f687f1ea7324ed3`) the agent started, spoke IPC and showed `Agent status: Waiting for Playit login` and `Agent version: 2.1.1`, but no claim link appeared (fixed in `v0.1.2`; real Windows claim run still NOT VERIFIED). The `playit.toml` path / MSIX redirection on Windows 11 is NOT VERIFIED. Version 0.1.2 is not yet built or submitted to the Store. Every remaining item below must be checked and recorded on a clean real Windows 10 or Windows 11 x64 machine before a stable release.
 
 Record the following with the results: Windows edition and build, machine/VM
 details, tester, date, installer filename, installer SHA-256, and any defects.
@@ -8,16 +8,16 @@ details, tester, date, installer filename, installer SHA-256, and any defects.
 ## A. Artifact and signature checks
 
 - [ ] Download the artifact matching the workflow: installer
-      `CubiDock-0.1.1-windows-x64-unsigned-setup.exe`, `SHA256SUMS.txt`, and
-      `CubiDock-0.1.1-UNSIGNED-RELEASE-NOTES.md`.
+      `CubiDock-0.1.2-windows-x64-unsigned-setup.exe`, `SHA256SUMS.txt`, and
+      `CubiDock-0.1.2-UNSIGNED-RELEASE-NOTES.md`.
 - [ ] Confirm the installer filename and release notes clearly show
       `unsigned` / `UNSIGNED BUILD`.
 - [ ] In PowerShell, run
-      `Get-FileHash .\CubiDock-0.1.1-windows-x64-unsigned-setup.exe -Algorithm SHA256`
+      `Get-FileHash .\CubiDock-0.1.2-windows-x64-unsigned-setup.exe -Algorithm SHA256`
       and confirm it matches the hash in `SHA256SUMS.txt` (also test
       `certutil -hashfile <installer> SHA256`).
 - [ ] Run
-      `Get-AuthenticodeSignature .\CubiDock-0.1.1-windows-x64-unsigned-setup.exe | Select-Object Status, StatusMessage`
+      `Get-AuthenticodeSignature .\CubiDock-0.1.2-windows-x64-unsigned-setup.exe | Select-Object Status, StatusMessage`
       and confirm `Status` is `NotSigned`.
 - [ ] Note SmartScreen behavior on launch (expected warning for an unsigned
       build). Do not claim the build is trusted or signed.
@@ -129,8 +129,8 @@ tag run:
 - [ ] Inspect every `uses:` line in `.github/workflows/ci.yml` and confirm each
       action is still pinned to the intended 40-character commit SHA.
 - [ ] Download the workflow artifacts and confirm exact names:
-      `CubiDock-0.1.1-windows-x64-unsigned-setup.exe`, `SHA256SUMS.txt`, and
-      `CubiDock-0.1.1-UNSIGNED-RELEASE-NOTES.md`.
+      `CubiDock-0.1.2-windows-x64-unsigned-setup.exe`, `SHA256SUMS.txt`, and
+      `CubiDock-0.1.2-UNSIGNED-RELEASE-NOTES.md`.
 - [ ] Verify the downloaded installer SHA-256 against `SHA256SUMS.txt`, verify
       the release notes contain `UNSIGNED BUILD`, and verify Authenticode is
       `NotSigned`.
@@ -217,7 +217,7 @@ or bundle the ZIP or `bedrock_server.exe`.
       owner verification. Until then Windows Bedrock execution/UI stays
       **NOT VERIFIED**.
 
-## G. M9 networking (Playit.gg) and update check on Windows 10/11 x64 — PARTIAL (2026-12-26)
+## G. M9 networking (Playit.gg) and update check on Windows 10/11 x64 — PARTIAL (2026-12-26, 2026-12-31)
 
 These checks require a real Windows 10/11 x64 machine, a Playit.gg account and
 network access. On 2026-12-26 the owner used the Networking page and the About
@@ -229,37 +229,65 @@ from `v2.1.0`, not `playitd`); `Start agent` showed `Error` and only
 `binary.json` was created (no `playit.toml`, no `playitd.log`). The configuration
 tab and About → Check for updates worked, but the exact update-check response
 text was NOT captured. `v0.1.1` adds the official `playitReleases` link, the
-exact daemon filename in the text, and the `wrong_binary` guard. The following
-checks still need a real `playitd` run on Windows:
+exact daemon filename in the text, and the `wrong_binary` guard. On 2026-12-31
+the owner tested the Microsoft Store 0.1.1 build with `playitd` v2.1.1 (unsigned
+`playitd-windows-x86_64.exe`, SHA-256
+`386ac5b8a10d21fa249f7a5698b14a1770266ef820eed7d84f687f1ea7324ed3`, distinct
+from the recommended signed asset `playitd-windows-x86_64-signed.exe`, SHA-256
+starting `7b39d362b045b929e93c52a389172...`): the agent started and showed
+`Waiting for Playit login` and `Agent version: 2.1.1`, but no claim/login link
+appeared because real playitd v2.1.1 returns an error from
+`get_account_login_url` in `waiting_for_secret`. `v0.1.2` adds the official
+claim flow (`https://playit.gg/claim/<code>`, `api.playit.gg/claim/setup` and
+`claim/exchange`, `set_secret`). The following checks still need a real
+`playitd` run with `v0.1.2` on Windows:
 
 - [ ] Open Networking. Confirm the no-admin note, the official links (Playit
       tunnel dashboard, download, Java guide, Bedrock guide, Terms), the Java
       TCP explanation and the Bedrock NetherNet/WaterdogPE explanation are
       shown; confirm CubiDock makes no router/firewall change and shows no
       elevation prompt.
-- [ ] Download `playitd-windows-x86_64-signed.exe` yourself from the official
-      Playit source (CubiDock never bundles or downloads it). Optionally paste
-      the official release SHA-256 into the expected field.
+- [ ] Open GitHub Releases (the **Playit releases (GitHub)** button), click
+      **"Show all assets"**, and download `playitd-windows-x86_64-signed.exe`
+      (with the "d"; the daemon) yourself from the official Playit source
+      (CubiDock never bundles or downloads it). Do not select
+      `playit-windows-x86_64-signed.exe` (without the "d"): that is the CLI.
+      Optionally paste the official release SHA-256 into the expected field.
 - [ ] Use "Select Playit daemon executable…" and pick the downloaded file.
       Confirm the recorded SHA-256 matches `Get-FileHash -Algorithm SHA256`.
       Then select a symlink/reparse point or replace the file with a modified
       copy and confirm CubiDock refuses it (`binary_not_regular` or
       `binary_hash_mismatch`) and does not start it.
-- [ ] Start the agent. Confirm no elevation prompt, status moves to "Waiting for
-      Playit login", and "Open Playit login link" opens the browser at a
-      `https://playit.gg/...` address. Daemon failures must show honest error
-      text, never raw logs or `playit.toml` contents.
-- [ ] Complete the Playit login in the browser. Confirm status becomes Running,
-      tunnels/pending tunnels and traffic stats appear, and the tunnel address
-      works for a Minecraft Java client (TCP). Simulate disconnection (stop the
-      daemon or cut network) and confirm disconnect/error detection is shown.
+- [ ] Start the agent. Confirm no elevation prompt and status moves to "Waiting for
+      Playit login". Confirm the page explains the claim flow around the
+      "Open Playit login link" button, the browser does NOT open by itself, and
+      clicking the button opens the browser at an official
+      `https://playit.gg/claim/<10 hex>` address (no credentials, port, query or
+      fragment). Confirm "Verify and save binary" is disabled while the agent is
+      running. Daemon failures must show honest error text, never raw logs or
+      `playit.toml` contents.
+- [ ] Complete the Playit login/claim in the browser. Confirm CubiDock polls
+      `https://api.playit.gg/claim/setup` and then `claim/exchange` and the
+      agent moves to Starting/Running without showing or logging any secret.
+      Simulate offline, rejection, timeout and invalid-data cases if feasible and
+      confirm the coded error messages appear (no raw API body or secret).
+- [ ] Confirm status becomes Running, tunnels/pending tunnels and traffic stats
+      appear, and the tunnel address works for a Minecraft Java client (TCP).
+      Simulate disconnection (stop the daemon or cut network) and confirm
+      disconnect/error detection is shown.
 - [ ] Stop the agent; confirm `playitd` exits and no leftover
       `playitd-windows-x86_64-signed.exe` process remains in Task Manager.
       Start again, then quit CubiDock and confirm the daemon process stops (no
       leftover process).
-- [ ] Confirm `%APPDATA%\CubiDock\networking\playit\` contains `playit.toml`,
-      `playitd.log` and `binary.json`; confirm the UI and logs never display
-      `playit.toml` contents or raw daemon log lines.
+- [ ] Confirm the Playit data folder (on the Store/MSIX build, record the actual
+      redirected path) contains `playit.toml`, `playitd.log` and `binary.json`;
+      confirm the UI and logs never display `playit.toml` contents or raw daemon
+      log lines. The `playit.toml` path and any MSIX redirection are **NOT
+      VERIFIED** and must be recorded here without touching other Playit
+      files/agents.
+- [ ] Confirm in the Microsoft Store build that About hides "Check for updates"
+      and shows "Updates are managed by Microsoft Store" (verified for Store
+      0.1.1 on 2026-12-31; re-check for 0.1.2).
 - [ ] If Windows Firewall shows a prompt (if any), confirm it is shown by
       Windows itself and CubiDock makes no silent firewall changes.
 - [ ] About page: click "Check for updates". Confirm the installed version is
@@ -273,6 +301,14 @@ checks still need a real `playitd` run on Windows:
       VERIFIED**.
 
 ## Recorded results
+
+### 2026-12-31 — Windows 11, Microsoft Store build 0.1.1 (owner)
+- Store 0.1.1 install and start without Smart App Control blocks: **VERIFIED**.
+- Store 0.1.1 About hides "Check for updates" and shows "Updates are managed by Microsoft Store": **VERIFIED**.
+- Store 0.1.1 Settings saves the Light/Dark theme after close and reopen: **VERIFIED**.
+- Playit `playitd` v2.1.1 (`playitd-windows-x86_64.exe`, unsigned, SHA-256 `386ac5b8a10d21fa249f7a5698b14a1770266ef820eed7d84f687f1ea7324ed3`; distinct from signed `playitd-windows-x86_64-signed.exe` starting `7b39d362b045b929e93c52a389172...`): agent started, IPC worked and showed `Agent status: Waiting for Playit login` and `Agent version: 2.1.1`, but no claim/login link appeared. Fixed in `v0.1.2` with the official claim flow; real Windows re-test **NOT VERIFIED**.
+- Playit `playit.toml` path / MSIX redirection: **NOT VERIFIED** (not inspected; do not touch other Playit files/agents).
+- 0.1.2 build, Store submission and real Windows claim test: **NOT VERIFIED**.
 
 ### 2026-12-26 — Windows 11 Pro `10.0.26200` x64, released pre-release `v0.1.0` (unsigned)
 - Installer SHA-256 `0036ABA53B0BFB5890100460A3F8A0EFD69A8E2089E0EB9C5AB42183DC04D429` verified on Linux and Windows; Authenticode `NotSigned`. Smart App Control blocked the unsigned installer; SmartScreen warned.

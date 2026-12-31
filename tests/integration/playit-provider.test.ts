@@ -60,7 +60,8 @@ rl.on('line', (line) => {
       event('log', { level: 'info', target: 'agent', message: 'RAW-LOG-SECRET-LINE', timestamp: 1 });
     }, 40);
   } else if (type === 'get_account_login_url') {
-    response(message.request_id, 'account_login_url', { login_url: 'https://playit.gg/account/login/device-code-123' });
+    // Real playitd v2.1.1 has no client API in waiting_for_secret and returns an error.
+    response(message.request_id, 'error', { code: 'provisioning_unavailable', message: 'playitd is not ready to generate a login URL yet', retryable: false, details: null });
   } else if (type === 'stop') {
     response(message.request_id, 'stop', { accepted: true, message: null });
     setTimeout(() => process.exit(0), 10);
@@ -170,6 +171,51 @@ rl.on('line', (line) => {
 rl.on('close', () => process.exit(0));
 `;
 
+const CLAIM_SUCCESS_SCRIPT = `${FAKE_DAEMON_HEADER}
+fs.writeFileSync(secretPath, 'SECRET-CONTENT-DO-NOT-LEAK');
+fs.writeFileSync(logPath, 'RAW-LOG-DO-NOT-LEAK');
+send({ message_kind: 'hello', data: { protocol: protocol } });
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const message = JSON.parse(line);
+  if (message.ipc_version !== 3) process.exit(3);
+  const type = message.request ? message.request.type : null;
+  if (type === 'subscribe') {
+    response(message.request_id, 'subscribe', subscribeSnapshot({ state: 'waiting_for_secret' }));
+  } else if (type === 'get_account_login_url') {
+    response(message.request_id, 'error', { code: 'provisioning_unavailable', message: 'playitd is not ready to generate a login URL yet', retryable: false, details: null });
+  } else if (type === 'set_secret') {
+    fs.writeFileSync(path.join(__dirname, 'set-secret.txt'), String(message.request.secret));
+    response(message.request_id, 'set_secret', { accepted: true, message: null });
+    setTimeout(() => {
+      event('lifecycle', { state: 'starting' });
+      setTimeout(() => {
+        event('lifecycle', { state: 'running', data: { version: '2.1.1', tunnels: [], pending_tunnels: [], notices: [], account_status: 'guest', agent_id: 'agent-1', login_link: null, start_time: 1 } });
+      }, 15);
+    }, 10);
+  } else if (type === 'stop') {
+    response(message.request_id, 'stop', { accepted: true, message: null });
+    setTimeout(() => process.exit(0), 10);
+  }
+});
+rl.on('close', () => process.exit(0));
+`;
+
+const EXIT_AFTER_WAIT_SCRIPT = `${FAKE_DAEMON_HEADER}
+send({ message_kind: 'hello', data: { protocol: protocol } });
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const message = JSON.parse(line);
+  const type = message.request ? message.request.type : null;
+  if (type === 'subscribe') {
+    response(message.request_id, 'subscribe', subscribeSnapshot({ state: 'waiting_for_secret' }));
+    setTimeout(() => process.exit(1), 60);
+  } else if (type === 'get_account_login_url') {
+    response(message.request_id, 'error', { code: 'provisioning_unavailable', message: 'playitd is not ready to generate a login URL yet', retryable: false, details: null });
+  }
+});
+`;
+
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 
 const tempDirs: string[] = [];
@@ -193,6 +239,33 @@ async function writeScript(directory: string, fileName: string, source: string):
   return filePath;
 }
 
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function pendingFetch(): typeof fetch {
+  return (async () =>
+    jsonResponse({ status: 'success', data: 'WaitingForUserVisit' })) as unknown as typeof fetch;
+}
+
+function claimCodeFrom(link: string | null): string {
+  expect(link).toMatch(/^https:\/\/playit\.gg\/claim\/[0-9a-f]{10}$/);
+  return (link ?? '').slice('https://playit.gg/claim/'.length);
+}
+
+async function waitForCondition(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) {
+      throw new Error('Timed out waiting for condition');
+    }
+    await delay(10);
+  }
+}
+
 function makeProvider(
   baseDirectory: string,
   overrides: Partial<PlayitProviderOptions> = {},
@@ -203,6 +276,11 @@ function makeProvider(
     managedSupported: true,
     ipcTimeoutMs: 2000,
     stopTimeoutMs: 1000,
+    fetchImpl: pendingFetch(),
+    claimPollIntervalMs: 15,
+    claimMaxPollIntervalMs: 30,
+    claimRequestTimeoutMs: 300,
+    claimFlowTimeoutMs: 4000,
     ...overrides,
   });
   trackedProviders.push(provider);
@@ -424,7 +502,7 @@ describePosix('Playit provider stdio IPC v3 (real child process)', () => {
     if (!started.ok) {
       return;
     }
-    expect(started.status.loginLink).toBe('https://playit.gg/account/login/device-code-123');
+    expect(started.status.loginLink).toMatch(/^https:\/\/playit\.gg\/claim\/[0-9a-f]{10}$/);
 
     const running = await waitForStatus(provider, (status) => status.phase === 'running');
     expect(running.tunnels).toEqual([
@@ -658,7 +736,7 @@ describePosix('Playit provider stdio IPC v3 (real child process)', () => {
     });
   });
 
-  it('ignores login links outside playit.gg', async () => {
+  it('ignores daemon login links outside playit.gg and still uses the official claim link', async () => {
     const root = await makeTempDir();
     const base = path.join(root, 'base');
     const binDir = path.join(root, 'bin');
@@ -668,8 +746,13 @@ describePosix('Playit provider stdio IPC v3 (real child process)', () => {
     const started = await provider.start();
     expect(started).toMatchObject({
       ok: true,
-      status: { phase: 'waiting_for_login', loginLink: null },
+      status: { phase: 'waiting_for_login', errorCode: null },
     });
+    if (!started.ok) {
+      return;
+    }
+    expect(started.status.loginLink).toMatch(/^https:\/\/playit\.gg\/claim\/[0-9a-f]{10}$/);
+    expect(started.status.loginLink).not.toContain('evil');
     const running = await waitForStatus(provider, (status) => status.phase === 'running');
     expect(running.loginLink).toBeNull();
     expect(await provider.stop()).toMatchObject({ ok: true, status: { phase: 'stopped' } });
@@ -691,5 +774,310 @@ describePosix('Playit provider stdio IPC v3 (real child process)', () => {
       status: { phase: 'stopped', tunnels: [], daemonVersion: null },
     });
     await provider.shutdown();
+  });
+});
+
+describePosix('Playit provider claim flow (injected fetch)', () => {
+  it('runs claim/setup, claim/exchange and set_secret without exposing the secret', async () => {
+    const root = await makeTempDir();
+    const base = path.join(root, 'base');
+    const binDir = path.join(root, 'bin');
+    const binaryPath = await writeScript(binDir, 'playitd.exe', CLAIM_SUCCESS_SCRIPT);
+    const SECRET = 'playit_secret_DO_NOT_LEAK_0123456789';
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    let setupCount = 0;
+    const fetchImpl = (async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init: init ?? {} });
+      if (url === 'https://api.playit.gg/claim/setup') {
+        setupCount += 1;
+        if (setupCount === 1) {
+          return jsonResponse({ status: 'success', data: 'WaitingForUserVisit' });
+        }
+        if (setupCount === 2) {
+          return jsonResponse({ status: 'success', data: 'WaitingForUser' });
+        }
+        return jsonResponse({ status: 'success', data: 'UserAccepted' });
+      }
+      if (url === 'https://api.playit.gg/claim/exchange') {
+        return jsonResponse({ status: 'success', data: { secret_key: SECRET } });
+      }
+      throw new Error('unexpected fetch URL');
+    }) as unknown as typeof fetch;
+    const events: NetworkingStatusSnapshot[] = [];
+    const provider = makeProvider(base, {
+      fetchImpl,
+      onStatusChange: (snapshot) => events.push(snapshot),
+    });
+    expect(await provider.configureBinary?.(binaryPath, null)).toMatchObject({ ok: true });
+    const started = await provider.start();
+    expect(started).toMatchObject({
+      ok: true,
+      status: { phase: 'waiting_for_login', daemonVersion: '2.1.1', errorCode: null },
+    });
+    if (!started.ok) {
+      return;
+    }
+    const code = claimCodeFrom(started.status.loginLink);
+    const running = await waitForStatus(provider, (status) => status.phase === 'running');
+    expect(running.loginLink).toBeNull();
+    expect(setupCount).toBe(3);
+    const setupCalls = calls.filter((call) => call.url === 'https://api.playit.gg/claim/setup');
+    const exchangeCalls = calls.filter((call) => call.url === 'https://api.playit.gg/claim/exchange');
+    expect(setupCalls).toHaveLength(3);
+    expect(exchangeCalls).toHaveLength(1);
+    for (const call of calls) {
+      expect(call.init.method).toBe('POST');
+      expect(call.init.redirect).toBe('error');
+      expect(call.init.signal).toBeInstanceOf(AbortSignal);
+      expect(call.init.headers).toMatchObject({
+        accept: 'application/json',
+        'content-type': 'application/json',
+      });
+    }
+    for (const call of setupCalls) {
+      expect(JSON.parse(String(call.init.body))).toEqual({
+        code,
+        agent_type: 'assignable',
+        version: 'playit 2.1.1',
+      });
+    }
+    expect(JSON.parse(String(exchangeCalls[0]?.init.body))).toEqual({ code });
+    expect(await readFile(path.join(binDir, 'set-secret.txt'), 'utf8')).toBe(SECRET);
+    expect(JSON.stringify(await provider.getStatus())).not.toContain(SECRET);
+    expect(JSON.stringify(events)).not.toContain(SECRET);
+    expect(JSON.stringify(calls)).not.toContain(SECRET);
+    expect(await provider.stop()).toMatchObject({ ok: true, status: { phase: 'stopped' } });
+  });
+
+  it('rejects invalid API data and invalid secret keys without sending set_secret', async () => {
+    const root = await makeTempDir();
+    const binDir = path.join(root, 'bin');
+    const binaryPath = await writeScript(binDir, 'playitd.exe', CLAIM_SUCCESS_SCRIPT);
+
+    const fetchInvalidState = (async () =>
+      jsonResponse({ status: 'success', data: 'SomethingElse' })) as unknown as typeof fetch;
+    const invalidStateProvider = makeProvider(path.join(root, 'base1'), {
+      fetchImpl: fetchInvalidState,
+    });
+    expect(await invalidStateProvider.configureBinary?.(binaryPath, null)).toMatchObject({ ok: true });
+    await invalidStateProvider.start();
+    const invalidState = await waitForStatus(
+      invalidStateProvider,
+      (status) => status.errorCode === 'claim_invalid_data',
+    );
+    expect(invalidState.phase).toBe('waiting_for_login');
+    expect(await invalidStateProvider.stop()).toMatchObject({ ok: true });
+
+    let exchangeCalled = false;
+    const fetchInvalidSecret = (async (input: unknown) => {
+      if (String(input).endsWith('/claim/setup')) {
+        return jsonResponse({ status: 'success', data: 'UserAccepted' });
+      }
+      exchangeCalled = true;
+      return jsonResponse({
+        status: 'success',
+        data: { secret_key: 'RAW-BODY-DO-NOT-LEAK with space' },
+      });
+    }) as unknown as typeof fetch;
+    const events: NetworkingStatusSnapshot[] = [];
+    const invalidSecretProvider = makeProvider(path.join(root, 'base2'), {
+      fetchImpl: fetchInvalidSecret,
+      onStatusChange: (snapshot) => events.push(snapshot),
+    });
+    expect(await invalidSecretProvider.configureBinary?.(binaryPath, null)).toMatchObject({
+      ok: true,
+    });
+    await invalidSecretProvider.start();
+    const invalidSecret = await waitForStatus(
+      invalidSecretProvider,
+      (status) => status.errorCode === 'claim_invalid_data',
+    );
+    expect(exchangeCalled).toBe(true);
+    expect(invalidSecret.phase).toBe('waiting_for_login');
+    expect(JSON.stringify(await invalidSecretProvider.getStatus())).not.toContain(
+      'RAW-BODY-DO-NOT-LEAK',
+    );
+    expect(JSON.stringify(events)).not.toContain('RAW-BODY-DO-NOT-LEAK');
+    await expect(readFile(path.join(binDir, 'set-secret.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    expect(await invalidSecretProvider.stop()).toMatchObject({ ok: true });
+
+    const fetchOversized = (async () =>
+      new Response(JSON.stringify({ status: 'success', data: 'x'.repeat(20 * 1024) }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })) as unknown as typeof fetch;
+    const oversizedProvider = makeProvider(path.join(root, 'base3'), {
+      fetchImpl: fetchOversized,
+    });
+    expect(await oversizedProvider.configureBinary?.(binaryPath, null)).toMatchObject({ ok: true });
+    await oversizedProvider.start();
+    const oversized = await waitForStatus(
+      oversizedProvider,
+      (status) => status.errorCode === 'claim_invalid_data',
+    );
+    expect(oversized.phase).toBe('waiting_for_login');
+    expect(await oversizedProvider.stop()).toMatchObject({ ok: true });
+  });
+
+  it('surfaces UserRejected from setup and from exchange', async () => {
+    const root = await makeTempDir();
+    const binDir = path.join(root, 'bin');
+    const binaryPath = await writeScript(binDir, 'playitd.exe', CLAIM_SUCCESS_SCRIPT);
+
+    let exchangeCalled = false;
+    const fetchSetupReject = (async (input: unknown) => {
+      if (String(input).endsWith('/claim/exchange')) {
+        exchangeCalled = true;
+      }
+      return jsonResponse({ status: 'success', data: 'UserRejected' });
+    }) as unknown as typeof fetch;
+    const setupRejectProvider = makeProvider(path.join(root, 'base1'), {
+      fetchImpl: fetchSetupReject,
+    });
+    expect(await setupRejectProvider.configureBinary?.(binaryPath, null)).toMatchObject({
+      ok: true,
+    });
+    await setupRejectProvider.start();
+    const rejectedSetup = await waitForStatus(
+      setupRejectProvider,
+      (status) => status.errorCode === 'claim_rejected',
+    );
+    expect(rejectedSetup.phase).toBe('waiting_for_login');
+    expect(exchangeCalled).toBe(false);
+    expect(await setupRejectProvider.stop()).toMatchObject({ ok: true });
+
+    const fetchExchangeReject = (async (input: unknown) => {
+      if (String(input).endsWith('/claim/setup')) {
+        return jsonResponse({ status: 'success', data: 'UserAccepted' });
+      }
+      return jsonResponse({ status: 'fail', data: 'UserRejected' }, 400);
+    }) as unknown as typeof fetch;
+    const exchangeRejectProvider = makeProvider(path.join(root, 'base2'), {
+      fetchImpl: fetchExchangeReject,
+    });
+    expect(await exchangeRejectProvider.configureBinary?.(binaryPath, null)).toMatchObject({
+      ok: true,
+    });
+    await exchangeRejectProvider.start();
+    const rejectedExchange = await waitForStatus(
+      exchangeRejectProvider,
+      (status) => status.errorCode === 'claim_rejected',
+    );
+    expect(rejectedExchange.phase).toBe('waiting_for_login');
+    await expect(readFile(path.join(binDir, 'set-secret.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    expect(await exchangeRejectProvider.stop()).toMatchObject({ ok: true });
+  });
+
+  it('reports offline and timeout errors while staying in waiting_for_login', async () => {
+    const root = await makeTempDir();
+    const binDir = path.join(root, 'bin');
+    const binaryPath = await writeScript(binDir, 'playitd.exe', CLAIM_SUCCESS_SCRIPT);
+
+    const fetchOffline = (async () => {
+      throw new TypeError('network down');
+    }) as unknown as typeof fetch;
+    const offlineProvider = makeProvider(path.join(root, 'base1'), {
+      fetchImpl: fetchOffline,
+      claimFlowTimeoutMs: 120,
+    });
+    expect(await offlineProvider.configureBinary?.(binaryPath, null)).toMatchObject({ ok: true });
+    await offlineProvider.start();
+    const offlineStatus = await waitForStatus(
+      offlineProvider,
+      (status) => status.errorCode === 'claim_offline',
+    );
+    expect(offlineStatus.phase).toBe('waiting_for_login');
+    expect(await offlineProvider.stop()).toMatchObject({ ok: true });
+
+    const fetchTimeout = ((_input: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal === undefined || signal === null) {
+          reject(new Error('missing signal'));
+          return;
+        }
+        if (signal.aborted) {
+          reject(new Error('aborted'));
+          return;
+        }
+        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      })) as unknown as typeof fetch;
+    const timeoutProvider = makeProvider(path.join(root, 'base2'), {
+      fetchImpl: fetchTimeout,
+      claimRequestTimeoutMs: 30,
+      claimFlowTimeoutMs: 150,
+    });
+    expect(await timeoutProvider.configureBinary?.(binaryPath, null)).toMatchObject({ ok: true });
+    await timeoutProvider.start();
+    const timeoutStatus = await waitForStatus(
+      timeoutProvider,
+      (status) => status.errorCode === 'claim_timeout',
+    );
+    expect(timeoutStatus.phase).toBe('waiting_for_login');
+    expect(await timeoutProvider.stop()).toMatchObject({ ok: true });
+  });
+
+  it('aborts the claim request immediately on stop, shutdown and daemon exit', async () => {
+    const root = await makeTempDir();
+    const binDir = path.join(root, 'bin');
+    const binaryPath = await writeScript(binDir, 'playitd.exe', CLAIM_SUCCESS_SCRIPT);
+    const makeHangingFetch = (): { fetchImpl: typeof fetch; signals: AbortSignal[] } => {
+      const signals: AbortSignal[] = [];
+      const fetchImpl = ((_input: unknown, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          const signal = init?.signal;
+          if (signal === undefined || signal === null) {
+            reject(new Error('missing signal'));
+            return;
+          }
+          signals.push(signal);
+          signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        })) as unknown as typeof fetch;
+      return { fetchImpl, signals };
+    };
+
+    const stopFetch = makeHangingFetch();
+    const stopProvider = makeProvider(path.join(root, 'base1'), {
+      fetchImpl: stopFetch.fetchImpl,
+      claimRequestTimeoutMs: 5000,
+    });
+    expect(await stopProvider.configureBinary?.(binaryPath, null)).toMatchObject({ ok: true });
+    await stopProvider.start();
+    await waitForCondition(() => stopFetch.signals.length > 0);
+    expect(stopFetch.signals[0]?.aborted).toBe(false);
+    expect(await stopProvider.stop()).toMatchObject({ ok: true, status: { phase: 'stopped' } });
+    expect(stopFetch.signals[0]?.aborted).toBe(true);
+
+    const shutdownFetch = makeHangingFetch();
+    const shutdownProvider = makeProvider(path.join(root, 'base2'), {
+      fetchImpl: shutdownFetch.fetchImpl,
+      claimRequestTimeoutMs: 5000,
+    });
+    expect(await shutdownProvider.configureBinary?.(binaryPath, null)).toMatchObject({
+      ok: true,
+    });
+    await shutdownProvider.start();
+    await waitForCondition(() => shutdownFetch.signals.length > 0);
+    await shutdownProvider.shutdown();
+    expect(shutdownFetch.signals[0]?.aborted).toBe(true);
+
+    const exitDir = path.join(root, 'exit-bin');
+    const exitBinary = await writeScript(exitDir, 'playitd.exe', EXIT_AFTER_WAIT_SCRIPT);
+    const exitFetch = makeHangingFetch();
+    const exitProvider = makeProvider(path.join(root, 'base3'), {
+      fetchImpl: exitFetch.fetchImpl,
+      claimRequestTimeoutMs: 5000,
+    });
+    expect(await exitProvider.configureBinary?.(exitBinary, null)).toMatchObject({ ok: true });
+    await exitProvider.start();
+    await waitForCondition(() => exitFetch.signals.length > 0);
+    const failed = await waitForStatus(exitProvider, (status) => status.phase === 'error');
+    expect(failed.errorCode).toBe('daemon_error');
+    expect(exitFetch.signals[0]?.aborted).toBe(true);
   });
 });

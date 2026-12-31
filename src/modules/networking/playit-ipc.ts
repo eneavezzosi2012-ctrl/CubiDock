@@ -61,6 +61,7 @@ export interface PlayitSnapshot {
 export type PlayitResponse =
   | { type: 'subscribe'; snapshot: PlayitSnapshot }
   | { type: 'stop'; accepted: boolean }
+  | { type: 'set_secret'; accepted: boolean }
   | { type: 'account_login_url'; loginUrl: string }
   | { type: 'error'; errorCode: string };
 
@@ -78,7 +79,8 @@ export type PlayitIncoming =
 export type PlayitRequest =
   | { type: 'subscribe' }
   | { type: 'stop' }
-  | { type: 'get_account_login_url' };
+  | { type: 'get_account_login_url' }
+  | { type: 'set_secret'; secret: string };
 
 export const PLAYIT_MAX_LINE_LENGTH = 512 * 1024;
 const MAX_TUNNELS = 200;
@@ -319,6 +321,12 @@ function parseResponse(raw: unknown): PlayitResponse | null {
         return null;
       }
       return { type: 'stop', accepted: raw.data.accepted };
+    }
+    case 'set_secret': {
+      if (typeof raw.data.accepted !== 'boolean') {
+        return null;
+      }
+      return { type: 'set_secret', accepted: raw.data.accepted };
     }
     case 'account_login_url': {
       const loginUrl = parseBoundedString(raw.data.login_url, 2048);
