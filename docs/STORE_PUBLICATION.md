@@ -1,11 +1,12 @@
 # CubiDock — Microsoft Store Publication Checklist
 
-Date: 2026-12-27. Branch: `feat/microsoft-store-msix` (from `main` at `49738aa`).
+Date: 2026-12-27, updated 2026-12-31.
 
-Status: **prepared, NOT SUBMITTED, NOT VERIFIED with Partner Center or on real Windows 11.**
-The Microsoft Store channel is a second, optional channel. The existing unsigned NSIS
-installer on GitHub Releases stays unchanged. CubiDock stays **`pre-release`** and is
-not production-ready.
+Status: **Submission 1 (CubiDock 0.1.1) was APPROVED and PUBLISHED on the Microsoft Store on 2026-12-31.**
+Public URL: <https://apps.microsoft.com/detail/9N61GGJLJNCK> (Store ID `9N61GGJLJNCK`).
+Version **0.1.2 is not yet built or submitted** to the Store. The existing unsigned NSIS
+installer on GitHub Releases stays unchanged and is still unsigned. CubiDock stays
+**`pre-release`** and is not production-ready.
 
 ## 1. Official Partner Center values (do not change)
 
@@ -23,10 +24,10 @@ exactly into `package.json` → `build.appx`:
 | Capabilities | `runFullTrust` only | `capabilities` |
 | Artifact name | `CubiDock-<version>-windows-x64-store.appx` | `artifactName` |
 
-Store ID reserved in Partner Center: `9N61GGJLJNCK`. This ID is recorded here only.
-Do **not** add a Store link to `README.md` or the app until the app is actually
-published. Future public URL after publication only (not active yet):
-`https://apps.microsoft.com/detail/9N61GGJLJNCK`.
+Store ID: `9N61GGJLJNCK`. The app is published on the Microsoft Store (Submission 1,
+CubiDock 0.1.1, approved and published on 2026-12-31). Public URL:
+<https://apps.microsoft.com/detail/9N61GGJLJNCK>. This link is active in `README.md`;
+no Store link or button is shown in the app UI.
 
 Account: free Microsoft Store Developer account (Individual). App price: free (€0).
 No certificate, `.pfx`, token or secret is needed for a Store appx submission; the
@@ -150,6 +151,9 @@ Use these values when creating the submission in Partner Center.
 
 ## 6. Submission steps (owner actions)
 
+Submission 1 (0.1.1) is complete: approved and published on 2026-12-31.
+For a later version (0.1.2):
+
 1. Confirm the Partner Center reservation still matches the values in section 1.
 2. Build the appx with `npm run package:store` on Windows 10/11 x64 (or download the
    artifact from the optional `windows-store-package` CI job) and record its SHA-256.
@@ -158,20 +162,22 @@ Use these values when creating the submission in Partner Center.
 4. Upload `release/CubiDock-<version>-windows-x64-store.appx`.
 5. Complete certification, submit and wait for the Store result. The Store re-signs the
    certified package.
-6. Only after the app is actually published: add the public Store link
-   `https://apps.microsoft.com/detail/9N61GGJLJNCK` to `README.md` and decide with the
-   owner whether to show it in the app.
-7. Update `STATUS.md`, `COMPATIBILITY.md` and `RISKS.md` with the real Partner Center result.
+6. After publication, update `README.md` (if not already active), `STATUS.md`,
+   `COMPATIBILITY.md` and `RISKS.md` with the real result. No Store link is added to the
+   app UI without owner approval.
 
-## 7. NOT VERIFIED
+## 7. Real Windows 11 results and NOT VERIFIED
 
-- The AppX build itself has **not** run on this Linux host. `electron-builder` AppX
-  target requires Windows 10/11 (or macOS with the Windows SDK tooling) and `makeappx`.
-  Local result: `npm run package:store:check` only.
-- The optional `windows-store-package` GitHub Actions job has not run yet.
-- The generated manifest, package contents, Store upload acceptance, certification
-  result, Microsoft re-signing and installation/launch/update behavior of the Store
-  package on real Windows 11 remain **NOT VERIFIED**.
-- Store-managed update behavior on real Windows 11 (`process.windowsStore === true`)
-  is **NOT VERIFIED**; only the injected-flag unit tests ran on Linux.
+Verified by the owner on real Windows 11 with the published Store build 0.1.1 (2026-12-31):
+
+- Install and start without Smart App Control blocks: **VERIFIED**.
+- About page hides "Check for updates" and shows "Updates are managed by Microsoft Store": **VERIFIED**.
+- Settings saves the Light/Dark theme across close and reopen: **VERIFIED**.
+- Playit `playitd` v2.1.1 reached `Agent status: Waiting for Playit login` and `Agent version: 2.1.1` with the unsigned `playitd-windows-x86_64.exe` (SHA-256 `386ac5b8a10d21fa249f7a5698b14a1770266ef820eed7d84f687f1ea7324ed3`, distinct from the signed asset `playitd-windows-x86_64-signed.exe` whose SHA-256 starts `7b39d362b045b929e93c52a389172...`); no claim link appeared (fixed in 0.1.2).
+
+**NOT VERIFIED:**
+
+- The 0.1.2 Store `appx` build, optional `windows-store-package` CI run for 0.1.2, Partner Center submission/certification/re-signing and real Windows 11 Store update to 0.1.2.
+- Playit `playit.toml` path and any MSIX file redirection on Windows 11.
+- The post-fix Playit claim flow with `playitd` v2.1.1 on real Windows 11 (0.1.2).
 - Screenshots and any Partner Center fields not listed above are owner actions.
