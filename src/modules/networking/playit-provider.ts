@@ -980,7 +980,7 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
     const signal = controller.signal;
     const deadline = Date.now() + claimFlowTimeoutMs;
     let pollDelay = claimPollIntervalMs;
-    let lastTransient: 'claim_offline' | 'claim_timeout' | null = null;
+    let lastTransient: 'claim_offline' | 'claim_timeout' | null;
 
     const canApply = (): boolean => runtime === rt && !rt.exited && !signal.aborted;
     const setClaimError = (value: NetworkingErrorCode | null): void => {
@@ -1054,11 +1054,10 @@ export function createPlayitProvider(options: PlayitProviderOptions): Networking
           break;
         }
         if (result.kind === 'transient') {
-          lastTransient = result.code;
           setClaimError(result.code);
           const remaining = deadline - Date.now();
           if (remaining <= 0) {
-            finish(lastTransient);
+            finish(result.code);
             return;
           }
           await abortableDelay(Math.min(pollDelay, remaining), signal);
